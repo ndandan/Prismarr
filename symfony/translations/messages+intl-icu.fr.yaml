@@ -532,6 +532,11 @@ tautulli:
   metric:
     plays: Nombre de lectures
     duration: Durée de lecture
+  # Watch time like Tautulli's Users page; WatchTimeExtension + the page's fmtDuration.
+  watch_time:
+    dhm: '{d} j {h} h {m} min'
+    hm: '{h} h {m} min'
+    m: '{m} min'
   filter:
     user: Filtrer par utilisateur
     all_users: Tous les utilisateurs

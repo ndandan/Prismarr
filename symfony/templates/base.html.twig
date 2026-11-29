@@ -203,6 +203,22 @@
       };
     }
 
+    // Pages that load Chart.js with their own external script wait on this
+    // before building a chart. On a Turbo visit, Turbo re-inserts that script
+    // with async=false, but the inline page script after it runs the moment it
+    // is inserted, before Chart.js has loaded, so `Chart` can still be
+    // undefined when the first chart data arrives. Resolves once window.Chart
+    // exists (at once after a full page load).
+    function prismarrWhenChart() {
+      if (window.Chart) return Promise.resolve();
+      return new Promise(function (resolve) {
+        var s = document.querySelector('script[src*="chart.umd"]');
+        if (!s) { resolve(); return; }
+        s.addEventListener('load', function () { resolve(); });
+      });
+    }
+    if (!window.prismarrWhenChart) window.prismarrWhenChart = prismarrWhenChart;
+
     // One place to register a page's setup and its teardown. `init` runs
     // immediately, at parse time — the same timing `main` has today — so a
     // page's listeners and timers are live before Turbo fires turbo:load,

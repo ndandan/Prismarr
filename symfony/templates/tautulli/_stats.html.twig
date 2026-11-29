@@ -24,7 +24,7 @@
               </div>
               <div class="plex-stat-row-main">
                 <div class="text-truncate">{{ it.title }}{% if it.year is defined and it.year %} <span class="plex-session-year">({{ it.year }})</span>{% endif %}</div>
-                <div class="text-secondary small">{{ metric == 'duration' ? it.durationLabel : 'tautulli.stats.plays_count'|trans({count: it.plays}) }}</div>
+                <div class="text-secondary small">{{ metric == 'duration' ? it.duration|watch_time : 'tautulli.stats.plays_count'|trans({count: it.plays}) }}</div>
               </div>
             </div>
           {% endfor %}
@@ -70,7 +70,7 @@
           {% for it in group.items %}
             <div class="d-flex justify-content-between align-items-center py-1">
               <span class="text-truncate">{{ attribute(it, group.key) }}</span>
-              <span class="badge bg-secondary-lt ms-2">{{ metric == 'duration' ? it.durationLabel : 'tautulli.stats.plays_count'|trans({count: it.plays}) }}</span>
+              <span class="badge bg-secondary-lt ms-2">{{ metric == 'duration' ? it.duration|watch_time : 'tautulli.stats.plays_count'|trans({count: it.plays}) }}</span>
             </div>
           {% endfor %}
         </div>

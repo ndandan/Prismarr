@@ -183,7 +183,8 @@
   var yearData = {{ stats.years|json_encode|raw }};
   var data = labels.map(function(k) { return yearData[k]; });
 
-  new Chart(ctx, {
+  function drawDecades() {
+  new window.Chart(ctx, {
     type: 'bar',
     data: {
       labels: labels,
@@ -222,6 +223,9 @@
       }
     }
   });
+  }
+  // Turbo visit: this script runs before the Chart.js script above has loaded.
+  window.prismarrWhenChart().then(drawDecades);
 })();
 </script>
 {% endif %}

@@ -533,6 +533,11 @@ tautulli:
   metric:
     plays: Play Count
     duration: Play Duration
+  # Watch time like Tautulli's Users page; WatchTimeExtension + the page's fmtDuration.
+  watch_time:
+    dhm: '{d}d {h}h {m}m'
+    hm: '{h}h {m}m'
+    m: '{m}m'
   filter:
     user: Filter by user
     all_users: All users

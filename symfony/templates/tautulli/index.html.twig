@@ -203,11 +203,19 @@
     return extra ? p + '&' + extra : p;
   }
 
+  // Same rules as the server-side `watch_time` filter (WatchTimeExtension):
+  // days + hours + minutes, nearest minute, leading zero units dropped.
+  var WATCH_TIME = {
+    dhm: {{ 'tautulli.watch_time.dhm'|trans({d: '__D__', h: '__H__', m: '__M__'})|json_encode|raw }},
+    hm:  {{ 'tautulli.watch_time.hm'|trans({h: '__H__', m: '__M__'})|json_encode|raw }},
+    m:   {{ 'tautulli.watch_time.m'|trans({m: '__M__'})|json_encode|raw }}
+  };
   function fmtDuration(secs) {
     secs = parseInt(secs, 10) || 0;
-    if (secs <= 0) return '0m';
-    var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
-    return h > 0 ? (h + 'h ' + m + 'm') : (m + 'm');
+    var mins = secs > 0 ? Math.round(secs / 60) : 0;
+    var d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+    var tpl = d > 0 ? WATCH_TIME.dhm : (h > 0 ? WATCH_TIME.hm : WATCH_TIME.m);
+    return tpl.replace('__D__', d).replace('__H__', h).replace('__M__', m);
   }
 
   function loadFragment(url, target) {
@@ -228,13 +236,7 @@
     loadFragment(BASE + '/tautulli/api/libraries', frag('[data-tautulli-libraries]'));
   }
   function refreshUsers() {
-    loadFragment(BASE + '/tautulli/api/users', frag('[data-tautulli-users]')).then(function () {
-      var box = frag('[data-tautulli-users]');
-      if (!box) return;
-      box.querySelectorAll('[data-tautulli-secs]').forEach(function (el) {
-        el.textContent = fmtDuration(el.getAttribute('data-tautulli-secs'));
-      });
-    });
+    loadFragment(BASE + '/tautulli/api/users', frag('[data-tautulli-users]'));
   }
 
   var historyLoading = false;
@@ -279,6 +281,8 @@
     var isDuration = state.metric === 'duration' && opts.metricAware !== false;
     fetch(opts.url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
+      // Turbo visit: the chart JSON can arrive before Chart.js has loaded.
+      .then(function (d) { return window.prismarrWhenChart().then(function () { return d; }); })
       .then(function (d) {
         var wrap = frag(opts.wrap);
         var empty = frag(opts.empty);
@@ -291,7 +295,7 @@
           return { label: s.name, data: s.data, backgroundColor: c, borderColor: c, borderRadius: 3, borderSkipped: false };
         });
         if (charts[opts.id]) charts[opts.id].destroy();
-        charts[opts.id] = new Chart(frag('#' + opts.id), {
+        charts[opts.id] = new window.Chart(frag('#' + opts.id), {
           type: 'bar',
           data: { labels: d.categories, datasets: datasets },
           options: {

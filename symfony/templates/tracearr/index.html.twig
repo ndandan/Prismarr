@@ -200,7 +200,7 @@
       var c = SERIES_COLORS[s.name] || '#94a3b8';
       return { label: s.name, data: s.data, backgroundColor: c, borderColor: c, borderRadius: 3, borderSkipped: false };
     });
-    charts[id] = new Chart(frag('#tracearr-' + id), {
+    charts[id] = new window.Chart(frag('#tracearr-' + id), {
       type: 'bar',
       data: { labels: block.categories, datasets: datasets },
       options: {
@@ -224,7 +224,7 @@
     if (charts.quality) { charts.quality.destroy(); charts.quality = null; }
     if (!hasData) return;
 
-    charts.quality = new Chart(frag('#tracearr-quality'), {
+    charts.quality = new window.Chart(frag('#tracearr-quality'), {
       type: 'doughnut',
       data: {
         labels: [QUALITY_LABELS.directPlay, QUALITY_LABELS.directStream, QUALITY_LABELS.transcode],
@@ -250,6 +250,8 @@
   function refreshCharts() {
     get(URLS.charts + '?period=' + period)
       .then(function (r) { return r.ok ? r.json() : null; })
+      // Turbo visit: the chart JSON can arrive before Chart.js has loaded.
+      .then(function (d) { return window.prismarrWhenChart().then(function () { return d; }); })
       .then(function (d) {
         d = d || {};
         drawChart('plays', d.plays);

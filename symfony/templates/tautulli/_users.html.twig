@@ -24,7 +24,7 @@
         <td class="text-secondary">{{ u.lastSeen > 0 ? (u.lastSeen|relative_date) : '—' }}</td>
         <td class="text-truncate text-secondary">{{ u.lastPlayed ?? '—' }}</td>
         <td class="text-end">{{ u.plays }}</td>
-        <td class="text-end" data-tautulli-secs="{{ u.durationSeconds }}">{{ u.durationSeconds }}</td>
+        <td class="text-end">{{ u.durationSeconds|watch_time }}</td>
       </tr>
       {% endfor %}
     </tbody>
