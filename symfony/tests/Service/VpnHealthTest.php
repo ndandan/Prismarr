@@ -321,7 +321,9 @@ class VpnHealthTest extends TestCase
 
     public function testDiagnoseProbesTheTypedValues(): void
     {
-        $typed = ['gluetun_url' => 'http://typed:8000', 'gluetun_user' => 'bob'];
+        // An IP literal: the SSRF guard resolves hostnames, and a made-up one
+        // can take seconds to fail in CI (past an earlier test's time limit).
+        $typed = ['gluetun_url' => 'http://192.0.2.20:8000', 'gluetun_user' => 'bob'];
         $this->make(self::UP)->diagnose($typed);
 
         $this->assertSame($typed, $this->overridesSeen);
