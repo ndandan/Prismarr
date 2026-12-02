@@ -4310,6 +4310,16 @@ deluge:
     list_title: Vue liste
     table: Tableau
     table_title: Vue tableau
+  vpn:
+    label: VPN
+    port_vpn: Port VPN
+    port_deluge: Port Deluge
+    sync_ok: '✓ Sync'
+    sync_ko: '✗ Désync'
+    sync_unknown: '—'
+    sync_title_match: 'Deluge écoute sur le port redirigé par Gluetun'
+    sync_title_desync_tpl: "Gluetun redirige le port __VPN__ mais Deluge écoute sur __DELUGE__ : réglez le port d'écoute de Deluge (Préférences → Réseau) sur le port redirigé"
+    sync_title_unknown: 'Redirection de port Gluetun ou Deluge indisponible'
 
 transmission:
   page_title: Téléchargements

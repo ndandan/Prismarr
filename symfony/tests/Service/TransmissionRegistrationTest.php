@@ -65,7 +65,7 @@ class TransmissionRegistrationTest extends TestCase
         // the qBittorrent/Deluge/Transmission *page* pollers — distinct from the
         // topbar handles before it. See TorrentPagePollerTest for why it exists.
         self::assertStringContainsString(
-            "['_prismarrQbtPollTimer', '_prismarrQbtVpnTimer', '_prismarrDelugePollTimer', '_prismarrUnifiPollTimer', '_prismarrTransmissionPollTimer', '_prismarrTorrentPagePollTimer']",
+            "['_prismarrQbtPollTimer', '_prismarrQbtVpnTimer', '_prismarrDelugePollTimer', '_prismarrDelugeVpnTimer', '_prismarrUnifiPollTimer', '_prismarrTransmissionPollTimer', '_prismarrTorrentPagePollTimer']",
             $tpl,
         );
     }

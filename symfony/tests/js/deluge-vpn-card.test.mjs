@@ -1,0 +1,101 @@
+// refreshVpn(): the Gluetun VPN card on the Deluge page. It polls
+// /deluge/api/vpn and fills the card: status dot, IP, location, provider,
+// Gluetun's forwarded port, Deluge's listen port and the sync badge.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { runSlice } from './support/template-script.mjs';
+
+const TEMPLATE = 'deluge/index.html.twig';
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+const I18N = {
+  vpn: {
+    sync_ok: 'OK',
+    sync_ko: 'KO',
+    sync_unknown: '-',
+    sync_title_match: 'match',
+    sync_title_desync_tpl: 'VPN __VPN__ vs Deluge __DELUGE__',
+    sync_title_unknown: 'unknown',
+  },
+};
+
+function tpl(template, map) {
+  let s = String(template);
+  for (const k of Object.keys(map)) s = s.split(`__${k}__`).join(map[k]);
+  return s;
+}
+
+function load(answer, { cardPresent = true } = {}) {
+  const els = {};
+  const document = {
+    getElementById: (id) => {
+      if (!cardPresent) return null;
+      els[id] ??= { textContent: '', className: '', title: '' };
+      return els[id];
+    },
+  };
+  const urls = [];
+  const fetch = (url) => {
+    urls.push(url);
+    return Promise.resolve({ json: () => Promise.resolve(answer) });
+  };
+  const ctx = runSlice(TEMPLATE, '// ── VPN (Gluetun)', 'refreshVpn', {
+    fetch, document, BASE: '/deluge', QBT_I18N: I18N, tpl,
+  });
+  return { ctx, els, urls };
+}
+
+const VPN = {
+  configured: true, ok: true, public_ip: '203.0.113.7', country: 'Netherlands', city: 'Amsterdam',
+  organization: 'Example VPN', forwarded_port: 51413, deluge_port: 6881, port_sync: false,
+};
+
+describe('Deluge VPN card refreshVpn', () => {
+  it('polls the Deluge VPN endpoint and fills the card', async () => {
+    const { ctx, els, urls } = load(VPN);
+    ctx.refreshVpn();
+    await flush();
+
+    assert.deepEqual(urls, ['/deluge/api/vpn']);
+    assert.equal(els['deluge-vpn-dot'].className, 'qbt-vpn-dot connected');
+    assert.equal(els['deluge-vpn-ip'].textContent, '203.0.113.7');
+    assert.equal(els['deluge-vpn-city'].textContent, 'Amsterdam');
+    assert.equal(els['deluge-vpn-provider'].textContent, 'Example VPN');
+    assert.equal(els['deluge-vpn-port'].textContent, 51413);
+    assert.equal(els['deluge-listen-port'].textContent, 6881);
+  });
+
+  it('flags an out-of-sync port with both ports in the tooltip', async () => {
+    const { ctx, els } = load(VPN);
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-port-sync'].className, 'qbt-port-badge desync');
+    assert.equal(els['deluge-port-sync'].textContent, 'KO');
+    assert.equal(els['deluge-port-sync'].title, 'VPN 51413 vs Deluge 6881');
+  });
+
+  it('shows a red dot and dashes when Gluetun is unreachable or refuses the login', async () => {
+    const { ctx, els } = load({ configured: true, ok: false, public_ip: null, forwarded_port: null, deluge_port: 6881, port_sync: null });
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-vpn-dot'].className, 'qbt-vpn-dot disconnected');
+    assert.equal(els['deluge-vpn-ip'].textContent, '—');
+    assert.equal(els['deluge-port-sync'].className, 'qbt-port-badge unknown');
+  });
+
+  it('leaves the page alone when Gluetun is not configured', async () => {
+    const { ctx, els } = load({ configured: false });
+    ctx.refreshVpn();
+    await flush();
+
+    assert.deepEqual(Object.keys(els), []);
+  });
+
+  it('does not throw when the card is not on the page', async () => {
+    const { ctx } = load(VPN, { cardPresent: false });
+    ctx.refreshVpn();
+    await flush();
+  });
+});
