@@ -5,7 +5,7 @@ upstream project ([Shoshuo/Prismarr](https://github.com/Shoshuo/Prismarr)).
 Everything below is merged to `main` and published to
 `ghcr.io/ndandan/prismarr:latest`.
 
-*Last updated: 2026-11-21 (covers 2026-06-13 → 2026-11-21; the release-sweep batches merged to `main` on 2026-11-21).*
+*Last updated: 2026-12-02 (covers 2026-06-13 → 2026-12-02; the Gluetun work merged to `main` on 2026-12-02).*
 
 **How the fork works:** upstream is merged in regularly, upstream-origin code
 is left untouched even when fork changes obsolete it (so the fork stays
@@ -1364,6 +1364,48 @@ every hour: unbilled, but a run hitting it could never finish.
 - `statusSummary()` adds `reconcileSuggested` (a completed full sync at least
   `RECONCILE_SUGGEST_DAYS` = 90 days old); the card shows a "Last full sync"
   row and a warning hint when it is true. Display only: nothing is billed.
+
+### Gluetun: login, VPN cards, health chip and leak check (2026-12-02) — branch `feat/gluetun-basic-auth`
+
+Upstream's Gluetun integration only showed on the qBittorrent page and only
+sent an API key. With SABnzbd and Deluge behind a Gluetun whose control server
+uses a username/password role, nothing appeared anywhere.
+
+- **Login.** `gluetun_user` / `gluetun_password` settings (clearable, the
+  password treated as a secret) sent as HTTP Basic next to the API key
+  (`CURLOPT_USERNAME`/`PASSWORD`, so a `:` survives).
+- **Why the dot is red.** `GluetunClient::getSummary()` gains `error`
+  (`auth` for 401/403, `unreachable`, `http`), `http` and `port_error`; the
+  legacy-path 404 can't mask a unified-path 401. `{"port":0}` (forwarding off)
+  is no port, which also fixes a false "Out of sync" on upstream's qBit card.
+  The HTTP call moved to a `protected request()` seam for tests.
+- **Deluge VPN card** (`/deluge/api/vpn`, `DelugeClient::getListenPort()`):
+  IP, location, provider, forwarded port vs Deluge's real listen port, the
+  reason line, a leak line. Four stat cards across only from `xl`.
+- **Usenet VPN strip** (`/usenet/{client}/api/vpn`): one line on the
+  SABnzbd / NZBGet page, shown even above the "client unreachable" banner.
+  Shared `vpn_card.*` strings and `_gluetun_reason.html.twig` macros.
+- **`VpnHealth`** (new service): one verdict — up / degraded (VPN not
+  running) / down / leak. The **leak check** compares the home WAN IP from
+  UniFi with Gluetun's IP, the IP Deluge's peers see (`core.get_external_ip`)
+  and the public IPv4 SABnzbd looks up (`fullstatus` `publicipv4`), so a
+  client not routed through Gluetun is caught. Verdict cached 10 s, client
+  IPs 5 min.
+- **Health chip**: an admin-only Gluetun chip appended by
+  `HealthService::chips()` (not in `HealthCatalog`, which would force a kill
+  switch); chips may carry a `note`. **Dashboard**: a `vpn` section with the
+  full tile. **Alerts**: `vpnAlerts()` on the topbar health poll toasts on
+  VPN down/stopped, leak, back up and port change (sessionStorage baseline).
+- **Settings Test button** for Gluetun: `HealthService::diagnose('gluetun')` →
+  `VpnHealth::diagnose()` with the typed values (`withOverrides()`), new
+  `vpn_stopped` result.
+- **Security review fixes:** the typed URL goes through
+  `HealthService::urlBlockedReason()` and Test copies don't follow redirects;
+  saved secrets are not sent when the typed URL is another origin.
+
+Live-checked on `:beta` (Unraid) after each step. Upstream candidates: the
+login, the port-0 fix and the red-dot reasons; the leak check and chip lean
+on fork-only pieces (UniFi, dashboard sections).
 
 ## 4. Fork-only — declined upstream
 

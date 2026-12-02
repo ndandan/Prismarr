@@ -22,7 +22,7 @@ final class DashboardLayoutServiceTest extends TestCase
     {
         $r = $this->serviceFor([])->resolve();
         self::assertSame(
-            ['upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'trending', 'recent', 'server', 'network'],
+            ['upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'trending', 'recent', 'server', 'network', 'vpn'],
             array_column($r, 'key'),
         );
         foreach ($r as $row) {
@@ -35,7 +35,7 @@ final class DashboardLayoutServiceTest extends TestCase
         $r = $this->serviceFor(['dashboard_section_order' => 'recent,plex,upcoming'])->resolve();
         // Stored keys first, in stored order; the rest appended in default order.
         self::assertSame(
-            ['recent', 'plex', 'upcoming', 'requests', 'health', 'houndarr', 'emby', 'transmission', 'watchlist', 'trending', 'server', 'network'],
+            ['recent', 'plex', 'upcoming', 'requests', 'health', 'houndarr', 'emby', 'transmission', 'watchlist', 'trending', 'server', 'network', 'vpn'],
             array_column($r, 'key'),
         );
     }
@@ -45,7 +45,7 @@ final class DashboardLayoutServiceTest extends TestCase
         $r = $this->serviceFor(['dashboard_section_order' => 'trending,bogus,recent'])->resolve();
         $keys = array_column($r, 'key');
         self::assertNotContains('bogus', $keys);
-        self::assertSame(['trending', 'recent', 'upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'server', 'network'], $keys);
+        self::assertSame(['trending', 'recent', 'upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'server', 'network', 'vpn'], $keys);
     }
 
     public function testDuplicateKeysAreCollapsed(): void

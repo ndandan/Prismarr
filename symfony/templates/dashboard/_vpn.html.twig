@@ -1,0 +1,69 @@
+{# Fork: Gluetun VPN tile body, rendered by DashboardController::widgetVpn
+   into the card's [data-dash-body]. `v` is VpnHealth::check():
+     state  up | degraded (VPN not running) | down (no IP: see vpn.error) | leak
+     leak   true / false / null (can't tell: no UniFi, or no IP to compare)
+   Styles: .vpn-tile-* in dashboard/index.html.twig. #}
+{% import '_gluetun_reason.html.twig' as gr %}
+{% if v is null %}
+  <div class="text-center text-secondary py-3">{{ 'vpn_card.error_unreachable'|trans }}</div>
+{% else %}
+  {% set vpn = v.vpn %}
+  {% set dot = v.state == 'up' ? 'connected' : (v.state == 'degraded' ? 'degraded' : 'disconnected') %}
+  <div class="vpn-tile">
+    <div class="vpn-tile-main">
+      <span class="vpn-tile-dot {{ dot }}" aria-hidden="true"></span>
+      <div class="vpn-tile-id">
+        <div class="vpn-tile-ip">{{ vpn.public_ip ?? '—' }}</div>
+        <div class="vpn-tile-sub">
+          {%- if vpn.country ?? null %}{{ vpn.country }}{% if vpn.city ?? null %} · {{ vpn.city }}{% endif %}{% endif -%}
+          {%- if (vpn.country ?? null) and (vpn.organization ?? null) %} · {% endif -%}
+          {{- vpn.organization ?? '' -}}
+        </div>
+      </div>
+
+      {% if v.state == 'up' %}
+        <span class="vpn-tile-state is-ok">{{ 'vpn_card.connected'|trans }}</span>
+      {% elseif v.state == 'degraded' %}
+        <span class="vpn-tile-state is-warn">{{ 'vpn_card.vpn_stopped'|trans({'{status}': vpn.status ?? '?'}) }}</span>
+      {% elseif v.state == 'down' %}
+        <span class="vpn-tile-state is-bad" title="{{ gr.hint(vpn) }}">{{ gr.short(vpn) }}</span>
+      {% else %}
+        <span class="vpn-tile-state is-bad">{{ 'vpn_card.leak_title'|trans }}</span>
+      {% endif %}
+
+      <div class="vpn-tile-ports">
+        <div>{{ 'deluge.vpn.port_vpn'|trans }} <strong>{{ vpn.forwarded_port ?? '—' }}</strong></div>
+        {% if v.deluge_port is not null %}
+          <div>{{ 'deluge.vpn.port_deluge'|trans }} <strong>{{ v.deluge_port }}</strong>
+            {% if v.port_sync is same as(true) %}
+              <span class="qbt-port-badge match" title="{{ 'deluge.vpn.sync_title_match'|trans }}">{{ 'deluge.vpn.sync_ok'|trans }}</span>
+            {% elseif v.port_sync is same as(false) %}
+              <span class="qbt-port-badge desync" title="{{ 'deluge.vpn.sync_title_desync_tpl'|trans|replace({'__VPN__': vpn.forwarded_port, '__DELUGE__': v.deluge_port}) }}">{{ 'deluge.vpn.sync_ko'|trans }}</span>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {# Leak check: the home IP (UniFi) vs every outside view we can get. #}
+    {% if v.leak is same as(true) %}
+      <div class="vpn-tile-leak is-leak" role="alert">
+        {% if v.reason == 'leak_deluge' %}{{ 'vpn_card.leak_detail_deluge'|trans({'{ip}': v.wan_ip}) }}
+        {% elseif v.reason == 'leak_sabnzbd' %}{{ 'vpn_card.leak_detail_sabnzbd'|trans({'{ip}': v.wan_ip}) }}
+        {% else %}{{ 'vpn_card.leak_detail_gluetun'|trans({'{ip}': v.wan_ip}) }}{% endif %}
+      </div>
+    {% elseif v.leak is same as(false) %}
+      {% set checked = [] %}
+      {% if vpn.public_ip ?? null %}{% set checked = checked|merge(['Gluetun']) %}{% endif %}
+      {% if v.deluge_ip %}{% set checked = checked|merge(['Deluge']) %}{% endif %}
+      {% if v.sabnzbd_ip %}{% set checked = checked|merge(['SABnzbd']) %}{% endif %}
+      <div class="vpn-tile-leak is-ok">
+        {{ 'vpn_card.leak_ok'|trans({'{who}': checked|join(', '), '{ip}': v.wan_ip}) }}
+      </div>
+    {% elseif v.wan_ip is null %}
+      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_unifi'|trans }}</div>
+    {% else %}
+      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_ip'|trans }}</div>
+    {% endif %}
+  </div>
+{% endif %}

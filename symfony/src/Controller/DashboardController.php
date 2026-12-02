@@ -116,6 +116,8 @@ class DashboardController extends AbstractController implements ResetInterface
         private readonly ?EmbyClient $emby = null,
         // C2 (review 2026-11-06): "today" is the display zone's calendar date.
         private readonly ?DisplayPreferencesService $prefs = null,
+        // Fork: Gluetun VPN tile. Nullable + last, same positional-constructor reason.
+        private readonly ?\App\Service\VpnHealth $vpnHealth = null,
     ) {}
 
     /** True while the closure given to cached() produced a result it knows is incomplete. */
@@ -318,6 +320,7 @@ class DashboardController extends AbstractController implements ResetInterface
             'transmission' => $this->transmission !== null && $this->health->isConfigured('transmission'),
             'tracearr'   => $this->health->isConfigured('tracearr'),
             'emby'       => $this->health->isConfigured('emby'),
+            'gluetun'    => $this->vpnHealth?->isConfigured() ?? false,
         ];
 
         return $this->render('dashboard/index.html.twig', [
@@ -468,8 +471,33 @@ class DashboardController extends AbstractController implements ResetInterface
             'server'   => $this->widgetServer(),
             'houndarr' => $this->widgetHoundarr(),
             'network'  => $this->widgetNetwork(),
+            'vpn'      => $this->widgetVpn(),
             default    => null,
         };
+    }
+
+    /**
+     * Async fragment — Gluetun VPN tile: status, VPN IP and location, the
+     * forwarded port and Deluge's port check, and the leak check (home WAN IP
+     * from UniFi vs what Gluetun, Deluge and SABnzbd see). Admin-only like the
+     * network widget (it shows the home IP); empty body → hidden client-side.
+     */
+    #[Route('/tableau-de-bord/widget/vpn', name: 'app_dashboard_widget_vpn')]
+    public function widgetVpn(): Response
+    {
+        if (!$this->isGranted('ROLE_ADMIN') || $this->vpnHealth === null || !$this->vpnHealth->isConfigured()) {
+            return new Response('');
+        }
+        set_time_limit(60);
+
+        $v = null;
+        try {
+            $v = $this->vpnHealth->check();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Dashboard VPN tile failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+
+        return $this->render('dashboard/_vpn.html.twig', ['v' => $v]);
     }
 
     /**

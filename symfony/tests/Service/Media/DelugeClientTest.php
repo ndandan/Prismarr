@@ -129,6 +129,55 @@ class DelugeClientTest extends TestCase
         $this->assertSame(500.0, $this->invokeStatic('bytesToKib', 512000));
     }
 
+    /**
+     * core.get_listen_port answers the port libtorrent actually bound (an
+     * int). Anything that is not a valid TCP port means "unknown", so the
+     * VPN card shows "—" instead of a false out-of-sync badge.
+     *
+     * @return iterable<string, array{mixed, ?int}>
+     */
+    public static function listenPorts(): iterable
+    {
+        yield 'int port'        => [51413, 51413];
+        yield 'numeric string'  => ['6881', 6881];
+        yield 'zero (unbound)'  => [0, null];
+        yield 'out of range'    => [70000, null];
+        yield 'negative'        => [-1, null];
+        yield 'null (failed)'   => [null, null];
+        yield 'not a number'    => ['abc', null];
+        yield 'list'            => [[6881, 6891], null];
+        yield 'float'           => [6881.5, null];
+    }
+
+    #[DataProvider('listenPorts')]
+    public function testNormalizeListenPort(mixed $raw, ?int $expected): void
+    {
+        $this->assertSame($expected, $this->invokeStatic('normalizeListenPort', $raw));
+    }
+
+    /**
+     * core.get_external_ip answers the IP libtorrent learned from its peers
+     * ('' until it knows). Only a real IP counts, for the VPN leak check.
+     *
+     * @return iterable<string, array{mixed, ?string}>
+     */
+    public static function externalIps(): iterable
+    {
+        yield 'ipv4'          => ['192.208.14.180', '192.208.14.180'];
+        yield 'padded'        => [' 192.208.14.180 ', '192.208.14.180'];
+        yield 'ipv6'          => ['2001:db8::1', '2001:db8::1'];
+        yield 'empty'         => ['', null];
+        yield 'null'          => [null, null];
+        yield 'garbage'       => ['not an ip', null];
+        yield 'not a string'  => [42, null];
+    }
+
+    #[DataProvider('externalIps')]
+    public function testNormalizeExternalIp(mixed $raw, ?string $expected): void
+    {
+        $this->assertSame($expected, $this->invokeStatic('normalizeIp', $raw));
+    }
+
     public function testNormalizeTorrentMapsDelugeStatusToQbitShape(): void
     {
         $client = $this->makeClient();

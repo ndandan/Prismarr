@@ -9,7 +9,7 @@ final class DashboardSectionsTest extends TestCase
     public function testDefaultOrderListsEveryKnownSection(): void
     {
         self::assertSame(
-            ['upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'trending', 'recent', 'server', 'network'],
+            ['upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'trending', 'recent', 'server', 'network', 'vpn'],
             DashboardSections::DEFAULT_ORDER,
         );
     }

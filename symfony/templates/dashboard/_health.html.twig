@@ -27,9 +27,10 @@
       houndarr:    '#c2703d',
       unraid:      '#f15a2c',
       unifi:       '#006fff',
+      gluetun:     '#14b8a6',
     } %}
     {# Services whose logo is shown in the chip (public/img/services/<id>.svg). #}
-    {% set service_logos = ['radarr', 'sonarr', 'prowlarr', 'jellyseerr', 'qbittorrent', 'deluge', 'transmission', 'sabnzbd', 'nzbget', 'tmdb', 'tautulli', 'tracearr', 'emby', 'bazarr', 'houndarr', 'unraid', 'unifi'] %}
+    {% set service_logos = ['radarr', 'sonarr', 'prowlarr', 'jellyseerr', 'qbittorrent', 'deluge', 'transmission', 'sabnzbd', 'nzbget', 'tmdb', 'tautulli', 'tracearr', 'emby', 'bazarr', 'houndarr', 'unraid', 'unifi', 'gluetun'] %}
     {% set status_dot = {
       up:        'is-up',
       slow:      'is-slow',
@@ -48,6 +49,10 @@
           <div class="service-chip-state">
             {{ ('dashboard.health.status_' ~ chip.status)|trans }}{% if chip.latencyMs is not null %} · {{ chip.latencyMs }} ms{% endif %}
           </div>
+          {# Fork: why the chip is red (Gluetun: login refused, VPN stopped, leak). #}
+          {% if chip.note ?? null %}
+            <div class="service-chip-state service-chip-note" style="color: var(--tblr-danger);">{{ chip.note }}</div>
+          {% endif %}
         </div>
       </div>
     {% endfor %}

@@ -4,6 +4,8 @@ namespace App\Controller;
 
 use App\Service\ConfigService;
 use App\Service\HealthService;
+use App\Service\Media\GluetunClient;
+use App\Service\VpnHealth;
 use App\Service\Media\Usenet\NzbgetClient;
 use App\Service\Media\Usenet\SabnzbdClient;
 use App\Service\Media\Usenet\UsenetClientInterface;
@@ -65,11 +67,53 @@ class UsenetController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
         private readonly CacheInterface $cache,
+        // Optional: Gluetun VPN strip. Last and nullable so callers that predate it still build.
+        private readonly ?GluetunClient $gluetun = null,
+        // Optional: the leak check behind the strip's leak line. Same convention.
+        private readonly ?VpnHealth $vpnHealth = null,
     ) {}
 
     private function client(string $kind): UsenetClientInterface
     {
         return $kind === 'nzbget' ? $this->nzbget : $this->sabnzbd;
+    }
+
+    /**
+     * Gluetun VPN strip data, or null when Gluetun is not configured (no strip).
+     * No port check here: Usenet downloads don't need a forwarded port. The
+     * leak line covers this client (SABnzbd reports the IP it sees; NZBGet
+     * can't, so only Gluetun's own leak shows there).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function vpnCard(string $client): ?array
+    {
+        if ($this->gluetun === null || ($this->config->get('gluetun_url') ?? '') === '') {
+            return null;
+        }
+        $leak = null;
+        try {
+            $leak = $this->vpnHealth?->leakFor($client === 'nzbget' ? 'nzbget' : 'sabnzbd');
+        } catch (\Throwable $e) {
+            $this->logger->warning('Usenet VPN leak check failed', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+        return ['configured' => true] + $this->gluetun->getSummary() + [
+            'leak'      => $leak['reason'] ?? null,
+            'leak_text' => $leak['text'] ?? null,
+            'leak_hint' => $leak['hint'] ?? null,
+        ];
+    }
+
+    /** Polled every 30 s by the VPN strip. */
+    #[Route('/api/vpn', name: 'api_vpn', methods: ['GET'])]
+    public function apiVpn(string $client): JsonResponse
+    {
+        try {
+            return $this->json($this->vpnCard($client) ?? ['configured' => false]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Usenet VPN strip failed', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
+            return $this->json(['configured' => true, 'ok' => false, 'error' => null]);
+        }
     }
 
     #[Route('', name: 'index')]
@@ -157,7 +201,17 @@ class UsenetController extends AbstractController
             }
         }
 
+        // Gluetun VPN strip — also shown above the "unreachable" banner, since
+        // a dead VPN is a common reason for the client being unreachable.
+        $vpn = null;
+        try {
+            $vpn = $this->vpnCard($client);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Usenet VPN strip failed', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+
         return $this->render('usenet/index.html.twig', [
+            'vpn'            => $vpn,
             'client'         => $client,
             'client_label'   => $label,
             'error'          => $reason !== null,

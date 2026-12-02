@@ -257,6 +257,7 @@ setup:
       server_error: Service error (5xx)
       unconfigured: Fill in the URL and credentials first
       unknown: Unexpected response
+      vpn_stopped: Gluetun answered, but the VPN is not running
 
 home:
   welcome:
@@ -440,6 +441,9 @@ dashboard:
     infrastructure: Infrastructure
     online: online
     offline: offline
+  vpn:
+    title: VPN
+    settings_cta: Settings
   houndarr:
     title: Houndarr
     settings_cta: Settings
@@ -1155,6 +1159,8 @@ admin:
     username: Username
     password: Password
     api_key_if_protected: 'API key (if protected)'
+    username_if_protected: 'Username (if password-protected)'
+    password_if_protected: 'Password (if password-protected)'
     clear: Clear
     tmdb:
       api_key: v3 API key
@@ -1239,6 +1245,7 @@ admin:
       server_error: 'Service error ({http}) — check service logs'
       host_whitelist: 'SABnzbd refused the hostname — add it to host_whitelist in SABnzbd''s Config → General'
       unknown: 'Unexpected response ({http})'
+      vpn_stopped: 'Logged in to Gluetun, but the VPN is not running — check the Gluetun logs'
   export:
     encode_failed: Cannot encode.
   import:
@@ -4314,6 +4321,17 @@ deluge:
     list_title: List view
     table: Table
     table_title: Table view
+  vpn:
+    label: VPN
+    port_vpn: VPN port
+    port_deluge: Deluge port
+    sync_ok: '✓ Sync'
+    sync_ko: '✗ Out of sync'
+    sync_unknown: '—'
+    sync_title_match: 'Deluge is listening on the Gluetun forwarded port'
+    sync_title_desync_tpl: "Gluetun forwards port __VPN__ but Deluge listens on __DELUGE__: set Deluge's incoming port (Preferences → Network) to the forwarded port"
+    sync_title_unknown: 'Gluetun port forwarding or Deluge unavailable'
+    port_refused: 'Gluetun refused the forwarded-port request: add GET /v1/portforward to the routes of the Gluetun role Prismarr uses'
 
 
 transmission:
@@ -6155,3 +6173,29 @@ wokeometer:
   badge_title: "Wokeometer score (automated assessment)"
   view_full: "View full analysis"
   attribution: "Score and summary by Wokeometer — automated assessment, not a statement of fact."
+vpn_card:
+  label: VPN
+  connected: 'Connected to Gluetun'
+  error_auth: 'Login refused'
+  error_unreachable: 'Gluetun unreachable'
+  error_http: 'Gluetun error (HTTP __CODE__)'
+  hint_auth: 'Gluetun answered HTTP __CODE__. Check the username and password (or API key) in Settings → Gluetun, and that the Gluetun role allows GET /v1/publicip/ip, /v1/vpn/status and /v1/portforward.'
+  hint_unreachable: 'Prismarr could not connect to Gluetun. Check the Gluetun URL in Settings (usually http://gluetun:8000) and that the control server port is reachable from Prismarr.'
+  hint_http: 'Gluetun answered HTTP __CODE__ to the public IP request.'
+  vpn_stopped: 'VPN not running ({status})'
+  leak_title: 'Possible leak'
+  leak_note_gluetun: 'Leak: Gluetun reports your home IP'
+  leak_note_deluge: 'Leak: Deluge is not using the VPN'
+  leak_note_sabnzbd: 'Leak: SABnzbd is not using the VPN'
+  leak_detail_gluetun: 'Gluetun reports your home IP ({ip}): traffic is leaving without the VPN. Check the Gluetun container and its firewall.'
+  leak_detail_deluge: 'Deluge peers see your home IP ({ip}): Deluge is not going through Gluetun. Check that its container uses the Gluetun network.'
+  leak_detail_sabnzbd: 'SABnzbd sees your home IP ({ip}): SABnzbd is not going through Gluetun. Check that its container uses the Gluetun network.'
+  leak_ok: 'No leak: {who} use a different IP than your home connection ({ip}).'
+  leak_no_unifi: 'Leak check needs your home IP: set up UniFi in Settings to compare it with the VPN.'
+  leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'
+  alert_down: 'VPN down: {note}'
+  alert_down_plain: 'VPN down'
+  alert_leak: 'VPN alert: {note}'
+  alert_up: 'VPN back up'
+  alert_port: 'Gluetun forwarded port is now {port}'
+  alert_port_desync: 'Gluetun forwarded port is now {port}, and Deluge is not listening on it'
