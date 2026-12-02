@@ -410,6 +410,26 @@ class DelugeClient implements ResetInterface
         return self::normalizeListenPort($this->result('core.get_listen_port'));
     }
 
+    /**
+     * The public IP libtorrent learned from its peers: what the outside world
+     * sees Deluge as. The VPN leak check compares it with the home WAN IP —
+     * the one case Gluetun's own IP can't reveal (Deluge not routed through
+     * it). Null until libtorrent knows, or when Deluge is unreachable.
+     */
+    public function getExternalIp(): ?string
+    {
+        return self::normalizeIp($this->result('core.get_external_ip'));
+    }
+
+    private static function normalizeIp(mixed $raw): ?string
+    {
+        if (!is_string($raw)) {
+            return null;
+        }
+        $ip = trim($raw);
+        return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null;
+    }
+
     private static function normalizeListenPort(mixed $raw): ?int
     {
         if (is_string($raw) && ctype_digit($raw)) {

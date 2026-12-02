@@ -155,6 +155,29 @@ class DelugeClientTest extends TestCase
         $this->assertSame($expected, $this->invokeStatic('normalizeListenPort', $raw));
     }
 
+    /**
+     * core.get_external_ip answers the IP libtorrent learned from its peers
+     * ('' until it knows). Only a real IP counts, for the VPN leak check.
+     *
+     * @return iterable<string, array{mixed, ?string}>
+     */
+    public static function externalIps(): iterable
+    {
+        yield 'ipv4'          => ['192.208.14.180', '192.208.14.180'];
+        yield 'padded'        => [' 192.208.14.180 ', '192.208.14.180'];
+        yield 'ipv6'          => ['2001:db8::1', '2001:db8::1'];
+        yield 'empty'         => ['', null];
+        yield 'null'          => [null, null];
+        yield 'garbage'       => ['not an ip', null];
+        yield 'not a string'  => [42, null];
+    }
+
+    #[DataProvider('externalIps')]
+    public function testNormalizeExternalIp(mixed $raw, ?string $expected): void
+    {
+        $this->assertSame($expected, $this->invokeStatic('normalizeIp', $raw));
+    }
+
     public function testNormalizeTorrentMapsDelugeStatusToQbitShape(): void
     {
         $client = $this->makeClient();

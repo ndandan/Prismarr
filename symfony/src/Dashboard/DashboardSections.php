@@ -11,7 +11,7 @@ final class DashboardSections
 {
     /** Section keys in their default top-to-bottom order. */
     public const DEFAULT_ORDER = [
-        'upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'trending', 'recent', 'server', 'network',
+        'upcoming', 'requests', 'health', 'houndarr', 'plex', 'emby', 'transmission', 'watchlist', 'trending', 'recent', 'server', 'network', 'vpn',
     ];
 
     /**
@@ -32,6 +32,8 @@ final class DashboardSections
         'recent'    => ['label' => 'dashboard.recent.title'],
         'server'    => ['label' => 'dashboard.server.title'],
         'network'   => ['label' => 'dashboard.network.title'],
+        // Fork: Gluetun VPN tile (admin-only, shown when Gluetun is configured).
+        'vpn'       => ['label' => 'dashboard.vpn.title'],
     ];
 
     /** @return list<string> */

@@ -210,4 +210,61 @@ class SabnzbdClientTest extends TestCase
         self::assertTrue($client->retryItem('SABnzbd_nzo_abc'));
         self::assertSame([['mode' => 'retry', 'value' => 'SABnzbd_nzo_abc']], $client->sent);
     }
+
+    /**
+     * A client whose call() answers a canned fullstatus payload.
+     *
+     * @param array<string, mixed> $answer
+     */
+    private function clientAnswering(array $answer): SabnzbdClient
+    {
+        $cfg = $this->createMock(ConfigService::class);
+        $cfg->method('get')->willReturn('http://localhost');
+
+        return new class($cfg, new NullLogger(), $this->createMock(ServiceHealthCache::class), $answer) extends SabnzbdClient {
+            /** @var list<array<string, string>> */
+            public array $sent = [];
+
+            /** @param array<string, mixed> $answer */
+            public function __construct(ConfigService $c, NullLogger $l, ServiceHealthCache $h, private array $answer)
+            {
+                parent::__construct($c, $l, $h);
+            }
+
+            protected function call(array $params): array
+            {
+                $this->sent[] = $params;
+                return $this->answer;
+            }
+        };
+    }
+
+    /**
+     * SABnzbd's fullstatus carries the public IPv4 SABnzbd itself sees
+     * (looked up from inside its own network): the VPN leak check compares
+     * it with the home WAN IP. skip_dashboard=0, or SABnzbd skips the lookup.
+     */
+    public function testGetPublicIpReadsFullstatus(): void
+    {
+        $client = $this->clientAnswering(['status' => ['publicipv4' => '192.208.14.180', 'localipv4' => '10.2.0.2']]);
+
+        self::assertSame('192.208.14.180', $client->getPublicIp());
+        self::assertSame([['mode' => 'fullstatus', 'skip_dashboard' => '0']], $client->sent);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function noPublicIp(): iterable
+    {
+        yield 'call failed'      => [[]];
+        yield 'lookup failed'    => [['status' => ['publicipv4' => null]]];
+        yield 'empty'            => [['status' => ['publicipv4' => '']]];
+        yield 'not an ip'        => [['status' => ['publicipv4' => 'unknown']]];
+        yield 'old sab, no key'  => [['status' => ['localipv4' => '10.2.0.2']]];
+    }
+
+    #[DataProvider('noPublicIp')]
+    public function testGetPublicIpIsNullWithoutAValidAddress(array $answer): void
+    {
+        self::assertNull($this->clientAnswering($answer)->getPublicIp());
+    }
 }

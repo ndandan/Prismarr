@@ -92,6 +92,23 @@ class SabnzbdClient implements UsenetClientInterface
         return is_string($v) && $v !== '' ? $v : null;
     }
 
+    /**
+     * The public IPv4 SABnzbd sees, looked up from inside its own network
+     * (fullstatus `publicipv4`; skip_dashboard=0 or SABnzbd skips the lookup).
+     * The VPN leak check compares it with the home WAN IP. Null when the
+     * lookup failed or SABnzbd is unreachable.
+     */
+    public function getPublicIp(): ?string
+    {
+        $data = $this->call(['mode' => 'fullstatus', 'skip_dashboard' => '0']);
+        $ip = $data['status']['publicipv4'] ?? null;
+        if (!is_string($ip)) {
+            return null;
+        }
+        $ip = trim($ip);
+        return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null;
+    }
+
     // ── Read ──────────────────────────────────────────────────────────────────
 
     public function getQueue(): UsenetQueueSnapshot

@@ -3418,6 +3418,8 @@
         list.innerHTML = chips.map(function (c) {
           var state = i18n[STATUS_I18N[c.status]] || c.status || '';
           if (c.latencyMs !== null && c.latencyMs !== undefined) state += ' · ' + c.latencyMs + ' ms';
+          // Fork: a chip may say why (Gluetun: "Login refused", "Leak: …"). Escaped below with the rest.
+          if (c.note) state += ' · ' + c.note;
           return '<div class="prismarr-health-row">'
             +  '<span class="prismarr-health-row-dot ' + (DOT_CLS[c.status] || 'is-unk') + '"></span>'
             +  '<span class="prismarr-health-row-name" style="color:' + (c.color || 'inherit') + '">' + window.escHtml(c.name) + '</span>'

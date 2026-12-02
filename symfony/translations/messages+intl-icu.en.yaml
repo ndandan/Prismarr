@@ -440,6 +440,9 @@ dashboard:
     infrastructure: Infrastructure
     online: online
     offline: offline
+  vpn:
+    title: VPN
+    settings_cta: Settings
   houndarr:
     title: Houndarr
     settings_cta: Settings
@@ -6177,3 +6180,14 @@ vpn_card:
   hint_auth: 'Gluetun answered HTTP __CODE__. Check the username and password (or API key) in Settings → Gluetun, and that the Gluetun role allows GET /v1/publicip/ip, /v1/vpn/status and /v1/portforward.'
   hint_unreachable: 'Prismarr could not connect to Gluetun. Check the Gluetun URL in Settings (usually http://gluetun:8000) and that the control server port is reachable from Prismarr.'
   hint_http: 'Gluetun answered HTTP __CODE__ to the public IP request.'
+  vpn_stopped: 'VPN not running ({status})'
+  leak_title: 'Possible leak'
+  leak_note_gluetun: 'Leak: Gluetun reports your home IP'
+  leak_note_deluge: 'Leak: Deluge is not using the VPN'
+  leak_note_sabnzbd: 'Leak: SABnzbd is not using the VPN'
+  leak_detail_gluetun: 'Gluetun reports your home IP ({ip}): traffic is leaving without the VPN. Check the Gluetun container and its firewall.'
+  leak_detail_deluge: 'Deluge peers see your home IP ({ip}): Deluge is not going through Gluetun. Check that its container uses the Gluetun network.'
+  leak_detail_sabnzbd: 'SABnzbd sees your home IP ({ip}): SABnzbd is not going through Gluetun. Check that its container uses the Gluetun network.'
+  leak_ok: 'No leak: {who} use a different IP than your home connection ({ip}).'
+  leak_no_unifi: 'Leak check needs your home IP: set up UniFi in Settings to compare it with the VPN.'
+  leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'

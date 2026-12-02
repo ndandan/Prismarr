@@ -113,6 +113,8 @@ class HealthService implements ResetInterface
         private readonly ?TracearrClient $tracearr = null,
         // Emby (current playback activity) — same nullable + last convention.
         private readonly ?EmbyClient       $emby = null,
+        // Fork: Gluetun VPN chip (admin-only, see chips()) — same convention.
+        private readonly ?VpnHealth        $vpnHealth = null,
     ) {}
 
     /**
@@ -486,7 +488,7 @@ class HealthService implements ResetInterface
      * Radarr/Sonarr expand to one chip per enabled instance; unconfigured
      * services (status null) are dropped; Unraid is admin-gated by the caller.
      *
-     * @return list<array{id: string, name: string, status: string, latencyMs: ?int, color: string}>
+     * @return list<array{id: string, name: string, status: string, latencyMs: ?int, color: string, note?: ?string}>
      */
     public function chips(bool $includeUnraid = false): array
     {
@@ -536,6 +538,23 @@ class HealthService implements ResetInterface
             }
             if ($s['status'] === null) continue;
             $chips[] = ['id' => $service, 'name' => $label, 'status' => $s['status'], 'latencyMs' => $s['latencyMs'], 'color' => self::SERVICE_COLORS[$service]];
+        }
+
+        // Fork: the Gluetun VPN chip, admin-only like Unraid / UniFi. Not in
+        // HealthCatalog: Gluetun has no kill switch, and its verdict (VPN up,
+        // stopped, login refused, leak) comes from VpnHealth, not a ping. The
+        // chip may carry a `note` with the reason.
+        if ($includeUnraid && $this->vpnHealth !== null) {
+            try {
+                $vpnChip = $this->vpnHealth->chip();
+            } catch (\Throwable) {
+                $vpnChip = $this->vpnHealth->isConfigured()
+                    ? ['id' => 'gluetun', 'name' => 'Gluetun', 'status' => 'down', 'latencyMs' => null, 'color' => '#14b8a6', 'note' => null]
+                    : null;
+            }
+            if ($vpnChip !== null) {
+                $chips[] = $vpnChip;
+            }
         }
 
         return $chips;
