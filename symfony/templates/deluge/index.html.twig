@@ -22,7 +22,7 @@
 
 .qbt-connection { width:9px; height:9px; border-radius:50%; display:inline-block; }
 /* Gluetun VPN card — same look as the qBittorrent page's */
-.qbt-vpn-dot { width:8px; height:8px; border-radius:50%; display:inline-block; background:#6b7280; }
+.qbt-vpn-dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; background:#6b7280; }
 .qbt-vpn-dot.connected { background:#14b8a6; box-shadow:0 0 6px #14b8a6; animation:pulse-vpn 2.5s infinite; }
 .qbt-vpn-dot.disconnected { background:#ef4444; box-shadow:0 0 6px #ef4444; }
 @keyframes pulse-vpn { 0%,100%{opacity:1;} 50%{opacity:.5;} }
@@ -353,7 +353,8 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
 {# ══════════════════════════════════════════════════════════════════════════
    Stats cards — row 2: totals + VPN (only with Gluetun configured) + Session
    ══════════════════════════════════════════════════════════════════════════ #}
-{% set stat_col = (vpn ?? null) is not null ? 'col-lg-3' : 'col-lg-4' %}
+{# Four cards only from xl: at lg the VPN card (IP + ports side by side) clipped its IP. #}
+{% set stat_col = (vpn ?? null) is not null ? 'col-lg-6 col-xl-3' : 'col-lg-4' %}
 <div class="row g-2 mb-3">
     <div class="col-12 col-md-6 {{ stat_col }}">
         <div class="card card-sm qbt-stat-card qbt-total-card"><div class="card-body">
