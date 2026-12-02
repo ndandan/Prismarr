@@ -47,6 +47,9 @@ class GluetunClient implements ResetInterface
     private string $password = '';
     private bool $configLoaded = false;
 
+    /** Off for "Test connection" copies (withOverrides), like every other service's Test probe. */
+    private bool $followRedirects = true;
+
     public function __construct(
         private readonly ConfigService $config,
         private readonly LoggerInterface $logger,
@@ -67,6 +70,10 @@ class GluetunClient implements ResetInterface
      * "Test connection" button (before they're saved). Keys absent or empty
      * in $overrides keep their saved value; this client is left untouched.
      *
+     * Security: when the typed URL points at another origin than the saved
+     * one, the saved API key / username / password are NOT carried over —
+     * only what was typed goes to the new host. Redirects aren't followed.
+     *
      * @param array<string, ?string> $overrides gluetun_url / gluetun_api_key / gluetun_user / gluetun_password
      */
     public function withOverrides(array $overrides): static
@@ -77,12 +84,28 @@ class GluetunClient implements ResetInterface
         $copy->statusCache   = null;
         $copy->portCache     = null;
         $copy->lastFailure = $copy->publicIpFailure = $copy->portFailure = null;
-        $pick = static fn (string $key, ?string $saved): ?string => ($overrides[$key] ?? '') !== '' ? $overrides[$key] : $saved;
-        $copy->baseUrl  = $pick('gluetun_url', $this->baseUrl);
-        $copy->apiKey   = (string) $pick('gluetun_api_key', $this->apiKey);
-        $copy->username = (string) $pick('gluetun_user', $this->username);
-        $copy->password = (string) $pick('gluetun_password', $this->password);
+        $copy->followRedirects = false;
+
+        $typed = static fn (string $key): ?string => ($overrides[$key] ?? '') !== '' ? (string) $overrides[$key] : null;
+        $copy->baseUrl = $typed('gluetun_url') ?? $this->baseUrl;
+        $sameOrigin = self::origin((string) $copy->baseUrl) === self::origin((string) $this->baseUrl);
+        $secret = static fn (string $key, string $saved): string => $typed($key) ?? ($sameOrigin ? $saved : '');
+        $copy->apiKey   = $secret('gluetun_api_key', $this->apiKey);
+        $copy->username = $secret('gluetun_user', $this->username);
+        $copy->password = $secret('gluetun_password', $this->password);
         return $copy;
+    }
+
+    /** scheme://host:port, lower-cased, default port filled in — '' when unparsable. */
+    private static function origin(string $url): string
+    {
+        $p = parse_url(trim($url));
+        if (!is_array($p) || !isset($p['host'])) {
+            return '';
+        }
+        $scheme = strtolower($p['scheme'] ?? 'http');
+        $port   = $p['port'] ?? ($scheme === 'https' ? 443 : 80);
+        return $scheme . '://' . strtolower($p['host']) . ':' . $port;
     }
 
     public function reset(): void
@@ -285,7 +308,8 @@ class GluetunClient implements ResetInterface
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 8,
             CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_FOLLOWLOCATION => true, // /v1/openvpn/portforwarded redirects to /v1/portforward
+            // /v1/openvpn/portforwarded redirects to /v1/portforward. Off for Test copies.
+            CURLOPT_FOLLOWLOCATION => $this->followRedirects,
             // Only follow redirects within http(s) — blocks file:// / gopher:// / dict:// SSRF.
             CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,

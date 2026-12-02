@@ -231,12 +231,13 @@ class GluetunClientTest extends TestCase
     public function testWithOverridesUsesTheUnsavedValues(): void
     {
         $saved = $this->makeClient('saved-key', 'saved-user', 'saved-pw');
-        $typed = $saved->withOverrides(['gluetun_url' => 'http://new:8000', 'gluetun_user' => 'bob', 'gluetun_password' => 'typed-pw']);
+        // Same origin as the saved URL (another host drops the saved secrets: see below).
+        $typed = $saved->withOverrides(['gluetun_url' => 'http://gluetun:8000/', 'gluetun_user' => 'bob', 'gluetun_password' => 'typed-pw']);
 
         $this->assertNotSame($saved, $typed);
         $prop = fn (GluetunClient $c, string $p) => (new \ReflectionProperty(GluetunClient::class, $p))->getValue($c);
 
-        $this->assertSame('http://new:8000', $prop($typed, 'baseUrl'));
+        $this->assertSame('http://gluetun:8000/', $prop($typed, 'baseUrl'));
         $this->assertSame('bob', $prop($typed, 'username'));
         $this->assertSame('typed-pw', $prop($typed, 'password'));
         $this->assertSame('saved-key', $prop($typed, 'apiKey'), 'not overridden: the saved key');
@@ -244,6 +245,48 @@ class GluetunClientTest extends TestCase
         $this->invokePrivate($saved, 'authOptions');
         $this->assertSame('http://gluetun:8000', $prop($saved, 'baseUrl'), 'the configured client is untouched');
         $this->assertSame('saved-user', $prop($saved, 'username'));
+    }
+
+    /**
+     * Security review: a Test against a DIFFERENT host must not carry the
+     * saved credentials there — only what was typed for it.
+     */
+    public function testWithOverridesNeverSendsSavedSecretsToAnotherHost(): void
+    {
+        $saved = $this->makeClient('saved-key', 'saved-user', 'saved-pw');
+        $prop = fn (GluetunClient $c, string $p) => (new \ReflectionProperty(GluetunClient::class, $p))->getValue($c);
+
+        $other = $saved->withOverrides(['gluetun_url' => 'http://elsewhere.example:8000']);
+        $this->assertSame('', $prop($other, 'apiKey'));
+        $this->assertSame('', $prop($other, 'username'));
+        $this->assertSame('', $prop($other, 'password'));
+        $this->assertSame([], $this->invokePrivate($other, 'authHeaders'));
+        $this->assertSame([], $this->invokePrivate($other, 'authOptions'));
+
+        $typed = $saved->withOverrides(['gluetun_url' => 'http://elsewhere.example:8000', 'gluetun_password' => 'typed-pw', 'gluetun_user' => 'typed-user']);
+        $this->assertSame('typed-user', $prop($typed, 'username'));
+        $this->assertSame('typed-pw', $prop($typed, 'password'));
+        $this->assertSame('', $prop($typed, 'apiKey'), 'the saved key still stays home');
+    }
+
+    /** Same origin (only the path or a trailing slash differs): the saved secrets still apply. */
+    public function testWithOverridesKeepsSavedSecretsForTheSameOrigin(): void
+    {
+        $saved = $this->makeClient('saved-key', 'saved-user', 'saved-pw');
+        $same = $saved->withOverrides(['gluetun_url' => 'HTTP://Gluetun:8000/']);
+
+        $this->assertSame('saved-key', (new \ReflectionProperty(GluetunClient::class, 'apiKey'))->getValue($same));
+        $this->assertSame('saved-pw', (new \ReflectionProperty(GluetunClient::class, 'password'))->getValue($same));
+    }
+
+    /** Test probes don't follow redirects (same as every other service's Test). */
+    public function testOverrideProbesDoNotFollowRedirects(): void
+    {
+        $saved = $this->makeClient(null);
+        $prop = new \ReflectionProperty(GluetunClient::class, 'followRedirects');
+
+        $this->assertTrue($prop->getValue($saved), 'the configured client keeps following the legacy redirect');
+        $this->assertFalse($prop->getValue($saved->withOverrides(['gluetun_user' => 'x'])));
     }
 
     public function testResetForgetsTheLastFailure(): void

@@ -337,6 +337,31 @@ class VpnHealthTest extends TestCase
         $this->assertSame(2, $this->summaryCalls);
     }
 
+    /**
+     * Security review: the typed URL goes through the same SSRF guard as
+     * every other service's Test (HealthService::urlBlockedReason) and is
+     * never probed when blocked.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function blockedUrls(): iterable
+    {
+        yield 'cloud metadata' => ['http://169.254.169.254/latest/meta-data/'];
+        yield 'file scheme'    => ['file:///etc/passwd'];
+        yield 'gopher'         => ['gopher://127.0.0.1:70/'];
+        yield 'ipv6 link-local' => ['http://[fe80::1]:8000/'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('blockedUrls')]
+    public function testDiagnoseRefusesBlockedUrls(string $url): void
+    {
+        $vpn = $this->make(self::UP);
+
+        $this->assertSame(['ok' => false, 'category' => 'network', 'http' => null], $vpn->diagnose(['gluetun_url' => $url]));
+        $this->assertNull($this->overridesSeen, 'never probed');
+        $this->assertSame(0, $this->summaryCalls);
+    }
+
     public function testDiagnoseWithNothingConfiguredOrTyped(): void
     {
         $this->assertSame(['ok' => false, 'category' => 'unconfigured', 'http' => null], $this->make(null)->diagnose(null));

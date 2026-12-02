@@ -139,6 +139,11 @@ class VpnHealth
         if (!$this->isConfigured() && !$typedUrl) {
             return ['ok' => false, 'category' => 'unconfigured', 'http' => null];
         }
+        // Same SSRF guard as every other service's Test (HealthService::httpProbe):
+        // HTTP(S) only, no link-local / cloud-metadata targets. Never probed if blocked.
+        if ($typedUrl && HealthService::urlBlockedReason(trim((string) $overrides['gluetun_url'])) !== null) {
+            return ['ok' => false, 'category' => 'network', 'http' => null];
+        }
         $client = $overrides !== null ? $this->gluetun->withOverrides($overrides) : $this->gluetun;
         try {
             $vpn = $client->getSummary();
