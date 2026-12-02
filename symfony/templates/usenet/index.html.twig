@@ -188,12 +188,14 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
   {% set vpn_err = vpn.error ?? null %}
   <div class="card card-sm mb-3 usenet-vpn" id="usenet-vpn-card" data-vpn-url="{{ path('app_usenet_api_vpn', {client: client}) }}">
     <div class="card-body py-2 d-flex align-items-center flex-wrap gap-2">
-      <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="usenet-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
+      <span class="qbt-vpn-dot {{ vpn.ok and not (vpn.leak ?? null) ? 'connected' : 'disconnected' }}" id="usenet-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
       <span class="stat-lbl">{{ 'vpn_card.label'|trans }}</span>
       <span class="usenet-vpn-ip" id="usenet-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
       <span id="usenet-vpn-loc"{% if vpn_err %} hidden{% endif %}><span id="usenet-vpn-country">{{ vpn.country ?? '—' }}</span> · <span id="usenet-vpn-city">{{ vpn.city ?? '—' }}</span></span>
       <span class="usenet-vpn-error" id="usenet-vpn-error" title="{{ vpn_err ? gr.hint(vpn) : '' }}"{% if not vpn_err %} hidden{% endif %}>{{ gr.short(vpn) }}</span>
-      <span class="ms-auto text-truncate" id="usenet-vpn-provider" style="max-width:50%;">{{ vpn.organization ?? '—' }}</span>
+      {# Leak check: SABnzbd (or Gluetun itself) sees the home IP. #}
+      <span class="usenet-vpn-error" id="usenet-vpn-leak" role="alert" title="{{ vpn.leak_hint ?? '' }}"{% if not (vpn.leak ?? null) %} hidden{% endif %}>{{ vpn.leak_text ?? '' }}</span>
+      <span class="ms-auto text-truncate" id="usenet-vpn-provider" title="{{ vpn.organization ?? '' }}" style="max-width:50%;">{{ vpn.organization ?? '—' }}</span>
     </div>
   </div>
 {% endif %}
@@ -432,7 +434,7 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
         var hint = kind ? withCode(VPN_I18N['hint_' + kind]) : '';
         var dot = el('usenet-vpn-dot');
         if (dot) {
-          dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+          dot.className = 'qbt-vpn-dot ' + (d.ok && !d.leak ? 'connected' : 'disconnected');
           dot.title = kind ? hint : VPN_I18N.connected;
         }
         var err = el('usenet-vpn-error');
@@ -443,6 +445,13 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
         }
         var loc = el('usenet-vpn-loc');
         if (loc) loc.hidden = !!kind;
+        // Leak check: SABnzbd (or Gluetun itself) sees the home IP.
+        var leakEl = el('usenet-vpn-leak');
+        if (leakEl) {
+          leakEl.textContent = d.leak ? (d.leak_text || '') : '';
+          leakEl.title = d.leak ? (d.leak_hint || '') : '';
+          leakEl.hidden = !d.leak;
+        }
         set('usenet-vpn-ip', d.public_ip);
         set('usenet-vpn-country', d.country);
         set('usenet-vpn-city', d.city);

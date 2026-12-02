@@ -7,6 +7,7 @@ use App\Service\ConfigService;
 use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
 use App\Service\Media\TorrentResolverService;
+use App\Service\VpnHealth;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -31,6 +32,8 @@ class DelugeController extends AbstractController
         private readonly TranslatorInterface $translator,
         // Optional: Gluetun VPN card. Last and nullable so callers that predate it still build.
         private readonly ?GluetunClient $gluetun = null,
+        // Optional: the leak check behind the card's leak line. Same convention.
+        private readonly ?VpnHealth $vpnHealth = null,
     ) {}
 
     /**
@@ -55,10 +58,21 @@ class DelugeController extends AbstractController
         }
         $forwarded = $summary['forwarded_port'] ?? null;
 
+        // Leak line: Deluge's peers (or Gluetun itself) seeing the home IP.
+        $leak = null;
+        try {
+            $leak = $this->vpnHealth?->leakFor('deluge');
+        } catch (\Throwable $e) {
+            $this->logger->warning('Deluge VPN leak check failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+
         return array_merge($summary, [
             'configured'  => true,
             'deluge_port' => $delugePort,
             'port_sync'   => $forwarded !== null && $delugePort !== null ? $forwarded === $delugePort : null,
+            'leak'        => $leak['reason'] ?? null,
+            'leak_text'   => $leak['text'] ?? null,
+            'leak_hint'   => $leak['hint'] ?? null,
         ]);
     }
 

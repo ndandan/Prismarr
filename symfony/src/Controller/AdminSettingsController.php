@@ -636,6 +636,10 @@ class AdminSettingsController extends AbstractController
             'houndarr'                                   => ['houndarr_url', 'houndarr_api_key'],
             'tracearr'                                   => ['tracearr_url', 'tracearr_api_key'],
             'emby'                                       => ['emby_url', 'emby_api_key'],
+            // Every SERVICE_LABELS id now has an arm, so PHPStan sees the last one as
+            // always true; `default` stays as the safety net for a future service.
+            // @phpstan-ignore match.alwaysTrue
+            'gluetun'                                    => ['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'],
             default                                      => [],
         };
         $overrides = [];

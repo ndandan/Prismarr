@@ -66,6 +66,17 @@ class HealthServiceVpnChipTest extends TestCase
         $this->assertSame([], $this->health($vpn)->chips(true));
     }
 
+    /** The Settings "Test connection" button for Gluetun goes through VpnHealth. */
+    public function testDiagnoseGluetunDelegatesToVpnHealth(): void
+    {
+        $typed = ['gluetun_url' => 'http://typed:8000'];
+        $vpn = $this->createMock(VpnHealth::class);
+        $vpn->expects($this->once())->method('diagnose')->with($typed)
+            ->willReturn(['ok' => false, 'category' => 'auth', 'http' => 401]);
+
+        $this->assertSame(['ok' => false, 'category' => 'auth', 'http' => 401], $this->health($vpn)->diagnose('gluetun', $typed));
+    }
+
     public function testAFailingVpnCheckIsADownChipNotAnError(): void
     {
         $vpn = $this->createMock(VpnHealth::class);

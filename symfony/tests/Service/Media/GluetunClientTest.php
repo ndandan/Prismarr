@@ -223,6 +223,29 @@ class GluetunClientTest extends TestCase
         $this->assertSame('auth', $s['port_error']);
     }
 
+    /**
+     * "Test connection" probes the values typed in Settings before they're
+     * saved: a copy with those values, the configured client untouched.
+     * Keys absent from the overrides keep their saved value.
+     */
+    public function testWithOverridesUsesTheUnsavedValues(): void
+    {
+        $saved = $this->makeClient('saved-key', 'saved-user', 'saved-pw');
+        $typed = $saved->withOverrides(['gluetun_url' => 'http://new:8000', 'gluetun_user' => 'bob', 'gluetun_password' => 'typed-pw']);
+
+        $this->assertNotSame($saved, $typed);
+        $prop = fn (GluetunClient $c, string $p) => (new \ReflectionProperty(GluetunClient::class, $p))->getValue($c);
+
+        $this->assertSame('http://new:8000', $prop($typed, 'baseUrl'));
+        $this->assertSame('bob', $prop($typed, 'username'));
+        $this->assertSame('typed-pw', $prop($typed, 'password'));
+        $this->assertSame('saved-key', $prop($typed, 'apiKey'), 'not overridden: the saved key');
+
+        $this->invokePrivate($saved, 'authOptions');
+        $this->assertSame('http://gluetun:8000', $prop($saved, 'baseUrl'), 'the configured client is untouched');
+        $this->assertSame('saved-user', $prop($saved, 'username'));
+    }
+
     public function testResetForgetsTheLastFailure(): void
     {
         $client = $this->clientAnswering(['/v1/publicip/ip' => ['Unauthorized', 401]]);

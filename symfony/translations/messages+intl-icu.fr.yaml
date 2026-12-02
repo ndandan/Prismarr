@@ -256,6 +256,7 @@ setup:
       server_error: Erreur du service (5xx)
       unconfigured: Renseignez l'URL et les identifiants d'abord
       unknown: Réponse inattendue
+      vpn_stopped: 'Gluetun répond, mais le VPN est arrêté'
 
 home:
   welcome:
@@ -1238,6 +1239,7 @@ admin:
       server_error: 'Service en erreur ({http}) — consulte les logs du service'
       host_whitelist: 'SABnzbd a refusé le nom d''hôte — ajoute-le à host_whitelist dans Config → General de SABnzbd'
       unknown: 'Réponse inattendue ({http})'
+      vpn_stopped: 'Connecté à Gluetun, mais le VPN est arrêté — consultez les journaux de Gluetun'
   export:
     encode_failed: Encodage impossible.
   import:
@@ -6184,3 +6186,9 @@ vpn_card:
   leak_ok: "Aucune fuite : {who} utilisent une autre IP que votre connexion ({ip})."
   leak_no_unifi: "La vérification de fuite a besoin de votre IP personnelle : configurez UniFi dans les paramètres pour la comparer au VPN."
   leak_no_ip: 'Vérification de fuite : aucune IP du VPN ou des clients à comparer pour le moment.'
+  alert_down: 'VPN en panne : {note}'
+  alert_down_plain: 'VPN en panne'
+  alert_leak: 'Alerte VPN : {note}'
+  alert_up: 'VPN rétabli'
+  alert_port: 'Le port redirigé par Gluetun est maintenant {port}'
+  alert_port_desync: "Le port redirigé par Gluetun est maintenant {port}, et Deluge n'écoute pas dessus"

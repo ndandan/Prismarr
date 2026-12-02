@@ -125,6 +125,27 @@ describe('Deluge VPN card refreshVpn', () => {
     assert.equal(els['deluge-vpn-dot'].title, 'connected');
   });
 
+  it('shows the leak line and turns the dot red when Deluge leaks', async () => {
+    const { ctx, els } = load({ ...VPN, port_sync: true, leak: 'leak_deluge', leak_text: 'Leak: Deluge', leak_hint: 'Deluge peers see 198.51.100.9' });
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-vpn-leak'].hidden, false);
+    assert.equal(els['deluge-vpn-leak'].textContent, 'Leak: Deluge');
+    assert.equal(els['deluge-vpn-leak'].title, 'Deluge peers see 198.51.100.9');
+    assert.equal(els['deluge-vpn-dot'].className, 'qbt-vpn-dot disconnected');
+  });
+
+  it('hides the leak line once the leak is gone', async () => {
+    const { ctx, els } = load({ ...VPN, leak: null, leak_text: null, leak_hint: null });
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-vpn-leak'].hidden, true);
+    assert.equal(els['deluge-vpn-dot'].className, 'qbt-vpn-dot connected');
+    assert.equal(els['deluge-vpn-provider'].title, 'Example VPN');
+  });
+
   it('leaves the page alone when Gluetun is not configured', async () => {
     const { ctx, els } = load({ configured: false });
     ctx.refreshVpn();

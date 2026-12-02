@@ -257,6 +257,7 @@ setup:
       server_error: Service error (5xx)
       unconfigured: Fill in the URL and credentials first
       unknown: Unexpected response
+      vpn_stopped: Gluetun answered, but the VPN is not running
 
 home:
   welcome:
@@ -1244,6 +1245,7 @@ admin:
       server_error: 'Service error ({http}) — check service logs'
       host_whitelist: 'SABnzbd refused the hostname — add it to host_whitelist in SABnzbd''s Config → General'
       unknown: 'Unexpected response ({http})'
+      vpn_stopped: 'Logged in to Gluetun, but the VPN is not running — check the Gluetun logs'
   export:
     encode_failed: Cannot encode.
   import:
@@ -6191,3 +6193,9 @@ vpn_card:
   leak_ok: 'No leak: {who} use a different IP than your home connection ({ip}).'
   leak_no_unifi: 'Leak check needs your home IP: set up UniFi in Settings to compare it with the VPN.'
   leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'
+  alert_down: 'VPN down: {note}'
+  alert_down_plain: 'VPN down'
+  alert_leak: 'VPN alert: {note}'
+  alert_up: 'VPN back up'
+  alert_port: 'Gluetun forwarded port is now {port}'
+  alert_port_desync: 'Gluetun forwarded port is now {port}, and Deluge is not listening on it'

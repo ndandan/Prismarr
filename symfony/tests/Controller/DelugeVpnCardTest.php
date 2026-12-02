@@ -9,6 +9,7 @@ use App\Service\Media\GluetunClient;
 use App\Service\Media\TorrentResolverService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use App\Service\VpnHealth;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -35,9 +36,15 @@ class DelugeVpnCardTest extends TestCase
 
     /**
      * @param array<string, mixed>|null $summary null = getSummary() must not be called
+     * @param array<string, string>|null $leak VpnHealth::leakFor('deluge') ([] = no leak); null = no VpnHealth wired
      */
-    private function controller(?string $gluetunUrl, ?array $summary, ?int $delugePort, bool $portThrows = false): DelugeController
+    private function controller(?string $gluetunUrl, ?array $summary, ?int $delugePort, bool $portThrows = false, ?array $leak = null): DelugeController
     {
+        $vpnHealth = null;
+        if ($leak !== null) {
+            $vpnHealth = $this->createMock(VpnHealth::class);
+            $vpnHealth->expects($this->atLeastOnce())->method('leakFor')->with('deluge')->willReturn($leak === [] ? null : $leak);
+        }
         $config = $this->createMock(ConfigService::class);
         $config->method('get')->willReturnMap([['gluetun_url', $gluetunUrl]]);
 
@@ -65,6 +72,7 @@ class DelugeVpnCardTest extends TestCase
             new NullLogger(),
             $translator,
             $gluetun,
+            $vpnHealth,
         );
         $container = $this->createMock(ContainerInterface::class);
         $container->method('has')->willReturn(false);
@@ -143,5 +151,34 @@ class DelugeVpnCardTest extends TestCase
         $this->assertNotNull($card);
         $this->assertFalse($card['ok']);
         $this->assertNull($card['port_sync']);
+    }
+
+    // ── Leak check on the Deluge page ────────────────────────────────────────
+
+    /** Deluge's own page says when Deluge (or Gluetun itself) is leaking. */
+    public function testDelugeLeakIsShownOnTheCard(): void
+    {
+        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413, false,
+            ['reason' => 'leak_deluge', 'text' => 'Leak: Deluge', 'hint' => 'Deluge peers see 198.51.100.9']));
+
+        $this->assertSame('leak_deluge', $card['leak']);
+        $this->assertSame('Leak: Deluge', $card['leak_text']);
+        $this->assertSame('Deluge peers see 198.51.100.9', $card['leak_hint']);
+    }
+
+    public function testNoLeakConcerningDeluge(): void
+    {
+        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413, false, []));
+
+        $this->assertNull($card['leak']);
+        $this->assertNull($card['leak_text']);
+    }
+
+    public function testNoLeakFieldsWithoutTheLeakCheck(): void
+    {
+        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413));
+
+        $this->assertNull($card['leak']);
+        $this->assertNull($card['leak_text']);
     }
 }

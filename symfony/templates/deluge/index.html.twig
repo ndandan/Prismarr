@@ -395,9 +395,10 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
             <div class="d-flex align-items-start justify-content-between">
                 <div style="min-width:0;flex:1;">
                     <div class="stat-lbl d-flex align-items-center gap-1">
-                        <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="deluge-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
+                        <span class="qbt-vpn-dot {{ vpn.ok and not (vpn.leak ?? null) ? 'connected' : 'disconnected' }}" id="deluge-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
                         <span>{{ 'deluge.vpn.label'|trans }}</span>
-                        <span id="deluge-vpn-provider" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;">{{ vpn.organization ?? '—' }}</span>
+                        {# Truncated: provider names like "AS212238 Datacamp Limited" wrapped the label row. #}
+                        <span id="deluge-vpn-provider" class="text-truncate" title="{{ vpn.organization ?? '' }}" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;min-width:0;max-width:10rem;">{{ vpn.organization ?? '—' }}</span>
                     </div>
                     <span class="stat-val" style="color:#14b8a6;font-size:1.05rem;font-family:'SF Mono',Menlo,monospace;" id="deluge-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
                     <div id="deluge-vpn-loc" style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);"{% if vpn_err %} hidden{% endif %}>
@@ -405,6 +406,8 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                         · <strong id="deluge-vpn-city" style="color:var(--tblr-body-color);">{{ vpn.city ?? '' }}</strong>
                     </div>
                     <div id="deluge-vpn-error" style="font-size:.66rem;margin-top:4px;color:var(--tblr-danger);font-weight:600;cursor:help;" title="{{ vpn_err ? gr.hint(vpn) : '' }}"{% if not vpn_err %} hidden{% endif %}>{{ gr.short(vpn) }}</div>
+                    {# Leak check: Deluge's peers (or Gluetun itself) see the home IP. #}
+                    <div id="deluge-vpn-leak" role="alert" style="font-size:.66rem;margin-top:4px;color:var(--tblr-danger);font-weight:700;cursor:help;" title="{{ vpn.leak_hint ?? '' }}"{% if not (vpn.leak ?? null) %} hidden{% endif %}>{{ vpn.leak_text ?? '' }}</div>
                 </div>
                 <div class="text-end" style="font-size:.66rem;color:var(--tblr-text-secondary);line-height:1.4;white-space:nowrap;">
                     <div>{{ 'deluge.vpn.port_vpn'|trans }} <strong id="deluge-vpn-port" style="color:#14b8a6;font-family:'SF Mono',Menlo,monospace;">{{ vpn.forwarded_port ?? '—' }}</strong></div>
@@ -1043,7 +1046,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                 var hint = errKind ? tpl(QBT_I18N.vpn['hint_' + errKind], { CODE: code }) : '';
                 var dot = document.getElementById('deluge-vpn-dot');
                 if (dot) {
-                    dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+                    dot.className = 'qbt-vpn-dot ' + (d.ok && !d.leak ? 'connected' : 'disconnected');
                     dot.title = errKind ? hint : QBT_I18N.vpn.connected;
                 }
                 var errEl = document.getElementById('deluge-vpn-error');
@@ -1054,10 +1057,19 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                     errEl.hidden = !errKind;
                 }
                 if (locEl) locEl.hidden = !!errKind;
+                // Leak check: Deluge's peers (or Gluetun itself) see the home IP.
+                var leakEl = document.getElementById('deluge-vpn-leak');
+                if (leakEl) {
+                    leakEl.textContent = d.leak ? (d.leak_text || '') : '';
+                    leakEl.title = d.leak ? (d.leak_hint || '') : '';
+                    leakEl.hidden = !d.leak;
+                }
                 set('deluge-vpn-ip', d.public_ip);
                 set('deluge-vpn-country', d.country);
                 set('deluge-vpn-city', d.city || ' ');
                 set('deluge-vpn-provider', d.organization);
+                var provEl = document.getElementById('deluge-vpn-provider');
+                if (provEl) provEl.title = d.organization || '';
                 set('deluge-vpn-port', d.forwarded_port);
                 set('deluge-listen-port', d.deluge_port);
                 var badge = document.getElementById('deluge-port-sync');

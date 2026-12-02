@@ -759,6 +759,41 @@ class AdminSettingsControllerTest extends TestCase
         $this->assertStringContainsString('"service":"Bazarr"', $response->getContent());
     }
 
+    /** Gluetun gets a Test button: the typed URL / key / username / password go to the probe. */
+    public function testTestEndpointForwardsGluetunOverridesToHealth(): void
+    {
+        $settings = $this->createMock(SettingRepository::class);
+        $config   = $this->createMock(ConfigService::class);
+        $health   = $this->createMock(HealthService::class);
+        $health->expects($this->once())
+            ->method('diagnose')
+            ->with('gluetun', $this->callback(function (?array $overrides) {
+                return $overrides === [
+                    'gluetun_url'      => 'http://gluetun:8000',
+                    'gluetun_api_key'  => 'k',
+                    'gluetun_user'     => 'admin',
+                    'gluetun_password' => 'pw',
+                ];
+            }))
+            ->willReturn(['ok' => false, 'category' => 'auth', 'http' => 401]);
+
+        $request = Request::create('/admin/settings/test/gluetun', 'POST', [
+            'gluetun_url'      => 'http://gluetun:8000',
+            'gluetun_api_key'  => 'k',
+            'gluetun_user'     => 'admin',
+            'gluetun_password' => 'pw',
+            'deluge_url'       => 'http://elsewhere', // ignored
+        ]);
+
+        $response = $this->controller($settings, $config, $health)->test('gluetun', $request);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $data = json_decode((string) $response->getContent(), true);
+        $this->assertFalse($data['ok']);
+        $this->assertSame('auth', $data['category']);
+        $this->assertSame('Gluetun', $data['service']);
+    }
+
     /**
      * v1.1.0 — Section Languages must update only the instance whose slug
      * appears in the form. With 2 enabled Radarr instances, posting

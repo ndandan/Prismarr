@@ -1768,6 +1768,12 @@
       'health.status_very_slow': 'dashboard.health.status_very_slow'|trans,
       'health.status_degraded':  'dashboard.health.status_degraded'|trans,
       'health.status_down':      'dashboard.health.status_down'|trans,
+      'vpn.alert.down':          'vpn_card.alert_down'|trans({'{note}': '__NOTE__'}),
+      'vpn.alert.down_plain':    'vpn_card.alert_down_plain'|trans,
+      'vpn.alert.leak':          'vpn_card.alert_leak'|trans({'{note}': '__NOTE__'}),
+      'vpn.alert.up':            'vpn_card.alert_up'|trans,
+      'vpn.alert.port':          'vpn_card.alert_port'|trans({'{port}': '__PORT__'}),
+      'vpn.alert.port_desync':   'vpn_card.alert_port_desync'|trans({'{port}': '__PORT__'}),
       'common.loading':        'common.status.loading'|trans,
       'qa.add_radarr':         'quickadd.cta.add_radarr'|trans,
       'qa.add_sonarr':         'quickadd.cta.add_sonarr'|trans,
@@ -3428,10 +3434,62 @@
         }).join('');
       }
 
+      // ── VPN alerts (fork) ──────────────────────────────────────────────
+      // Toasts when the Gluetun chip changes between two polls: the VPN going
+      // down or stopping, a leak, the VPN coming back, a new forwarded port.
+      // The last state lives in sessionStorage so a Turbo visit or a reload
+      // doesn't re-announce it, and the first sighting is a silent baseline.
+      // Admin-only by construction: only admins get the Gluetun chip.
+      function vpnAlerts(chips) {
+        var c = null;
+        for (var i = 0; i < chips.length; i++) {
+          if (chips[i] && chips[i].id === 'gluetun') { c = chips[i]; break; }
+        }
+        if (!c) return;
+        var KEY = 'prismarr.vpn.last';
+        var store = window.sessionStorage;
+        var prev = null;
+        try { prev = JSON.parse(store.getItem(KEY) || 'null'); } catch (e) { return; }
+        var port = (c.forwardedPort === null || c.forwardedPort === undefined) ? null : c.forwardedPort;
+        var now = {
+          up:   c.status === 'up' || c.status === 'slow' || c.status === 'very_slow',
+          leak: !!c.leak,
+          // A port going unknown (Gluetun down) is not a change: keep the last one.
+          port: port !== null ? port : (prev && prev.port !== undefined ? prev.port : null)
+        };
+        try { store.setItem(KEY, JSON.stringify(now)); } catch (e) { return; }
+        if (!prev) return;
+
+        var toast = window._prismarrToast;
+        if (typeof toast !== 'function') return;
+        var i18n = window._i18n || {};
+        function t(key, map) {
+          var s = String(i18n[key] || key);
+          for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) s = s.split('__' + k + '__').join(map[k]); }
+          return s;
+        }
+
+        if (now.leak && !prev.leak) {
+          toast(t('vpn.alert.leak', { NOTE: c.note || '' }), 'danger');
+        } else if (!now.up && prev.up && !now.leak) {
+          toast(c.note ? t('vpn.alert.down', { NOTE: c.note }) : t('vpn.alert.down_plain', {}), c.status === 'degraded' ? 'warning' : 'danger');
+        } else if (now.up && !prev.up && !now.leak) {
+          toast(t('vpn.alert.up', {}), 'success');
+        }
+        if (port !== null && prev.port !== null && prev.port !== undefined && port !== prev.port) {
+          var desync = c.portSync === false;
+          toast(t(desync ? 'vpn.alert.port_desync' : 'vpn.alert.port', { PORT: port }), desync ? 'warning' : 'info');
+        }
+      }
+
       function fetchHealth() {
         fetch('{{ path('api_health_services') }}', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
           .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) { if (d) renderHealth(d); })
+          .then(function (d) {
+            if (!d) return;
+            renderHealth(d);
+            vpnAlerts(d.chips || []);
+          })
           .catch(function () {});
       }
 

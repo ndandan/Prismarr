@@ -31,6 +31,9 @@ class VpnHealthTest extends TestCase
 
     private int $summaryCalls = 0;
 
+    /** @var array<string, ?string>|null what diagnose() handed GluetunClient::withOverrides() */
+    private ?array $overridesSeen = null;
+
     /**
      * @param array<string, mixed>|null $summary  null = Gluetun not configured
      * @param string|null|false         $wanIp    false = UniFi not configured
@@ -56,6 +59,10 @@ class VpnHealthTest extends TestCase
                 return $summary;
             });
         }
+        $gluetun->method('withOverrides')->willReturnCallback(function (array $o) use ($gluetun): GluetunClient {
+            $this->overridesSeen = $o;
+            return $gluetun;
+        });
 
         $unifi = $this->createMock(UnifiClient::class);
         $unifi->method('overview')->willReturn($wanIp === false ? null : ['wan' => ['ip' => $wanIp]]);
@@ -230,12 +237,108 @@ class VpnHealthTest extends TestCase
 
     public function testChipShape(): void
     {
-        $chip = $this->make(self::UP)->chip();
+        $chip = $this->make(self::UP, false, null, 6881)->chip();
 
         $this->assertSame('gluetun', $chip['id']);
         $this->assertSame('Gluetun', $chip['name']);
         $this->assertContains($chip['status'], ['up', 'slow', 'very_slow']);
         $this->assertNull($chip['note']);
         $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/i', $chip['color']);
+        // For the topbar's VPN alerts (base.html.twig vpnAlerts()).
+        $this->assertFalse($chip['leak']);
+        $this->assertSame(40517, $chip['forwardedPort']);
+        $this->assertFalse($chip['portSync']);
+    }
+
+    public function testChipFlagsALeak(): void
+    {
+        $chip = $this->make(self::UP, self::HOME_IP, self::HOME_IP)->chip();
+
+        $this->assertTrue($chip['leak']);
+    }
+
+    // ── leakFor(): the leak line on the Deluge / Usenet pages ───────────────
+
+    public function testLeakForTheClientThatLeaks(): void
+    {
+        $leak = $this->make(self::UP, self::HOME_IP, self::HOME_IP)->leakFor('deluge');
+
+        $this->assertSame('leak_deluge', $leak['reason']);
+        $this->assertSame('vpn_card.leak_note_deluge', $leak['text']);
+        $this->assertStringStartsWith('vpn_card.leak_detail_deluge', $leak['hint']);
+        $this->assertStringContainsString(self::HOME_IP, $leak['hint']);
+    }
+
+    /** SABnzbd leaking is the Usenet page's business, not Deluge's. */
+    public function testNoLeakForAnotherClient(): void
+    {
+        $vpn = $this->make(self::UP, self::HOME_IP, false, null, self::HOME_IP);
+
+        $this->assertNull($vpn->leakFor('deluge'));
+        $this->assertSame('leak_sabnzbd', $vpn->leakFor('sabnzbd')['reason']);
+    }
+
+    /** Gluetun reporting the home IP affects every client behind it. */
+    public function testGluetunLeakConcernsEveryClient(): void
+    {
+        $vpn = $this->make(['public_ip' => self::HOME_IP] + self::UP, self::HOME_IP);
+
+        $this->assertSame('leak_gluetun', $vpn->leakFor('deluge')['reason']);
+        $this->assertSame('leak_gluetun', $vpn->leakFor('sabnzbd')['reason']);
+    }
+
+    public function testNoLeakNoLine(): void
+    {
+        $this->assertNull($this->make(self::UP, self::HOME_IP, '192.208.14.180')->leakFor('deluge'));
+        $this->assertNull($this->make(null)->leakFor('deluge'), 'not configured');
+    }
+
+    // ── diagnose(): the Settings "Test connection" button ───────────────────
+
+    /** @return iterable<string, array{array<string, mixed>, array{ok: bool, category: string, http: ?int}}> */
+    public static function diagnoses(): iterable
+    {
+        yield 'connected'        => [[], ['ok' => true, 'category' => 'ok', 'http' => 200]];
+        yield 'status unknown'   => [['status' => null], ['ok' => true, 'category' => 'ok', 'http' => 200]];
+        yield 'login refused'    => [['ok' => false, 'error' => 'auth', 'http' => 401, 'public_ip' => null], ['ok' => false, 'category' => 'auth', 'http' => 401]];
+        yield 'forbidden'        => [['ok' => false, 'error' => 'auth', 'http' => 403, 'public_ip' => null], ['ok' => false, 'category' => 'auth', 'http' => 403]];
+        yield 'unreachable'      => [['ok' => false, 'error' => 'unreachable', 'http' => null, 'public_ip' => null], ['ok' => false, 'category' => 'network', 'http' => null]];
+        yield 'wrong path'       => [['ok' => false, 'error' => 'http', 'http' => 404, 'public_ip' => null], ['ok' => false, 'category' => 'not_found', 'http' => 404]];
+        yield 'server error'     => [['ok' => false, 'error' => 'http', 'http' => 502, 'public_ip' => null], ['ok' => false, 'category' => 'server_error', 'http' => 502]];
+        yield 'odd answer'       => [['ok' => false, 'error' => 'http', 'http' => 418, 'public_ip' => null], ['ok' => false, 'category' => 'unknown', 'http' => 418]];
+        yield 'vpn not running'  => [['status' => 'stopped'], ['ok' => false, 'category' => 'vpn_stopped', 'http' => 200]];
+    }
+
+    /**
+     * @param array<string, mixed> $summary
+     * @param array{ok: bool, category: string, http: ?int} $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('diagnoses')]
+    public function testDiagnose(array $summary, array $expected): void
+    {
+        $this->assertSame($expected, $this->make($summary + self::UP)->diagnose(null));
+    }
+
+    public function testDiagnoseProbesTheTypedValues(): void
+    {
+        $typed = ['gluetun_url' => 'http://typed:8000', 'gluetun_user' => 'bob'];
+        $this->make(self::UP)->diagnose($typed);
+
+        $this->assertSame($typed, $this->overridesSeen);
+    }
+
+    /** Fresh every click: never the cached verdict. */
+    public function testDiagnoseIsNotCached(): void
+    {
+        $vpn = $this->make(self::UP);
+        $vpn->check();
+        $vpn->diagnose(null);
+
+        $this->assertSame(2, $this->summaryCalls);
+    }
+
+    public function testDiagnoseWithNothingConfiguredOrTyped(): void
+    {
+        $this->assertSame(['ok' => false, 'category' => 'unconfigured', 'http' => null], $this->make(null)->diagnose(null));
     }
 }

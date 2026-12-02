@@ -1589,6 +1589,7 @@
         unifi:       ['unifi_url', 'unifi_api_key', 'unifi_site'],
         unraid:      ['unraid_url', 'unraid_api_key'],
         houndarr:    ['houndarr_url', 'houndarr_api_key'],
+        gluetun:     ['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'],
       };
       // Per-service test buttons (TMDb, Prowlarr, Jellyseerr, qBit). Same
       // state-driven look as the per-instance Test (button colour + label
@@ -1752,6 +1753,7 @@
         server_error: {{ 'setup.test.category.server_error'|trans|json_encode|raw }},
         unconfigured: {{ 'setup.test.category.unconfigured'|trans|json_encode|raw }},
         unknown:      {{ 'setup.test.category.unknown'|trans|json_encode|raw }},
+        vpn_stopped:  {{ 'setup.test.category.vpn_stopped'|trans|json_encode|raw }},
       };
       function setInstanceTestBtnState(btn, state, opts) {
         opts = opts || {};

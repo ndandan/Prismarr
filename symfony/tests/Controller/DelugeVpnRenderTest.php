@@ -7,6 +7,7 @@ use App\Entity\Setting;
 use App\Entity\User;
 use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\UnifiClient;
 use Doctrine\ORM\Tools\SchemaTool;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -32,8 +33,12 @@ class DelugeVpnRenderTest extends WebTestCase
         'timezone' => 'Europe/Amsterdam', 'forwarded_port' => 51413,
     ];
 
-    /** @param array<string, mixed>|null $summary */
-    private function boot(bool $withGluetun, ?int $delugePort = 6881, ?array $summary = null): void
+    /**
+     * @param array<string, mixed>|null $summary
+     * @param string|null $wanIp      home IP from UniFi (null = UniFi not configured)
+     * @param string|null $externalIp the IP Deluge's peers see
+     */
+    private function boot(bool $withGluetun, ?int $delugePort = 6881, ?array $summary = null, ?string $wanIp = null, ?string $externalIp = null): void
     {
         $this->client = static::createClient();
         static::getContainer()->get('cache.app')->clear();
@@ -51,7 +56,12 @@ class DelugeVpnRenderTest extends WebTestCase
         $deluge->method('getStats')->willReturn([]);
         $deluge->method('getLabels')->willReturn([]);
         $deluge->method('getListenPort')->willReturn($delugePort);
+        $deluge->method('getExternalIp')->willReturn($externalIp);
         static::getContainer()->set(DelugeClient::class, $deluge);
+
+        $unifi = $this->createMock(UnifiClient::class);
+        $unifi->method('overview')->willReturn($wanIp === null ? null : ['wan' => ['ip' => $wanIp]]);
+        static::getContainer()->set(UnifiClient::class, $unifi);
 
         $gluetun = $this->createMock(GluetunClient::class);
         if ($withGluetun) {
@@ -73,6 +83,10 @@ class DelugeVpnRenderTest extends WebTestCase
         $em->persist(new Setting('deluge_password', 'pw'));
         if ($withGluetun) {
             $em->persist(new Setting('gluetun_url', 'http://gluetun.test:8000'));
+        }
+        if ($wanIp !== null) {
+            $em->persist(new Setting('unifi_url', 'https://unifi.test'));
+            $em->persist(new Setting('unifi_api_key', 'k'));
         }
         $em->flush();
 
@@ -176,6 +190,48 @@ class DelugeVpnRenderTest extends WebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertNotNull($this->client->getCrawler()->filter('#deluge-vpn-error')->attr('hidden'));
         $this->assertNull($this->client->getCrawler()->filter('#deluge-vpn-loc')->attr('hidden'));
+    }
+
+    /** Deluge's peers seeing the home IP: the card says so, dot red. */
+    #[DataProvider('locales')]
+    public function testDelugeLeakIsShownOnTheCard(string $locale): void
+    {
+        $this->boot(true, 51413, null, '198.51.100.9', '198.51.100.9');
+
+        $this->client->request('GET', '/deluge?_locale=' . $locale);
+        $html = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        if (preg_match('/\b(deluge\.vpn|vpn_card)\.[a-z_]+/', $html, $m)) {
+            $this->fail(sprintf('Locale "%s": unresolved translation key "%s".', $locale, $m[0]));
+        }
+        $crawler = $this->client->getCrawler();
+        $this->assertNull($crawler->filter('#deluge-vpn-leak')->attr('hidden'));
+        $this->assertSelectorTextContains('#deluge-vpn-leak', 'Deluge');
+        $this->assertStringContainsString('198.51.100.9', (string) $crawler->filter('#deluge-vpn-leak')->attr('title'));
+        $this->assertSelectorExists('#deluge-vpn-dot.disconnected');
+    }
+
+    public function testNoLeakLineWhenDelugeUsesTheVpn(): void
+    {
+        $this->boot(true, 51413, null, '198.51.100.9', '203.0.113.7');
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNotNull($this->client->getCrawler()->filter('#deluge-vpn-leak')->attr('hidden'));
+        $this->assertSelectorExists('#deluge-vpn-dot.connected');
+    }
+
+    /** Long provider names are truncated, the full name in the tooltip. */
+    public function testProviderNameKeepsItsFullTextInTheTooltip(): void
+    {
+        $this->boot(true);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertSame('Example <b>VPN</b>', $this->client->getCrawler()->filter('#deluge-vpn-provider')->attr('title'));
+        $this->assertStringContainsString('text-truncate', (string) $this->client->getCrawler()->filter('#deluge-vpn-provider')->attr('class'));
     }
 
     public function testMatchingPortsShowTheSyncBadge(): void

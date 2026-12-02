@@ -71,7 +71,8 @@ class VpnHealth
     /**
      * The Gluetun row for HealthService::chips(), or null when not configured.
      *
-     * @return array{id: string, name: string, status: string, latencyMs: ?int, color: string, note: ?string}|null
+     * @return array{id: string, name: string, status: string, latencyMs: ?int, color: string, note: ?string,
+     *               leak: bool, forwardedPort: ?int, portSync: ?bool}|null
      */
     public function chip(): ?array
     {
@@ -91,7 +92,77 @@ class VpnHealth
             'latencyMs' => $up ? $v['latencyMs'] : null,
             'color'     => self::COLOR,
             'note'      => $this->note($v),
+            // For the topbar's VPN alerts (base.html.twig vpnAlerts()).
+            'leak'          => $v['leak'] === true,
+            'forwardedPort' => is_int($v['vpn']['forwarded_port'] ?? null) ? $v['vpn']['forwarded_port'] : null,
+            'portSync'      => $v['port_sync'],
         ];
+    }
+
+    /**
+     * The leak that concerns one download client's page: that client leaking,
+     * or Gluetun itself reporting the home IP (which affects every client
+     * behind it). Null when there's none (or no verdict).
+     *
+     * @param 'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak applies
+     * @return array{reason: string, text: string, hint: string}|null
+     */
+    public function leakFor(string $client): ?array
+    {
+        $v = $this->check();
+        if ($v === null || $v['leak'] !== true || !in_array($v['reason'], ['leak_' . $client, 'leak_gluetun'], true)) {
+            return null;
+        }
+        $ip = ['{ip}' => (string) $v['wan_ip']];
+        return match ($v['reason']) {
+            'leak_deluge'  => ['reason' => 'leak_deluge', 'text' => $this->translator->trans('vpn_card.leak_note_deluge'),
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_deluge', $ip)],
+            'leak_sabnzbd' => ['reason' => 'leak_sabnzbd', 'text' => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_sabnzbd', $ip)],
+            default        => ['reason' => 'leak_gluetun', 'text' => $this->translator->trans('vpn_card.leak_note_gluetun'),
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_gluetun', $ip)],
+        };
+    }
+
+    /**
+     * The Settings "Test connection" result for Gluetun, in HealthService::
+     * diagnose()'s shape. Probes fresh (never the cached verdict), with the
+     * typed values when given. A Gluetun that answers but whose VPN isn't
+     * running is reported as such, not as "connected".
+     *
+     * @param array<string, ?string>|null $overrides
+     * @return array{ok: bool, category: string, http: ?int}
+     */
+    public function diagnose(?array $overrides): array
+    {
+        $typedUrl = ($overrides['gluetun_url'] ?? '') !== '';
+        if (!$this->isConfigured() && !$typedUrl) {
+            return ['ok' => false, 'category' => 'unconfigured', 'http' => null];
+        }
+        $client = $overrides !== null ? $this->gluetun->withOverrides($overrides) : $this->gluetun;
+        try {
+            $vpn = $client->getSummary();
+        } catch (\Throwable) {
+            return ['ok' => false, 'category' => 'network', 'http' => null];
+        }
+
+        $http = is_int($vpn['http'] ?? null) ? $vpn['http'] : null;
+        if (!($vpn['ok'] ?? false)) {
+            $category = match (true) {
+                ($vpn['error'] ?? null) === 'auth'        => 'auth',
+                ($vpn['error'] ?? null) === 'unreachable' => 'network',
+                $http === 404                             => 'not_found',
+                $http !== null && $http >= 500            => 'server_error',
+                default                                   => 'unknown',
+            };
+            return ['ok' => false, 'category' => $category, 'http' => $http];
+        }
+
+        $status = $vpn['status'] ?? null;
+        if (is_string($status) && $status !== 'running') {
+            return ['ok' => false, 'category' => 'vpn_stopped', 'http' => 200];
+        }
+        return ['ok' => true, 'category' => 'ok', 'http' => 200];
     }
 
     /**

@@ -720,6 +720,12 @@ class HealthService implements ResetInterface
      */
     public function diagnose(string $service, ?array $overrides = null): array
     {
+        // Fork: Gluetun's "Test connection" — its own probe (login methods,
+        // VPN-not-running) lives in VpnHealth, not probeFor().
+        if ($service === 'gluetun') {
+            return $this->vpnHealth?->diagnose($overrides) ?? ['ok' => false, 'category' => 'unconfigured', 'http' => null];
+        }
+
         if ($this->config === null && $overrides === null) {
             return ['ok' => false, 'category' => 'unknown', 'http' => null];
         }

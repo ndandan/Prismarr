@@ -6,6 +6,7 @@ use App\Controller\UsenetController;
 use App\Entity\Setting;
 use App\Service\HealthService;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\UnifiClient;
 use App\Service\Media\Usenet\SabnzbdClient;
 use App\Tests\AbstractWebTestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -45,7 +46,11 @@ class UsenetVpnCardTest extends AbstractWebTestCase
     }
 
     /** @param array<string, mixed>|null $summary null = Gluetun not configured */
-    private function arrange(?array $summary, bool $sabHealthy = true): void
+    /**
+     * @param string|null $wanIp home IP from UniFi (null = UniFi not configured)
+     * @param string|null $sabIp public IP SABnzbd reports
+     */
+    private function arrange(?array $summary, bool $sabHealthy = true, ?string $wanIp = null, ?string $sabIp = null): void
     {
         $em = $this->em();
         $em->persist(new Setting('sabnzbd_url', 'http://sab.test:8080'));
@@ -53,11 +58,20 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         if ($summary !== null) {
             $em->persist(new Setting('gluetun_url', 'http://gluetun.test:8000'));
         }
+        if ($wanIp !== null) {
+            $em->persist(new Setting('unifi_url', 'https://unifi.test'));
+            $em->persist(new Setting('unifi_api_key', 'k'));
+        }
         $em->flush();
 
         $sab = $this->createMock(SabnzbdClient::class);
         $sab->method('getHistoryPage')->willReturn(['items' => [], 'total' => 0]);
+        $sab->method('getPublicIp')->willReturn($sabIp);
         static::getContainer()->set(SabnzbdClient::class, $sab);
+
+        $unifi = $this->createMock(UnifiClient::class);
+        $unifi->method('overview')->willReturn($wanIp === null ? null : ['wan' => ['ip' => $wanIp]]);
+        static::getContainer()->set(UnifiClient::class, $unifi);
 
         $health = $this->createMock(HealthService::class);
         $health->method('isConfigured')->willReturn(true);
@@ -126,6 +140,35 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $hint = (string) $crawler->filter('#usenet-vpn-error')->attr('title');
         $this->assertStringContainsString('401', $hint);
         $this->assertStringContainsString('/v1/publicip/ip', $hint);
+    }
+
+    /** The Usenet page says when SABnzbd itself is the one leaking. */
+    #[DataProvider('locales')]
+    public function testSabnzbdLeakIsShownOnTheStrip(string $locale): void
+    {
+        $this->arrange(self::SUMMARY, true, '198.51.100.9', '198.51.100.9');
+
+        $this->client->request('GET', '/usenet/sabnzbd?_locale=' . $locale);
+        $html = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNoLeakedKeys($html, $locale);
+        $crawler = $this->client->getCrawler();
+        $this->assertNull($crawler->filter('#usenet-vpn-leak')->attr('hidden'));
+        $this->assertSelectorTextContains('#usenet-vpn-leak', 'SABnzbd');
+        $this->assertStringContainsString('198.51.100.9', (string) $crawler->filter('#usenet-vpn-leak')->attr('title'));
+        $this->assertSelectorExists('#usenet-vpn-dot.disconnected');
+    }
+
+    public function testNoLeakLineWhenSabnzbdUsesTheVpn(): void
+    {
+        $this->arrange(self::SUMMARY, true, '198.51.100.9', '203.0.113.7');
+
+        $this->client->request('GET', '/usenet/sabnzbd');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNotNull($this->client->getCrawler()->filter('#usenet-vpn-leak')->attr('hidden'));
+        $this->assertSelectorExists('#usenet-vpn-dot.connected');
     }
 
     public function testNoStripWithoutGluetun(): void

@@ -62,6 +62,29 @@ class GluetunClient implements ResetInterface
         $this->configLoaded = true;
     }
 
+    /**
+     * A copy that talks to Gluetun with the values typed in Settings, for the
+     * "Test connection" button (before they're saved). Keys absent or empty
+     * in $overrides keep their saved value; this client is left untouched.
+     *
+     * @param array<string, ?string> $overrides gluetun_url / gluetun_api_key / gluetun_user / gluetun_password
+     */
+    public function withOverrides(array $overrides): static
+    {
+        $this->ensureConfig();
+        $copy = clone $this;
+        $copy->publicIpCache = null;
+        $copy->statusCache   = null;
+        $copy->portCache     = null;
+        $copy->lastFailure = $copy->publicIpFailure = $copy->portFailure = null;
+        $pick = static fn (string $key, ?string $saved): ?string => ($overrides[$key] ?? '') !== '' ? $overrides[$key] : $saved;
+        $copy->baseUrl  = $pick('gluetun_url', $this->baseUrl);
+        $copy->apiKey   = (string) $pick('gluetun_api_key', $this->apiKey);
+        $copy->username = (string) $pick('gluetun_user', $this->username);
+        $copy->password = (string) $pick('gluetun_password', $this->password);
+        return $copy;
+    }
+
     public function reset(): void
     {
         $this->configLoaded    = false;

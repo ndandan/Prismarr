@@ -86,6 +86,25 @@ describe('Usenet VPN strip refreshUsenetVpn', () => {
     assert.equal(els['usenet-vpn-error'].title, 'unreachable hint');
   });
 
+  it('shows the leak line and turns the dot red when SABnzbd leaks', async () => {
+    const { ctx, els } = load({ ...VPN, leak: 'leak_sabnzbd', leak_text: 'Leak: SABnzbd', leak_hint: 'SABnzbd sees 198.51.100.9' });
+    ctx.refreshUsenetVpn();
+    await flush();
+
+    assert.equal(els['usenet-vpn-leak'].hidden, false);
+    assert.equal(els['usenet-vpn-leak'].textContent, 'Leak: SABnzbd');
+    assert.equal(els['usenet-vpn-leak'].title, 'SABnzbd sees 198.51.100.9');
+    assert.equal(els['usenet-vpn-dot'].className, 'qbt-vpn-dot disconnected');
+  });
+
+  it('hides the leak line when there is none', async () => {
+    const { ctx, els } = load({ ...VPN, leak: null });
+    ctx.refreshUsenetVpn();
+    await flush();
+
+    assert.equal(els['usenet-vpn-leak'].hidden, true);
+  });
+
   it('leaves the strip alone when Gluetun is not configured', async () => {
     const { ctx, els } = load({ configured: false });
     ctx.refreshUsenetVpn();
