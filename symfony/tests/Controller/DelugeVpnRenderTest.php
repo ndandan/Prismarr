@@ -104,7 +104,7 @@ class DelugeVpnRenderTest extends WebTestCase
         $html = (string) $this->client->getResponse()->getContent();
 
         $this->assertResponseIsSuccessful();
-        if (preg_match('/\bdeluge\.vpn\.[a-z_]+/', $html, $m)) {
+        if (preg_match('/\b(deluge\.vpn|vpn_card)\.[a-z_]+/', $html, $m)) {
             $this->fail(sprintf('Locale "%s": unresolved translation key "%s".', $locale, $m[0]));
         }
         $this->assertSelectorExists('#deluge-vpn-card');
@@ -137,7 +137,7 @@ class DelugeVpnRenderTest extends WebTestCase
         $html = (string) $this->client->getResponse()->getContent();
 
         $this->assertResponseIsSuccessful();
-        if (preg_match('/\bdeluge\.vpn\.[a-z_]+/', $html, $m)) {
+        if (preg_match('/\b(deluge\.vpn|vpn_card)\.[a-z_]+/', $html, $m)) {
             $this->fail(sprintf('Locale "%s": unresolved translation key "%s".', $locale, $m[0]));
         }
         $crawler = $this->client->getCrawler();
