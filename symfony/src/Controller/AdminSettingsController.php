@@ -101,6 +101,9 @@ class AdminSettingsController extends AbstractController
         'gluetun' => [
             ['key' => 'gluetun_url',      'type' => 'text',     'label' => 'admin.field.url'],
             ['key' => 'gluetun_api_key',  'type' => 'password', 'label' => 'admin.field.api_key_if_protected'],
+            // Alternative to the key for a control-server role with auth = "basic".
+            ['key' => 'gluetun_user',     'type' => 'text',     'label' => 'admin.field.username_if_protected', 'clearable' => true],
+            ['key' => 'gluetun_password', 'type' => 'password', 'label' => 'admin.field.password_if_protected', 'clearable' => true],
         ],
         'tautulli' => [
             ['key' => 'tautulli_url',     'type' => 'text',     'label' => 'admin.field.url',     'placeholder' => 'http://host.docker.internal:8181'],
@@ -1171,7 +1174,7 @@ class AdminSettingsController extends AbstractController
                 // every credential at once. To clear a key, the user must use
                 // the dedicated trash button (handled above) — never via an
                 // empty input alone.
-                if (($field['type'] ?? null) === 'password' && $value === '') {
+                if ($field['type'] === 'password' && $value === '') {
                     continue;
                 }
 

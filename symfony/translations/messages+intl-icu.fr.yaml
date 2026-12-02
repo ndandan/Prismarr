@@ -1149,6 +1149,8 @@ admin:
     username: Utilisateur
     password: Mot de passe
     api_key_if_protected: 'Clé API (si protégé)'
+    username_if_protected: 'Utilisateur (si protégé par mot de passe)'
+    password_if_protected: 'Mot de passe (si protégé par mot de passe)'
     clear: Effacer
     tmdb:
       api_key: Clé API v3

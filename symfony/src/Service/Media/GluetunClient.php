@@ -31,6 +31,8 @@ class GluetunClient implements ResetInterface
 
     private ?string $baseUrl = null;
     private string $apiKey = '';
+    private string $username = '';
+    private string $password = '';
     private bool $configLoaded = false;
 
     public function __construct(
@@ -43,6 +45,8 @@ class GluetunClient implements ResetInterface
         if ($this->configLoaded) return;
         $this->baseUrl  = $this->config->get('gluetun_url');
         $this->apiKey   = $this->config->get('gluetun_api_key') ?? '';
+        $this->username = $this->config->get('gluetun_user') ?? '';
+        $this->password = $this->config->get('gluetun_password') ?? '';
         $this->configLoaded = true;
     }
 
@@ -51,6 +55,8 @@ class GluetunClient implements ResetInterface
         $this->configLoaded    = false;
         $this->baseUrl         = null;
         $this->apiKey          = '';
+        $this->username        = '';
+        $this->password        = '';
         $this->publicIpCache   = null;
         $this->publicIpCacheAt = 0.0;
         $this->statusCache     = null;
@@ -177,6 +183,7 @@ class GluetunClient implements ResetInterface
         if ($headers !== []) {
             $opts[CURLOPT_HTTPHEADER] = $headers;
         }
+        $opts = $this->authOptions() + $opts;
         $ch = curl_init($url);
         curl_setopt_array($ch, $opts);
         $body = curl_exec($ch);
@@ -197,5 +204,26 @@ class GluetunClient implements ResetInterface
     {
         $this->ensureConfig();
         return $this->apiKey !== '' ? ['X-API-Key: ' . $this->apiKey] : [];
+    }
+
+    /**
+     * cURL options for a control-server role with `auth = "basic"`, or [] when
+     * no username is set. Sent alongside the API key when both are configured:
+     * Gluetun lets a request through when any matching role authenticates it.
+     * USERNAME/PASSWORD rather than USERPWD so a ':' in the password survives.
+     *
+     * @return array<int, mixed>
+     */
+    private function authOptions(): array
+    {
+        $this->ensureConfig();
+        if ($this->username === '') {
+            return [];
+        }
+        return [
+            CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+            CURLOPT_USERNAME => $this->username,
+            CURLOPT_PASSWORD => $this->password,
+        ];
     }
 }

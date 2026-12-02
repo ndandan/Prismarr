@@ -21,12 +21,14 @@ use Psr\Log\LoggerInterface;
 #[AllowMockObjectsWithoutExpectations]
 class GluetunClientTest extends TestCase
 {
-    private function makeClient(?string $apiKey): GluetunClient
+    private function makeClient(?string $apiKey, ?string $user = null, ?string $password = null): GluetunClient
     {
         $config = $this->createMock(ConfigService::class);
         $config->method('get')->willReturnMap([
             ['gluetun_url', 'http://gluetun:8000'],
             ['gluetun_api_key', $apiKey],
+            ['gluetun_user', $user],
+            ['gluetun_password', $password],
         ]);
 
         return new GluetunClient($config, $this->createMock(LoggerInterface::class));
@@ -55,6 +57,61 @@ class GluetunClientTest extends TestCase
             $headers = $this->invokePrivate($this->makeClient($blank), 'authHeaders');
             $this->assertSame([], $headers);
         }
+    }
+
+    /**
+     * Gluetun's control-server roles can use `auth = "basic"` (username +
+     * password) instead of an API key. Before, the client only knew the
+     * X-API-Key header, so a basic-auth setup answered 401 to every call.
+     */
+    public function testBasicAuthOptionsWhenUsernameIsSet(): void
+    {
+        $opts = $this->invokePrivate($this->makeClient(null, 'admin', 'pa:ss'), 'authOptions');
+
+        $this->assertSame(CURLAUTH_BASIC, $opts[CURLOPT_HTTPAUTH] ?? null);
+        $this->assertSame('admin', $opts[CURLOPT_USERNAME] ?? null);
+        // Separate USERNAME/PASSWORD options, so a ':' in the password survives.
+        $this->assertSame('pa:ss', $opts[CURLOPT_PASSWORD] ?? null);
+        $this->assertArrayNotHasKey(CURLOPT_USERPWD, $opts);
+    }
+
+    public function testBasicAuthWithEmptyPasswordStillSendsUsername(): void
+    {
+        $opts = $this->invokePrivate($this->makeClient(null, 'admin', null), 'authOptions');
+
+        $this->assertSame('admin', $opts[CURLOPT_USERNAME] ?? null);
+        $this->assertSame('', $opts[CURLOPT_PASSWORD] ?? null);
+    }
+
+    public function testNoBasicAuthOptionsWhenUsernameIsBlank(): void
+    {
+        foreach (['', null] as $blank) {
+            $opts = $this->invokePrivate($this->makeClient('key', $blank, 'ignored'), 'authOptions');
+            $this->assertSame([], $opts);
+        }
+    }
+
+    /**
+     * Both configured: send both. Gluetun accepts a request when any role
+     * whose routes match authenticates it, so the extra credential is harmless.
+     */
+    public function testApiKeyAndBasicAuthCanBeSentTogether(): void
+    {
+        $client = $this->makeClient('s3cret-key', 'admin', 'pw');
+
+        $this->assertSame(['X-API-Key: s3cret-key'], $this->invokePrivate($client, 'authHeaders'));
+        $this->assertSame('admin', $this->invokePrivate($client, 'authOptions')[CURLOPT_USERNAME] ?? null);
+    }
+
+    public function testResetForgetsBasicAuthCredentials(): void
+    {
+        $client = $this->makeClient(null, 'admin', 'pw');
+        $this->invokePrivate($client, 'authOptions');
+        $client->reset();
+
+        $ref = new \ReflectionClass($client);
+        $this->assertSame('', $ref->getProperty('username')->getValue($client));
+        $this->assertSame('', $ref->getProperty('password')->getValue($client));
     }
 
     public function testStatusPathsAreUnifiedFirstWithNoWireguardEndpoint(): void

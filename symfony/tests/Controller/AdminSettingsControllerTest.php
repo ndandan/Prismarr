@@ -1062,4 +1062,18 @@ class AdminSettingsControllerTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
     }
+
+    public function testGluetunCardOffersOptionalUsernameAndPassword(): void
+    {
+        // Gluetun control-server roles can use basic auth instead of an API
+        // key; the card must offer both, all clearable (each is optional).
+        $fields = (new \ReflectionClassConstant(AdminSettingsController::class, 'FIELDS'))->getValue();
+        $byKey  = array_column($fields['gluetun'], null, 'key');
+
+        self::assertSame(['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'], array_keys($byKey));
+        self::assertSame('text', $byKey['gluetun_user']['type']);
+        self::assertSame('password', $byKey['gluetun_password']['type'], 'password must render masked and be treated as a secret');
+        self::assertTrue($byKey['gluetun_user']['clearable'] ?? false);
+        self::assertTrue($byKey['gluetun_password']['clearable'] ?? false);
+    }
 }

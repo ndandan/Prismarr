@@ -1155,6 +1155,8 @@ admin:
     username: Username
     password: Password
     api_key_if_protected: 'API key (if protected)'
+    username_if_protected: 'Username (if password-protected)'
+    password_if_protected: 'Password (if password-protected)'
     clear: Clear
     tmdb:
       api_key: v3 API key
