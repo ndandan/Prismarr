@@ -16,6 +16,14 @@ const I18N = {
     sync_title_match: 'match',
     sync_title_desync_tpl: 'VPN __VPN__ vs Deluge __DELUGE__',
     sync_title_unknown: 'unknown',
+    connected: 'connected',
+    error_auth: 'Login refused',
+    error_unreachable: 'Unreachable',
+    error_http: 'HTTP __CODE__',
+    hint_auth: 'auth hint __CODE__',
+    hint_unreachable: 'unreachable hint',
+    hint_http: 'http hint __CODE__',
+    port_refused: 'port route refused',
   },
 };
 
@@ -30,7 +38,7 @@ function load(answer, { cardPresent = true } = {}) {
   const document = {
     getElementById: (id) => {
       if (!cardPresent) return null;
-      els[id] ??= { textContent: '', className: '', title: '' };
+      els[id] ??= { textContent: '', className: '', title: '', hidden: false };
       return els[id];
     },
   };
@@ -83,6 +91,38 @@ describe('Deluge VPN card refreshVpn', () => {
     assert.equal(els['deluge-vpn-dot'].className, 'qbt-vpn-dot disconnected');
     assert.equal(els['deluge-vpn-ip'].textContent, '—');
     assert.equal(els['deluge-port-sync'].className, 'qbt-port-badge unknown');
+  });
+
+  it('says the login was refused, with the HTTP code in the hint', async () => {
+    const { ctx, els } = load({ configured: true, ok: false, error: 'auth', http: 401, port_error: 'auth', deluge_port: 6881, port_sync: null });
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-vpn-error'].hidden, false);
+    assert.equal(els['deluge-vpn-error'].textContent, 'Login refused');
+    assert.equal(els['deluge-vpn-error'].title, 'auth hint 401');
+    assert.equal(els['deluge-vpn-loc'].hidden, true);
+    assert.equal(els['deluge-vpn-dot'].title, 'auth hint 401');
+    assert.equal(els['deluge-port-sync'].title, 'port route refused');
+  });
+
+  it('says Gluetun is unreachable', async () => {
+    const { ctx, els } = load({ configured: true, ok: false, error: 'unreachable', http: null, port_sync: null });
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-vpn-error'].textContent, 'Unreachable');
+    assert.equal(els['deluge-vpn-error'].title, 'unreachable hint');
+  });
+
+  it('hides the reason again once Gluetun answers', async () => {
+    const { ctx, els } = load(VPN);
+    ctx.refreshVpn();
+    await flush();
+
+    assert.equal(els['deluge-vpn-error'].hidden, true);
+    assert.equal(els['deluge-vpn-loc'].hidden, false);
+    assert.equal(els['deluge-vpn-dot'].title, 'connected');
   });
 
   it('leaves the page alone when Gluetun is not configured', async () => {

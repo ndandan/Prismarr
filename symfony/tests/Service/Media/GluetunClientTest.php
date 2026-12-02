@@ -114,6 +114,140 @@ class GluetunClientTest extends TestCase
         $this->assertSame('', $ref->getProperty('password')->getValue($client));
     }
 
+    /**
+     * A client whose HTTP layer answers from a path => [body|false, code] map
+     * (unlisted paths: 404). false = transport failure (code 0).
+     *
+     * @param array<string, array{0: string|false, 1: int}> $answers
+     */
+    private function clientAnswering(array $answers): GluetunClient
+    {
+        $config = $this->createMock(ConfigService::class);
+        $config->method('get')->willReturnMap([['gluetun_url', 'http://gluetun:8000']]);
+
+        return new class($config, $this->createMock(LoggerInterface::class), $answers) extends GluetunClient {
+            /** @param array<string, array{0: string|false, 1: int}> $answers */
+            public function __construct(ConfigService $c, LoggerInterface $l, private array $answers)
+            {
+                parent::__construct($c, $l);
+            }
+
+            protected function request(string $path): array
+            {
+                [$body, $code] = $this->answers[$path] ?? ['404 page not found', 404];
+                return ['body' => $body, 'code' => $code];
+            }
+        };
+    }
+
+    private const IP_JSON = '{"public_ip":"203.0.113.7","country":"Netherlands","city":"Amsterdam","organization":"Example VPN"}';
+
+    public function testSummaryHasNoErrorWhenGluetunAnswers(): void
+    {
+        $s = $this->clientAnswering([
+            '/v1/publicip/ip'  => [self::IP_JSON, 200],
+            '/v1/vpn/status'   => ['{"status":"running"}', 200],
+            '/v1/portforward'  => ['{"port":51413}', 200],
+        ])->getSummary();
+
+        $this->assertTrue($s['ok']);
+        $this->assertNull($s['error']);
+        $this->assertNull($s['http']);
+        $this->assertSame(51413, $s['forwarded_port']);
+        $this->assertNull($s['port_error']);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function authCodes(): iterable
+    {
+        yield '401' => [401];
+        yield '403' => [403];
+    }
+
+    /** The case the dot could not tell apart: Gluetun is up but refuses the login. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('authCodes')]
+    public function testRefusedLoginIsReportedAsAuth(int $code): void
+    {
+        $s = $this->clientAnswering([
+            '/v1/publicip/ip' => ['Unauthorized', $code],
+            '/v1/vpn/status'  => ['Unauthorized', $code],
+            '/v1/portforward' => ['Unauthorized', $code],
+            '/v1/openvpn/portforwarded' => ['Unauthorized', $code],
+        ])->getSummary();
+
+        $this->assertFalse($s['ok']);
+        $this->assertSame('auth', $s['error']);
+        $this->assertSame($code, $s['http']);
+        $this->assertSame('auth', $s['port_error']);
+    }
+
+    public function testConnectionFailureIsReportedAsUnreachable(): void
+    {
+        $s = $this->clientAnswering([
+            '/v1/publicip/ip' => [false, 0],
+            '/v1/vpn/status'  => [false, 0],
+            '/v1/openvpn/status' => [false, 0],
+            '/v1/portforward' => [false, 0],
+            '/v1/openvpn/portforwarded' => [false, 0],
+        ])->getSummary();
+
+        $this->assertFalse($s['ok']);
+        $this->assertSame('unreachable', $s['error']);
+        $this->assertNull($s['http']);
+    }
+
+    public function testOtherHttpErrorsKeepTheirCode(): void
+    {
+        $s = $this->clientAnswering(['/v1/publicip/ip' => ['oops', 500]])->getSummary();
+
+        $this->assertSame('http', $s['error']);
+        $this->assertSame(500, $s['http']);
+    }
+
+    /**
+     * A role that allows the IP route but not /v1/portforward: the VPN is
+     * fine, only the port check is blind. The legacy fallback answering 404
+     * must not hide that the unified route was refused.
+     */
+    public function testRefusedPortRouteIsReportedSeparately(): void
+    {
+        $s = $this->clientAnswering([
+            '/v1/publicip/ip' => [self::IP_JSON, 200],
+            '/v1/vpn/status'  => ['{"status":"running"}', 200],
+            '/v1/portforward' => ['Unauthorized', 401],
+        ])->getSummary();
+
+        $this->assertTrue($s['ok']);
+        $this->assertNull($s['error']);
+        $this->assertNull($s['forwarded_port']);
+        $this->assertSame('auth', $s['port_error']);
+    }
+
+    public function testResetForgetsTheLastFailure(): void
+    {
+        $client = $this->clientAnswering(['/v1/publicip/ip' => ['Unauthorized', 401]]);
+        $client->getSummary();
+        $client->reset();
+
+        // The private properties live on GluetunClient, not on the test subclass.
+        $ref = new \ReflectionClass(GluetunClient::class);
+        foreach (['lastFailure', 'publicIpFailure', 'portFailure'] as $prop) {
+            $this->assertNull($ref->getProperty($prop)->getValue($client), $prop);
+        }
+    }
+
+    /** Gluetun answers {"port":0} when port forwarding is off: not a port. */
+    public function testPortZeroMeansNoForwardedPort(): void
+    {
+        $s = $this->clientAnswering([
+            '/v1/publicip/ip' => [self::IP_JSON, 200],
+            '/v1/portforward' => ['{"port":0}', 200],
+        ])->getSummary();
+
+        $this->assertNull($s['forwarded_port']);
+        $this->assertNull($s['port_error']);
+    }
+
     public function testStatusPathsAreUnifiedFirstWithNoWireguardEndpoint(): void
     {
         $paths = $this->invokePrivate($this->makeClient(null), 'statusPaths');

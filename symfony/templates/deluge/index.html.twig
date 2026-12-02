@@ -386,21 +386,31 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         </div></div>
     </div>
     {% if vpn ?? null %}
-    {# Card VPN Gluetun + Ports — refreshed every 30 s by refreshVpn() #}
+    {# Card VPN Gluetun + Ports — refreshed every 30 s by refreshVpn().
+       vpn.error says why Gluetun gave no IP: auth (401/403) | unreachable | http. #}
+    {% set vpn_err  = vpn.error ?? null %}
+    {% set vpn_code = vpn.http ?? '' %}
+    {% set vpn_err_short = vpn_err == 'auth' ? 'deluge.vpn.error_auth'|trans
+        : (vpn_err == 'unreachable' ? 'deluge.vpn.error_unreachable'|trans
+        : 'deluge.vpn.error_http'|trans|replace({'__CODE__': vpn_code})) %}
+    {% set vpn_err_hint = vpn_err == 'auth' ? 'deluge.vpn.hint_auth'|trans|replace({'__CODE__': vpn_code})
+        : (vpn_err == 'unreachable' ? 'deluge.vpn.hint_unreachable'|trans
+        : 'deluge.vpn.hint_http'|trans|replace({'__CODE__': vpn_code})) %}
     <div class="col-12 col-md-6 {{ stat_col }}">
         <div class="card card-sm qbt-stat-card qbt-vpn-card" id="deluge-vpn-card"><div class="card-body">
             <div class="d-flex align-items-start justify-content-between">
                 <div style="min-width:0;flex:1;">
                     <div class="stat-lbl d-flex align-items-center gap-1">
-                        <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="deluge-vpn-dot"></span>
+                        <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="deluge-vpn-dot" title="{{ vpn_err ? vpn_err_hint : 'deluge.vpn.connected'|trans }}"></span>
                         <span>{{ 'deluge.vpn.label'|trans }}</span>
                         <span id="deluge-vpn-provider" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;">{{ vpn.organization ?? '—' }}</span>
                     </div>
                     <span class="stat-val" style="color:#14b8a6;font-size:1.05rem;font-family:'SF Mono',Menlo,monospace;" id="deluge-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
-                    <div style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);">
+                    <div id="deluge-vpn-loc" style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);"{% if vpn_err %} hidden{% endif %}>
                         <span id="deluge-vpn-country">{{ vpn.country ?? '—' }}</span>
                         · <strong id="deluge-vpn-city" style="color:var(--tblr-body-color);">{{ vpn.city ?? '' }}</strong>
                     </div>
+                    <div id="deluge-vpn-error" style="font-size:.66rem;margin-top:4px;color:var(--tblr-danger);font-weight:600;cursor:help;" title="{{ vpn_err ? vpn_err_hint : '' }}"{% if not vpn_err %} hidden{% endif %}>{{ vpn_err ? vpn_err_short : '' }}</div>
                 </div>
                 <div class="text-end" style="font-size:.66rem;color:var(--tblr-text-secondary);line-height:1.4;white-space:nowrap;">
                     <div>{{ 'deluge.vpn.port_vpn'|trans }} <strong id="deluge-vpn-port" style="color:#14b8a6;font-family:'SF Mono',Menlo,monospace;">{{ vpn.forwarded_port ?? '—' }}</strong></div>
@@ -411,7 +421,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                         {% elseif vpn.port_sync is same as(false) %}
                             <span id="deluge-port-sync" class="qbt-port-badge desync" title="{{ 'deluge.vpn.sync_title_desync_tpl'|trans|replace({'__VPN__': vpn.forwarded_port, '__DELUGE__': vpn.deluge_port}) }}">{{ 'deluge.vpn.sync_ko'|trans }}</span>
                         {% else %}
-                            <span id="deluge-port-sync" class="qbt-port-badge unknown" title="{{ 'deluge.vpn.sync_title_unknown'|trans }}">{{ 'deluge.vpn.sync_unknown'|trans }}</span>
+                            <span id="deluge-port-sync" class="qbt-port-badge unknown" title="{{ (vpn.port_error ?? null) == 'auth' ? 'deluge.vpn.port_refused'|trans : 'deluge.vpn.sync_title_unknown'|trans }}">{{ 'deluge.vpn.sync_unknown'|trans }}</span>
                         {% endif %}
                     </div>
                 </div>
@@ -867,7 +877,15 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
             sync_unknown:          {{ 'deluge.vpn.sync_unknown'|trans|json_encode|raw }},
             sync_title_match:      {{ 'deluge.vpn.sync_title_match'|trans|json_encode|raw }},
             sync_title_desync_tpl: {{ 'deluge.vpn.sync_title_desync_tpl'|trans|json_encode|raw }},
-            sync_title_unknown:    {{ 'deluge.vpn.sync_title_unknown'|trans|json_encode|raw }}
+            sync_title_unknown:    {{ 'deluge.vpn.sync_title_unknown'|trans|json_encode|raw }},
+            connected:             {{ 'deluge.vpn.connected'|trans|json_encode|raw }},
+            error_auth:            {{ 'deluge.vpn.error_auth'|trans|json_encode|raw }},
+            error_unreachable:     {{ 'deluge.vpn.error_unreachable'|trans|json_encode|raw }},
+            error_http:            {{ 'deluge.vpn.error_http'|trans|json_encode|raw }},
+            hint_auth:             {{ 'deluge.vpn.hint_auth'|trans|json_encode|raw }},
+            hint_unreachable:      {{ 'deluge.vpn.hint_unreachable'|trans|json_encode|raw }},
+            hint_http:             {{ 'deluge.vpn.hint_http'|trans|json_encode|raw }},
+            port_refused:          {{ 'deluge.vpn.port_refused'|trans|json_encode|raw }}
         },
         units: {
             gb: {{ 'deluge.units.gb'|trans|json_encode|raw }},
@@ -1025,8 +1043,23 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                     var el = document.getElementById(id);
                     if (el) el.textContent = (val === null || val === undefined || val === '') ? '—' : val;
                 }
+                // Why there is no IP: auth (401/403) | unreachable | http (other code).
+                var errKind = d.error === 'auth' || d.error === 'unreachable' ? d.error : (d.error ? 'http' : null);
+                var code = d.http === null || d.http === undefined ? '' : d.http;
+                var hint = errKind ? tpl(QBT_I18N.vpn['hint_' + errKind], { CODE: code }) : '';
                 var dot = document.getElementById('deluge-vpn-dot');
-                if (dot) dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+                if (dot) {
+                    dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+                    dot.title = errKind ? hint : QBT_I18N.vpn.connected;
+                }
+                var errEl = document.getElementById('deluge-vpn-error');
+                var locEl = document.getElementById('deluge-vpn-loc');
+                if (errEl) {
+                    errEl.textContent = errKind ? tpl(QBT_I18N.vpn['error_' + errKind], { CODE: code }) : '';
+                    errEl.title = hint;
+                    errEl.hidden = !errKind;
+                }
+                if (locEl) locEl.hidden = !!errKind;
                 set('deluge-vpn-ip', d.public_ip);
                 set('deluge-vpn-country', d.country);
                 set('deluge-vpn-city', d.city || ' ');
@@ -1046,7 +1079,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                 } else {
                     badge.className = 'qbt-port-badge unknown';
                     badge.textContent = QBT_I18N.vpn.sync_unknown;
-                    badge.title = QBT_I18N.vpn.sync_title_unknown;
+                    badge.title = d.port_error === 'auth' ? QBT_I18N.vpn.port_refused : QBT_I18N.vpn.sync_title_unknown;
                 }
             })
             .catch(function () {});

@@ -604,12 +604,6 @@ parameters:
 			path: src/Service/Media/DelugeClient.php
 
 		-
-			message: '#^Parameter \#1 \$json of function json_decode expects string, string\|true given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Service/Media/GluetunClient.php
-
-		-
 			message: '#^Parameter \#1 \$json of function json_decode expects string, bool\|string given\.$#'
 			identifier: argument.type
 			count: 1

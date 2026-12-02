@@ -32,7 +32,8 @@ class DelugeVpnRenderTest extends WebTestCase
         'timezone' => 'Europe/Amsterdam', 'forwarded_port' => 51413,
     ];
 
-    private function boot(bool $withGluetun, ?int $delugePort = 6881): void
+    /** @param array<string, mixed>|null $summary */
+    private function boot(bool $withGluetun, ?int $delugePort = 6881, ?array $summary = null): void
     {
         $this->client = static::createClient();
         static::getContainer()->get('cache.app')->clear();
@@ -54,7 +55,7 @@ class DelugeVpnRenderTest extends WebTestCase
 
         $gluetun = $this->createMock(GluetunClient::class);
         if ($withGluetun) {
-            $gluetun->method('getSummary')->willReturn(self::SUMMARY);
+            $gluetun->method('getSummary')->willReturn($summary ?? self::SUMMARY);
         } else {
             $gluetun->expects($this->never())->method('getSummary');
         }
@@ -117,6 +118,64 @@ class DelugeVpnRenderTest extends WebTestCase
         $this->assertStringContainsString('6881', $title);
         $this->assertSame(4, $this->client->getCrawler()->filter('.qbt-stat-card.qbt-total-card, .qbt-vpn-card, .qbt-session-card')->count());
         $this->assertStringNotContainsString('Example <b>VPN</b>', $html, 'provider name is escaped');
+    }
+
+    /**
+     * A red dot alone could not tell "VPN down" from "Gluetun refused the
+     * login". The card now says which, with what to check in the tooltip.
+     */
+    #[DataProvider('locales')]
+    public function testRefusedLoginIsSpelledOut(string $locale): void
+    {
+        $this->boot(true, 6881, [
+            'ok' => false, 'error' => 'auth', 'http' => 401, 'status' => null, 'public_ip' => null,
+            'country' => null, 'city' => null, 'region' => null, 'organization' => null, 'timezone' => null,
+            'forwarded_port' => null, 'port_error' => 'auth',
+        ]);
+
+        $this->client->request('GET', '/deluge?_locale=' . $locale);
+        $html = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        if (preg_match('/\bdeluge\.vpn\.[a-z_]+/', $html, $m)) {
+            $this->fail(sprintf('Locale "%s": unresolved translation key "%s".', $locale, $m[0]));
+        }
+        $crawler = $this->client->getCrawler();
+        $this->assertSelectorExists('#deluge-vpn-dot.disconnected');
+        $this->assertNull($crawler->filter('#deluge-vpn-error')->attr('hidden'));
+        $this->assertNotNull($crawler->filter('#deluge-vpn-loc')->attr('hidden'));
+        $this->assertSelectorTextSame('#deluge-vpn-error', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
+        $hint = (string) $crawler->filter('#deluge-vpn-error')->attr('title');
+        $this->assertStringContainsString('401', $hint);
+        $this->assertStringContainsString('/v1/publicip/ip', $hint);
+        $this->assertSame($hint, $crawler->filter('#deluge-vpn-dot')->attr('title'));
+        $this->assertStringContainsString('/v1/portforward', (string) $crawler->filter('#deluge-port-sync')->attr('title'));
+    }
+
+    public function testUnreachableGluetunIsSpelledOut(): void
+    {
+        $this->boot(true, 6881, [
+            'ok' => false, 'error' => 'unreachable', 'http' => null, 'status' => null, 'public_ip' => null,
+            'country' => null, 'city' => null, 'region' => null, 'organization' => null, 'timezone' => null,
+            'forwarded_port' => null, 'port_error' => 'unreachable',
+        ]);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextSame('#deluge-vpn-error', 'Gluetun unreachable');
+        $this->assertStringContainsString('URL', (string) $this->client->getCrawler()->filter('#deluge-vpn-error')->attr('title'));
+    }
+
+    public function testHealthyCardHidesTheReason(): void
+    {
+        $this->boot(true);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNotNull($this->client->getCrawler()->filter('#deluge-vpn-error')->attr('hidden'));
+        $this->assertNull($this->client->getCrawler()->filter('#deluge-vpn-loc')->attr('hidden'));
     }
 
     public function testMatchingPortsShowTheSyncBadge(): void
