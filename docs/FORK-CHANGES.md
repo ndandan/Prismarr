@@ -5,7 +5,7 @@ upstream project ([Shoshuo/Prismarr](https://github.com/Shoshuo/Prismarr)).
 Everything below is merged to `main` and published to
 `ghcr.io/ndandan/prismarr:latest`.
 
-*Last updated: 2026-12-09 (covers 2026-06-13 → 2026-12-09; synced to upstream 1.4.0 beta `53922f4`, fork-only Italian strings in `symfony/translations/fork/`).*
+*Last updated: 2026-12-10 (covers 2026-06-13 → 2026-12-10; synced to upstream 1.4.0 beta `53922f4`, fork-only Italian strings in `symfony/translations/fork/`; fix sweep sent upstream as #151–#154).*
 
 **How the fork works:** upstream is merged in regularly, upstream-origin code
 is left untouched even when fork changes obsolete it (so the fork stays
@@ -1450,6 +1450,50 @@ The fork's own `[1.3.0]` changelog section had collected fork-only entries;
 those now sit under `[Unreleased]`, and every released section matches
 upstream's. Final gate: PHP/Twig/container lint, PHPStan 0, JS tests and
 **2,861** PHPUnit tests.
+
+### Fix sweep sent upstream (2026-12-10) — PRs [#151](https://github.com/Shoshuo/Prismarr/pull/151), [#152](https://github.com/Shoshuo/Prismarr/pull/152); issues [#153](https://github.com/Shoshuo/Prismarr/issues/153), [#154](https://github.com/Shoshuo/Prismarr/issues/154)
+
+After the 1.4.0 sync, every fork bug fix was checked against upstream's
+code. Of 117 fix commits in `symfony/src`, 57 were already upstream in some
+form, 43 touch fork-only code, 2 are already in the wave-7 PRs (#149, #150),
+and 15 were still needed. Nine template-only escaping fixes were checked too.
+The report is in `.superpowers/sdd/2026-12-10-fix-sweep.md` (git-ignored).
+What went upstream:
+
+- **#151, escaping in the inline-JS pages (security).** Upstream's Seerr
+  Requests/Users pages, the calendar views, the Discover modal, Explorer, the
+  Series health banner and the Prowlarr form pages still spliced third-party
+  strings into `innerHTML` and attributes. Its CSP allows `'unsafe-inline'`,
+  so an injected handler runs; a Seerr user's display name reached the
+  admin's session. This ports `7a0da46`, `965b555`, `c80561a`, `082ed4c`,
+  `e0ac984`, `1bb8c79`, `f94df58` and part of `05e5aea`, plus the shared
+  `window.escCssUrl` and the escaping guard tests. Templates only. It
+  overlaps #149 on the Seerr avatar lines: whichever merges second needs
+  `escCssUrl(seerrAvatar(…))`.
+- **#152, backend fixes.** Ten small fixes, one commit each:
+  - the SSRF guard's DNS cache (`HostResolver`, `1d75690`): this is the first
+    time `HostResolver` goes upstream;
+  - stored-timezone validation, em-dash date filters, and floating episode air
+    dates (the template half of `e24760f`);
+  - the Seerr request-title cache (MS-4 of `927a331`);
+  - a partial Ctrl+K index kept 5 s, not 60;
+  - a failed GitHub releases fetch cached for 2 minutes;
+  - the "1 season" plural;
+  - the async films-warnings format;
+  - Gluetun/Tautulli failures logged as warnings.
+
+  Three tests were new for upstream: the air-date guard, the plural, and the
+  releases failure cache (through a now-protected `fetchFromGithub()`).
+- **#153 and #154, filed as issues, not PRs.** These are a dashboard outage
+  that renders as an empty week (fork `732f3ac`, the hero dash of `63a4368`,
+  `c646349`) and charts left blank on Turbo visits (`7882c64`). Both fixes are
+  mostly dashboard/page JS, which upstream's 2.0 React rewrite replaces, so
+  the issues describe the bug and offer a PR.
+
+Both PRs are based on upstream `main`, not stacked on #148–#150. Fork CI
+passed on both: 1,700 and 1,649 tests on upstream's code. Still to send: the
+qBittorrent add-request fix (`7f62a52`), once #150 merges, since both edit
+`validateTorrentUrls()`.
 
 ## 4. Fork-only — declined upstream
 
