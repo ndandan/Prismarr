@@ -5,7 +5,7 @@ upstream project ([Shoshuo/Prismarr](https://github.com/Shoshuo/Prismarr)).
 Everything below is merged to `main` and published to
 `ghcr.io/ndandan/prismarr:latest`.
 
-*Last updated: 2026-12-02 (covers 2026-06-13 → 2026-12-02; the Gluetun work merged to `main` on 2026-12-02).*
+*Last updated: 2026-12-09 (covers 2026-06-13 → 2026-12-09; synced to upstream 1.4.0 beta `53922f4`, fork-only Italian strings in `symfony/translations/fork/`).*
 
 **How the fork works:** upstream is merged in regularly, upstream-origin code
 is left untouched even when fork changes obsolete it (so the fork stays
@@ -1406,6 +1406,43 @@ uses a username/password role, nothing appeared anywhere.
 Live-checked on `:beta` (Unraid) after each step. Upstream candidates: the
 login, the port-0 fix and the red-dot reasons; the leak check and chip lean
 on fork-only pieces (UniFi, dashboard sections).
+
+### Upstream Beta 1.4.0 sync (2026-12-09) — branch `sync/upstream-1.4.0`
+
+Upstream merged all 16 open contribution PRs from this fork (#124–#127, #134,
+#135–#143, #145, #146) and released them with its own work as the **1.4.0
+beta** (`53922f4`). Most of the 67 conflicting files were those PRs coming back
+in the shape they were ported for upstream (no CSP nonce, `curl_exec` seams
+instead of `ConcurrentCurl`, no `HostResolver`), so they were resolved to the
+fork side. Ported onto it, each with the test upstream shipped:
+
+- **JSON 503 from the route guard** (`9b2c616`): polls and quick actions of a
+  disabled, unconfigured or unreachable service get a `503` JSON body with a
+  reason code instead of a redirect to a full page and a stray flash.
+- **qBittorrent reverse-proxy mode** (#130): the Test probe sends no `Referer`
+  (qBit's CSRF check refused the proxy's). The guard was already URL-only here.
+- **Prowlarr manual search gets 90 s** (#128); the "slow answer doesn't open
+  the breaker" half was already on the fork.
+- **Tracearr episode sessions** on the activity widget (#123).
+- **Italian** (#120): catalog, locale switch, settings options, tests.
+
+Also picked up: the **qBittorrent VPN card's red-dot reasons**, which had only
+ever been on the `pr/gluetun-login` branch for upstream PR #145.
+
+**Italian for the fork's own strings.** The fork's English catalog has 338
+keys upstream's Italian lacks (UniFi, Unraid, Wokeometer, the VPN leak check,
+the Seerr blocklist, Bazarr actions …), plus 8 upstream keys whose English the
+fork rewrote (the Updates page, among others). Their Italian lives in
+`symfony/translations/fork/messages+intl-icu.it.yaml`; upstream's `it.yaml`
+stays byte-identical so later syncs merge it cleanly. `translation.yaml` makes
+`translations/fork` the translator `default_path`, which Symfony loads last, so
+the fork file wins where both define a key. `ItalianTranslationTest` checks
+key parity across both files and pins the list of overrides.
+
+The fork's own `[1.3.0]` changelog section had collected fork-only entries;
+those now sit under `[Unreleased]`, and every released section matches
+upstream's. Final gate: PHP/Twig/container lint, PHPStan 0, JS tests and
+**2,861** PHPUnit tests.
 
 ## 4. Fork-only — declined upstream
 
