@@ -102,6 +102,16 @@ class AppVersionTest extends TestCase
         $this->assertStringContainsString('<li>three</li>', $html);
     }
 
+    // The fork CHANGELOG groups its own entries under "### Fork-only …" with
+    // "#### Added"-style categories; a #### line must be a heading, not text.
+    public function testRenderBodyRendersFourthLevelHeadings(): void
+    {
+        $html = AppVersion::renderBody("### Fork-only (already on `:latest`)\n#### Added\n- one");
+        $this->assertStringContainsString('Fork-only (already on <code', $html);
+        $this->assertMatchesRegularExpression('#<h6[^>]*>Added</h6>#', $html);
+        $this->assertStringNotContainsString('####', $html);
+    }
+
     public function testRenderBodyAllowsHttpsLinksOnly(): void
     {
         $html = AppVersion::renderBody('See [docs](https://example.org/page) here');

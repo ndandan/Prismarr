@@ -458,7 +458,7 @@ class AppVersion implements ResetInterface
 
     /**
      * Light-weight Markdown → HTML renderer for GitHub release notes. Intentionally
-     * narrow: handles headings (#/##/###), bold, italic, inline code, links and
+     * narrow: handles headings (#/##/###/####), bold, italic, inline code, links and
      * bullet lists. Anything beyond that renders as plain text. We HTML-escape
      * the input first so any `<script>` or stray HTML in the upstream body is
      * neutralised before our own tags are inserted.
@@ -496,12 +496,14 @@ class AppVersion implements ResetInterface
         };
 
         foreach ($lines as $line) {
-            if (preg_match('/^(#{1,3})\s+(.+)$/', $line, $m)) {
+            if (preg_match('/^(#{1,4})\s+(.+)$/', $line, $m)) {
                 $flushPara();
                 $closeList();
                 $level = strlen($m[1]);
-                $tag   = ['h4', 'h5', 'h6'][$level - 1];
-                $size  = [1 => '1.05rem', 2 => '.95rem', 3 => '.88rem'][$level];
+                // Fork: #### (the fork CHANGELOG's categories under "### Fork-only")
+                // shares h6 with ###, one step smaller.
+                $tag   = ['h4', 'h5', 'h6', 'h6'][$level - 1];
+                $size  = [1 => '1.05rem', 2 => '.95rem', 3 => '.88rem', 4 => '.82rem'][$level];
                 $html .= '<' . $tag . ' style="font-size:' . $size . ';font-weight:600;margin:.6rem 0 .2rem;">'
                     . self::renderInline($m[2])
                     . '</' . $tag . '>';
