@@ -1429,6 +1429,13 @@ fork side. Ported onto it, each with the test upstream shipped:
 Also picked up: the **qBittorrent VPN card's red-dot reasons**, which had only
 ever been on the `pr/gluetun-login` branch for upstream PR #145.
 
+**Upstream-shaped twins stay fork-side.** Upstream's `HealthService::diagnoseGluetun()`
+and `urlShapeReason()` are its ports of the fork's `VpnHealth::diagnose()` and
+the `HostResolver`-backed `urlBlockedReason()`, so the fork keeps its own.
+Upstream's `tests/Service/HealthServiceGluetunTest.php` was deleted here (its
+cases live in `VpnHealthTest`): when a later sync shows it as a modify/delete
+conflict, keep it deleted and port any new case into `VpnHealthTest`.
+
 **Italian for the fork's own strings.** The fork's English catalog has 338
 keys upstream's Italian lacks (UniFi, Unraid, Wokeometer, the VPN leak check,
 the Seerr blocklist, Bazarr actions …), plus 8 upstream keys whose English the

@@ -7,6 +7,9 @@ framework:
         # the English. Symfony loads default_path LAST, so it wins over
         # upstream's catalogs, which stay byte-identical in translations/ and
         # merge cleanly (sync 2026-12-09). Upstream: default_path translations.
+        # The paths pass is recursive, so it also loads translations/fork first;
+        # harmless, as default_path loads it again last. translation:extract
+        # writes to default_path, i.e. translations/fork.
         default_path: '%kernel.project_dir%/translations/fork'
         paths: ['%kernel.project_dir%/translations']
         # en is the source locale (Prismarr is a public homelab project, EN by default).

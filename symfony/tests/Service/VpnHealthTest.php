@@ -368,4 +368,37 @@ class VpnHealthTest extends TestCase
     {
         $this->assertSame(['ok' => false, 'category' => 'unconfigured', 'http' => null], $this->make(null)->diagnose(null));
     }
+
+    /**
+     * Fork twins of two cases from upstream's HealthServiceGluetunTest (its
+     * HealthService::diagnoseGluetun() is VpnHealth::diagnose() here; that
+     * file was dropped in the 1.4.0 sync).
+     */
+    private function bare(GluetunClient $gluetun, ?string $savedUrl): VpnHealth
+    {
+        $config = $this->createMock(ConfigService::class);
+        $config->method('get')->willReturnCallback(fn (string $k): ?string => $k === 'gluetun_url' ? $savedUrl : null);
+        $gluetun->method('withOverrides')->willReturn($gluetun);
+
+        return new VpnHealth(
+            $gluetun, $config, $this->createMock(TranslatorInterface::class), new ArrayAdapter(),
+            $this->createMock(UnifiClient::class), $this->createMock(DelugeClient::class), $this->createMock(SabnzbdClient::class),
+        );
+    }
+
+    public function testDiagnoseATypedUrlIsEnoughWhenNothingIsSaved(): void
+    {
+        $gluetun = $this->createMock(GluetunClient::class);
+        $gluetun->method('getSummary')->willReturn(self::UP);
+
+        $this->assertSame(['ok' => true, 'category' => 'ok', 'http' => 200], $this->bare($gluetun, null)->diagnose(['gluetun_url' => 'http://192.0.2.10:8000']));
+    }
+
+    public function testDiagnoseTreatsAClientExceptionAsANetworkFailure(): void
+    {
+        $gluetun = $this->createMock(GluetunClient::class);
+        $gluetun->method('getSummary')->willThrowException(new \RuntimeException('boom'));
+
+        $this->assertSame(['ok' => false, 'category' => 'network', 'http' => null], $this->bare($gluetun, 'http://gluetun:8000')->diagnose(null));
+    }
 }
