@@ -206,6 +206,15 @@ class ProwlarrClient implements ResetInterface
     // ── Search ────────────────────────────────────────────────────────────────
 
     /**
+     * Budget for a manual search. Prowlarr fans the query out to every
+     * enabled indexer and only answers once the slowest one has replied (or
+     * hit Prowlarr's own per-indexer timeout): 7–20 s is normal with a dozen
+     * indexers, so the default 8 s turned most searches into "no results".
+     * Kept under PHP's default 120 s max_execution_time.
+     */
+    public const SEARCH_TIMEOUT = 90;
+
+    /**
      * @param list<int> $categories Newznab category ids (standard or the
      *        indexer's own >= 100000). Prowlarr binds the list from REPEATED
      *        `categories=` keys, which http_build_query() can't express, so
@@ -217,7 +226,7 @@ class ProwlarrClient implements ResetInterface
         if ($indexerId !== null) $params['indexerIds'] = $indexerId;
         $cats = array_values(array_unique(array_filter(array_map('intval', $categories), fn(int $c) => $c > 0)));
         $raw  = implode('&', array_map(fn(int $c) => 'categories=' . $c, $cats));
-        $data = $this->get('/api/v1/search', $params, $raw);
+        $data = $this->get('/api/v1/search', $params, $raw, self::SEARCH_TIMEOUT);
         if ($data === null) return [];
 
         return array_map(fn($r) => [
@@ -630,7 +639,7 @@ class ProwlarrClient implements ResetInterface
     // ── HTTP ──────────────────────────────────────────────────────────────────
 
     /** @param string $rawQuery Pre-encoded extra query fragment (repeated keys). */
-    private function get(string $path, array $params = [], string $rawQuery = ''): ?array
+    private function get(string $path, array $params = [], string $rawQuery = '', int $timeout = 8): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
             $this->serviceUnavailable = true;
@@ -652,7 +661,7 @@ class ProwlarrClient implements ResetInterface
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS, // SSRF guard
             CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, // (block file:// gopher:// ...)
-            CURLOPT_TIMEOUT        => 8,
+            CURLOPT_TIMEOUT        => $timeout,
             CURLOPT_CONNECTTIMEOUT => 4,
             CURLOPT_NOSIGNAL       => 1,
             CURLOPT_HTTPHEADER     => ["X-Api-Key: {$this->apiKey}", 'Accept: application/json'],
