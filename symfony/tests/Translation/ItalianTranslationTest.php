@@ -7,12 +7,36 @@ use Symfony\Component\Yaml\Yaml;
 
 final class ItalianTranslationTest extends TestCase
 {
+    /**
+     * Fork: upstream keys whose English the fork rewrote, so upstream's Italian
+     * translates the wrong text. Their Italian lives in translations/fork/,
+     * which the translator loads last (sync 2026-12-09).
+     */
+    private const FORK_OVERRIDES = [
+        'admin.display.transmission_refresh.help',
+        'admin.updates.description',
+        'admin.updates.no_remote_info',
+        'admin.updates.roadmap',
+        'admin.updates.up_to_date',
+        'admin.updates.upgrade_hint_html',
+        'dashboard.quicklook.seasons',
+        'media.api.warning_format',
+    ];
+
     /** @return array<string, string> */
     private function catalog(string $locale): array
     {
         $path = dirname(__DIR__, 2) . '/translations/messages+intl-icu.' . $locale . '.yaml';
+        $flat = $this->flatten(Yaml::parseFile($path));
 
-        return $this->flatten(Yaml::parseFile($path));
+        // Fork: fork-only keys live in translations/fork/ (see sync 2026-12-09).
+        return $locale === 'it' ? $this->forkCatalog('it') + $flat : $flat;
+    }
+
+    /** @return array<string, string> */
+    private function forkCatalog(string $locale): array
+    {
+        return $this->flatten(Yaml::parseFile(dirname(__DIR__, 2) . '/translations/fork/messages+intl-icu.' . $locale . '.yaml'));
     }
 
     /** @return array<string, string> */
@@ -35,7 +59,12 @@ final class ItalianTranslationTest extends TestCase
     {
         $english = $this->catalog('en');
         $italian = $this->catalog('it');
-        $this->assertSame(array_keys($english), array_keys($italian));
+        // Fork: sorted, since the fork file can't follow EN order.
+        $englishKeys = array_keys($english);
+        $italianKeys = array_keys($italian);
+        sort($englishKeys);
+        sort($italianKeys);
+        $this->assertSame($englishKeys, $italianKeys);
 
         foreach ($english as $key => $message) {
             // ICU argument names and JS replacement tokens must stay unchanged.
@@ -50,6 +79,17 @@ final class ItalianTranslationTest extends TestCase
             preg_match_all('/<\/?[a-zA-Z][^>]*>/', $italian[$key], $translatedTags);
             $this->assertSame($sourceTags[0], $translatedTags[0], $key);
         }
+    }
+
+    // Fork: the fork file overrides upstream's Italian only for the listed
+    // keys. Once upstream translates a fork-only key, drop it from
+    // translations/fork/ so upstream's wording is the one shown.
+    public function testForkItalianFileOnlyOverridesTheListedKeys(): void
+    {
+        $upstream = $this->flatten(Yaml::parseFile(dirname(__DIR__, 2) . '/translations/messages+intl-icu.it.yaml'));
+        $overlap  = array_keys(array_intersect_key($this->forkCatalog('it'), $upstream));
+        sort($overlap);
+        $this->assertSame(self::FORK_OVERRIDES, $overlap);
     }
 
     public function testAllItalianMessagesCompileWithIcu(): void

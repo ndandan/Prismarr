@@ -105,4 +105,29 @@ final class ItalianLocaleRenderTest extends AbstractWebTestCase
         $this->assertSelectorTextContains('body', 'Passaggio 2 di 3');
         $this->assertSelectorTextContains('body', 'Servizi');
     }
+
+    // Fork: fork-only keys (UniFi, Unraid, Wokeometer, Gluetun leak check, …)
+    // live in translations/fork/messages+intl-icu.it.yaml, so upstream's
+    // it.yaml stays byte-identical to upstream (sync 2026-12-09). Without
+    // that file Italian silently falls back to English here.
+    public function testForkOnlyKeyIsTranslatedToItalian(): void
+    {
+        $translator = static::getContainer()->get('translator');
+        $it = $translator->trans('unifi.title', [], 'messages', 'it');
+
+        $this->assertNotSame($translator->trans('unifi.title', [], 'messages', 'en'), $it, 'falls back to English');
+        $this->assertNotSame('unifi.title', $it);
+    }
+
+    // Fork: where the fork rewrote an upstream English string, the fork file
+    // holds the Italian for the fork's wording and must win over upstream's
+    // it.yaml (translation.yaml makes translations/fork/ the default_path,
+    // which Symfony loads last).
+    public function testForkItalianOverridesUpstreamItalian(): void
+    {
+        $translator = static::getContainer()->get('translator');
+
+        $this->assertSame('Aggiornato rispetto a main del fork', $translator->trans('admin.updates.up_to_date', [], 'messages', 'it'));
+        $this->assertSame('Disco pieno', $translator->trans('media.api.warning_format', ['message' => 'Disco pieno'], 'messages', 'it'));
+    }
 }
