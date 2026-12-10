@@ -121,6 +121,7 @@ topbar:
     options:
       fr: Français
       en: English
+      it: Italiano
     use_default: Use instance default language
   health:
     title: Services health
@@ -235,6 +236,7 @@ setup:
       language:
         en: English
         fr: Français
+        it: Italiano
     admin:
       eyebrow: 'Step 2 of 3'
       title: Create your admin account
@@ -1140,6 +1142,7 @@ admin:
       options:
         fr: Français
         en: English
+        it: Italiano
     metadata_language:
       label: Metadata language
       help: 'Language requested from TMDb for titles, overviews and images. Applies to everyone. Radarr/Sonarr/Seerr still have to be configured in their own UI (automatic sync planned for v1.1).'
@@ -1277,6 +1280,13 @@ admin:
     upstream_last_release: 'Last release v{version} · {date}'
     upstream_releases: Releases
     roadmap: Roadmap
+    # Upstream keys for its own Updates page (kept for merge parity; the fork page uses the ones above).
+    update_available: '{version} available'
+    view_on_github: GitHub releases
+    docker_hub: Docker Hub
+    release_notes: Release notes
+    no_releases: 'No release information available right now (GitHub API unreachable).'
+    installed: Installed
 
   dirty_one: '1 unsaved change'
   dirty_other: '__N__ unsaved changes'
@@ -3861,6 +3871,7 @@ qbittorrent:
     sync_title_match: 'qBit is listening on the Gluetun forwarded port'
     sync_title_desync_tpl: "Gluetun port-update did not push port __VPN__ to qBit (currently __QBT__)"
     sync_title_unknown: 'Port forwarding or qBit unavailable'
+    port_refused: 'Gluetun refused the forwarded-port request: add GET /v1/portforward to the routes of the Gluetun role Prismarr uses'
   session:
     label: Session
     ratio: Ratio
@@ -6173,6 +6184,7 @@ wokeometer:
   badge_title: "Wokeometer score (automated assessment)"
   view_full: "View full analysis"
   attribution: "Score and summary by Wokeometer — automated assessment, not a statement of fact."
+# Why the Gluetun VPN card's dot is red (qBittorrent, Deluge and Usenet pages). __CODE__ = HTTP status.
 vpn_card:
   label: VPN
   connected: 'Connected to Gluetun'

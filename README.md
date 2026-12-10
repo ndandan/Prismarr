@@ -200,7 +200,7 @@ Everything upstream Prismarr does, plus the fork additions (marked **fork**):
 - **Houndarr (fork):** optional dashboard stat tile with backlog-search totals and a health chip.
 - **UniFi network monitoring (fork):** optional admin-only dashboard section — live WAN up/download, client counts (wired/wireless/guest), a 24-hour usage graph and gateway/switch/AP status, via the UniFi OS Network API. Plus a full **UniFi Network tab** (`/unifi`, admin-only): 7-day traffic and 30-day speedtest trends, device inventory, RF environment (AP radios and neighbouring APs), VLANs, wireless clients, live talkers, top clients and DHCP-reservation mismatches — read-only, and every panel falls back to an empty state rather than breaking the page.
 - **Wokeometer scores (fork, optional):** a Wokeometer score out of 10, a one-line summary and a link to the full analysis for any title in the Wokeometer catalog (library items, Search, dashboard), in the quick-look, Films/Series and Search modals. The catalog is synced into a local database by the background worker, so **opening a title never calls the Wokeometer API** and nothing about your library is sent to it. **This is not free:** the Wokeometer API is prepaid at **$0.05 per request**. The initial full sync (started only when you press **Sync now**) took **279 requests, about $14**, on a real install (13,916 titles), and the automatic monthly incremental sync then costs roughly 2-60 requests ($0.10-$3) depending on how much the catalog changed. Browsing costs nothing. See [docs/wokeometer.md](docs/wokeometer.md).
-- **Preferences:** theme, UI density, timezone, date format, English / French UI, settings export / import (credentials always stripped).
+- **Preferences:** theme, UI density, timezone, date format, English / French / Italian UI and TMDb metadata language, settings export / import (credentials always stripped).
 - **Security:** Symfony auth with login rate-limiter, non-root container, a strict nonce-based CSP (`script-src` with no `'unsafe-inline'`, enforced), SSRF protection on user-provided URLs, CSRF on every mutation.
 
 ---
@@ -452,6 +452,15 @@ secrets, sessions, cache and avatars - everything needed to restore.
 Yes, they share the same volume layout — but back up first. The fork can
 carry database migrations upstream doesn't have yet, and a downgrade
 across a migration may require restoring the backup.
+
+**Can I contribute a translation in another language?**
+Yes - duplicate `symfony/translations/messages+intl-icu.en.yaml` to
+your locale (e.g. `messages+intl-icu.de.yaml`), translate, and open
+a PR. Also add the locale to `LocaleSubscriber::SUPPORTED`,
+`framework.enabled_locales` in `symfony/config/packages/translation.yaml`,
+and the interface language options in `AdminSettingsController` and
+`symfony/templates/admin/settings.html.twig`. Add its language-name keys
+to the translation catalogs. The setup wizard uses the supported locale list.
 
 ---
 
