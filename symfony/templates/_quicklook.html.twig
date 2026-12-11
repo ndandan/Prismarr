@@ -115,6 +115,15 @@
     function qlEl() { return document.getElementById('ql-modal'); }
     function qlBody() { var m = qlEl(); return m ? m.querySelector('[data-ql-body]') : null; }
 
+    // Visible, enabled, keyboard-reachable controls inside the modal, in DOM order.
+    var QL_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), '
+      + 'select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
+    function qlFocusables(m) {
+      return Array.prototype.filter.call(m.querySelectorAll(QL_FOCUSABLE), function (el) {
+        return el.getClientRects().length > 0;
+      });
+    }
+
     // Name the dialog after the loaded fragment's heading (the item's title).
     function qlNameFromHeading(m, body) {
       var h = body.querySelector('h1, h2, h3');
@@ -270,6 +279,26 @@
       document.addEventListener('keydown', function (e) {
         var m = qlEl();
         if (e.key === 'Escape' && m && m.classList.contains('show')) { qlClose(); }
+      });
+      // Keep Tab inside the open quick-look (modal dialog pattern): from the
+      // last control Tab wraps to the first, from the first (or the dialog
+      // itself) Shift+Tab wraps to the last, and focus that has strayed
+      // outside is pulled back in.
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab') return;
+        var m = qlEl();
+        if (!m || !m.classList.contains('show')) return;
+        var f = qlFocusables(m);
+        var a = document.activeElement;
+        if (!f.length) { e.preventDefault(); m.focus({ preventScroll: true }); return; }
+        var first = f[0];
+        var last = f[f.length - 1];
+        if (e.shiftKey) {
+          if (a === first || a === m || !m.contains(a)) { e.preventDefault(); last.focus(); }
+        } else if (a === last || !m.contains(a)) {
+          e.preventDefault();
+          first.focus();
+        }
       });
       // Keyboard activation for card DIVs that act as buttons (media/ex/
       // calendar cards). They open a modal/quick-look on click but aren't
