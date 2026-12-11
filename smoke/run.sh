@@ -18,8 +18,11 @@ smoke build --pull prismarr
 smoke up -d --wait prismarr stub
 bash seed.sh
 
+smoke run --rm deps
+
 set +e
-smoke run --rm runner sh -c "npm ci --no-audit --no-fund && npx playwright test $*"
+# Arguments go to `playwright test` as they are (the runner's entrypoint).
+smoke run --rm runner "$@"
 rc=$?
 # The coverage test is skipped when an earlier test failed; print the stub's
 # misses anyway, since a missing fixture is often why that test failed.

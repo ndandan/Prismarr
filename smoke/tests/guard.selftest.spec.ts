@@ -32,7 +32,9 @@ test('answers outside hosts instead of letting them fail', async ({ page }) => {
   // An image, not fetch(): the app's CSP allows ui-avatars.com in img-src only.
   const status = await page.evaluate(() => new Promise<string>((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img.naturalWidth > 0 ? 'ok' : 'empty');
+    // fixtures/_static/poster.png is 2×3: any other size means the request
+    // left the stack instead of being answered by the guard.
+    img.onload = () => resolve(img.naturalWidth === 2 && img.naturalHeight === 3 ? 'ok' : `${img.naturalWidth}x${img.naturalHeight}`);
     img.onerror = () => resolve('failed');
     img.src = 'https://ui-avatars.com/api/?name=smoke';
   }));

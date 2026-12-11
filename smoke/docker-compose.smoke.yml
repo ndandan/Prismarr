@@ -2,10 +2,11 @@
 # Project name prismarr-smoke (set by run.sh) keeps it apart from the dev
 # `prismarr` container and its volume.
 #
-# prismarr + stub sit on an internal network with no internet, so a run never
-# depends on GitHub, TMDb or anything else outside this file. The runner also
-# joins `egress`, only so `npm ci` can reach the registry; the browser answers
-# every outside request itself (smoke/lib/guard.ts).
+# prismarr, stub and the Playwright runner sit on an internal network with no
+# internet, so a run never depends on GitHub, TMDb or anything else outside
+# this file, and the browser's outside requests can only be answered by the
+# guard (smoke/lib/guard.ts). Only `deps`, which runs `npm ci` into the shared
+# node_modules volume first, joins `egress` to reach the registry.
 services:
   prismarr:
     build:
@@ -35,10 +36,21 @@ services:
       retries: 30
     networks: [smoke]
 
+  deps:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    profiles: [run]
+    working_dir: /smoke
+    command: ["npm", "ci", "--no-audit", "--no-fund"]
+    volumes:
+      - ./:/smoke
+      - runner_node_modules:/smoke/node_modules
+    networks: [egress]
+
   runner:
     image: mcr.microsoft.com/playwright:v1.64.1-noble
     profiles: [run]
     working_dir: /smoke
+    entrypoint: ["npx", "playwright", "test"]
     ipc: host
     environment:
       - SMOKE_PASSWORD
@@ -46,7 +58,7 @@ services:
     volumes:
       - ./:/smoke
       - runner_node_modules:/smoke/node_modules
-    networks: [smoke, egress]
+    networks: [smoke]
 
 volumes:
   app_data:

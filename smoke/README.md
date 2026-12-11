@@ -24,9 +24,13 @@ Only Docker is needed. `run.sh` always starts from an empty database.
   (`/sonarr`) and UniFi (`/unifi`) from `fixtures/`.
 - `runner`: the official Playwright image, pinned to the same version as
   `@playwright/test` in `package.json`. Bump both together.
+- `deps`: the same image, run first to `npm ci` into a volume the runner
+  shares. It is the only container with internet access.
 
-`prismarr` and `stub` share an internal network with no internet: a run never
-depends on GitHub, TMDb or any other outside service. TMDb is not stubbed (its
+`prismarr`, `stub` and `runner` share an internal network with no internet: a
+run never depends on GitHub, TMDb or any other outside service, and the
+browser's outside requests (web font, avatars, posters) can only be answered
+by the guard's stand-ins. TMDb is not stubbed (its
 address is hard-coded in `TmdbClient`), so Discover, search and trending are
 not covered.
 

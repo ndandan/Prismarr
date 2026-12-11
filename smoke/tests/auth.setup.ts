@@ -1,7 +1,9 @@
-import { test as setup, expect } from '@playwright/test';
+import { test as setup, expect } from '../lib/guard';
 import { EMAIL, password } from '../lib/creds';
 
 // Log in once and share the session (login throttling allows 5 attempts).
+// Guarded like every journey: the login page is its own template, with its
+// own inline script and web-font @import.
 setup('log in as the seeded admin', async ({ page }) => {
   await page.goto('/login');
   await page.locator('input[name="_username"]').fill(EMAIL);
