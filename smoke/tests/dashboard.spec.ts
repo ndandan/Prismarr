@@ -15,8 +15,8 @@ test('quick-look opens from a library tile', async ({ page }) => {
   await page.goto('/tableau-de-bord');
   const tile = page.locator('[data-ql-trigger][data-ql-source="library"]', { hasText: 'Smoke Test Movie' }).first();
   await tile.click();
-  // #ql-modal, not getByRole('dialog'): the modal carries no dialog role.
-  const dialog = page.locator('#ql-modal');
+  // By role: assistive tech must announce the quick-look as a modal dialog.
+  const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Smoke Test Movie');
   await expect(dialog).toContainText('A placeholder film about testing dashboards.');
