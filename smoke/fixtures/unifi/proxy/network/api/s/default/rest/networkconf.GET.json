@@ -1,0 +1,3 @@
+{"meta":{"rc":"ok"},"data":[
+  {"_id":"smokenet0001","name":"Default","purpose":"corporate","ip_subnet":"192.0.2.1/24","vlan_enabled":false,"enabled":true}
+]}

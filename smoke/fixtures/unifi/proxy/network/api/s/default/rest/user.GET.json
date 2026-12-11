@@ -1,0 +1,4 @@
+{"meta":{"rc":"ok"},"data":[
+  {"mac":"aa:bb:cc:dd:ee:01","name":"smoke-laptop","use_fixedip":false},
+  {"mac":"aa:bb:cc:dd:ee:02","name":"fixture-phone","use_fixedip":false}
+]}
