@@ -487,6 +487,7 @@ dashboard:
     manage: 'Manage'
     discover: 'View in Search'
     close: 'Close'
+    dialog_label: 'Quick look'
     runtime: '{min} min'
     seasons: '{count, plural, one {# season} other {# seasons}}'
     error: "Couldn't load the preview"

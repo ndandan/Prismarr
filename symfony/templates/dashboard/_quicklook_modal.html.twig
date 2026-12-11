@@ -3,8 +3,11 @@
    swaps the body into [data-ql-body]. Manual (Bootstrap-less) modal, matching the
    dashboard's other delegated handlers. Being manual, Bootstrap's Modal.show()
    never adds role="dialog", so it is set here: without it, the aria-modal that
-   qlOpen() toggles is ignored and screen readers don't announce a dialog. #}
-<div class="modal modal-blur fade" id="ql-modal" role="dialog" tabindex="-1" aria-hidden="true">
+   qlOpen() toggles is ignored and screen readers don't announce a dialog.
+   aria-label names it while a fragment loads; once one lands, qlOpen()'s
+   observer points aria-labelledby at the fragment's heading, which wins. #}
+<div class="modal modal-blur fade" id="ql-modal" role="dialog" tabindex="-1" aria-hidden="true"
+     aria-label="{{ 'dashboard.quicklook.dialog_label'|trans }}">
   <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
     <div class="modal-content ql-modal-content">
       <div data-ql-body>

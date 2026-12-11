@@ -74,6 +74,7 @@ dashboard:
     arr_note: "Conteggi dei mancanti da Radarr/Sonarr"
   quicklook:
     seasons: "{count, plural, one {# stagione} other {# stagioni}}"
+    dialog_label: "Anteprima rapida"
 tautulli:
   watch_time:
     dhm: "{d}g {h}h {m}m"

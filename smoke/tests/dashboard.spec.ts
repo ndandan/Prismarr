@@ -24,6 +24,22 @@ test('quick-look opens from a library tile', async ({ page }) => {
   await expect(dialog).toBeHidden();
 });
 
+test('quick-look is named and manages focus for keyboard users', async ({ page }) => {
+  await page.goto('/tableau-de-bord');
+  const tile = page.locator('[data-ql-trigger][data-ql-source="library"]', { hasText: 'Smoke Test Movie' }).first();
+  await tile.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  // Focus moves into the dialog, which takes its name from the item's title.
+  await expect(dialog).toBeFocused();
+  await expect(dialog).toHaveAccessibleName('Smoke Test Movie (2025)');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  // Closing returns focus to the tile that opened it.
+  await expect(tile).toBeFocused();
+});
+
 test('films page lists the library', async ({ page }) => {
   await page.goto('/medias/radarr-1/films');
   for (const title of ['Smoke Test Movie', 'Fixture Film Two', 'Stub Picture Three']) {

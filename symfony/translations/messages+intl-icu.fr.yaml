@@ -486,6 +486,7 @@ dashboard:
     manage: 'Gérer'
     discover: 'Voir dans Recherche'
     close: 'Fermer'
+    dialog_label: 'Aperçu rapide'
     runtime: '{min} min'
     seasons: '{count, plural, one {# saison} other {# saisons}}'
     error: "Impossible de charger l'aperçu"
