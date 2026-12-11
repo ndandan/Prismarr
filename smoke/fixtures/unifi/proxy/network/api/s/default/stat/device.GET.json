@@ -1,0 +1,5 @@
+{"meta":{"rc":"ok"},"data":[
+  {"name":"Smoke Gateway","type":"udm","model":"UDMPRO","state":1,"uptime":864000},
+  {"name":"Smoke Switch","type":"usw","model":"USL8LP","state":1,"uptime":432000},
+  {"name":"Smoke AP","type":"uap","model":"U7PG2","state":1,"uptime":432000}
+]}

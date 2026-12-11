@@ -45,3 +45,9 @@ docs/superpowers/
 
 # Local screenshots dropped in the repo root (not part of the project)
 /*.png
+
+# Playwright smoke suite (smoke/)
+smoke/node_modules/
+smoke/playwright-report/
+smoke/test-results/
+smoke/.auth/

@@ -1,0 +1,6 @@
+{"meta":{"rc":"ok"},"data":[
+  {"subsystem":"wan","status":"ok","wan_ip":"203.0.113.10","gw_system-stats":{"cpu":"12.5","mem":"41.0"},"rx_bytes-r":1250000,"tx_bytes-r":250000},
+  {"subsystem":"www","status":"ok","uptime":864000,"latency":12,"rx_bytes-r":1250000,"tx_bytes-r":250000},
+  {"subsystem":"lan","status":"ok","num_user":3,"num_guest":0,"num_iot":1},
+  {"subsystem":"wlan","status":"ok","num_user":5,"num_guest":1,"num_iot":2}
+]}

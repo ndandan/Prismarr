@@ -1,0 +1,58 @@
+# Playwright smoke stack — run it with `make smoke` (or `bash smoke/run.sh`).
+# Project name prismarr-smoke (set by run.sh) keeps it apart from the dev
+# `prismarr` container and its volume.
+#
+# prismarr + stub sit on an internal network with no internet, so a run never
+# depends on GitHub, TMDb or anything else outside this file. The runner also
+# joins `egress`, only so `npm ci` can reach the registry; the browser answers
+# every outside request itself (smoke/lib/guard.ts).
+services:
+  prismarr:
+    build:
+      context: ..
+      dockerfile: docker/frankenphp/Dockerfile
+    environment:
+      - APP_ENV=prod
+    volumes:
+      - app_data:/var/www/html/var/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7070/api/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+    networks: [smoke]
+
+  stub:
+    image: node:22-alpine
+    working_dir: /smoke
+    command: ["node", "stub/server.mjs"]
+    volumes:
+      - ./:/smoke:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/__smoke/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks: [smoke]
+
+  runner:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    profiles: [run]
+    working_dir: /smoke
+    ipc: host
+    environment:
+      - SMOKE_PASSWORD
+      - CI
+    volumes:
+      - ./:/smoke
+      - runner_node_modules:/smoke/node_modules
+    networks: [smoke, egress]
+
+volumes:
+  app_data:
+  runner_node_modules:
+
+networks:
+  smoke:
+    internal: true
+  egress: {}

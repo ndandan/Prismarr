@@ -1,0 +1,5 @@
+{"meta":{"rc":"ok"},"data":[
+  {"time":"{{ms:-3h}}","wan-rx_bytes":2400000000,"wan-tx_bytes":300000000},
+  {"time":"{{ms:-2h}}","wan-rx_bytes":1800000000,"wan-tx_bytes":250000000},
+  {"time":"{{ms:-1h}}","wan-rx_bytes":3100000000,"wan-tx_bytes":410000000}
+]}

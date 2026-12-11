@@ -28,3 +28,6 @@ LICENSE
 
 # Autres
 .DS_Store
+
+# Playwright smoke suite: test tooling, never part of the image
+smoke/

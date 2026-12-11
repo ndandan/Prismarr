@@ -48,6 +48,13 @@ test('substitutes date tokens', async () => {
   });
 });
 
+test('substitutes epoch-millisecond tokens as numbers', async () => {
+  const r = await get('/_test/api/epoch');
+  assert.deepEqual(await r.json(), {
+    rows: [{ time: Date.parse('2026-12-10T11:00:00Z') }, { time: Date.parse('2026-12-09T12:00:00Z') }],
+  });
+});
+
 test('records unmatched requests', async () => {
   await get('/__smoke/unmatched', { method: 'DELETE' });
   const r = await get('/_test/api/thing', { method: 'POST' });

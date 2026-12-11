@@ -6,7 +6,8 @@
 //
 // Query strings and one trailing slash are ignored. JSON string values that
 // are exactly {{date:±N[d|h|m]}} or {{day:±N}} become UTC dates relative to
-// "now", so calendar fixtures never go stale. A request with no fixture gets
+// "now", and {{ms:±N[d|h|m]}} becomes an epoch-milliseconds number, so
+// calendar and history fixtures never go stale. A request with no fixture gets
 // a 404 and is recorded; the suite's last test reads GET /__smoke/unmatched
 // and fails on anything listed there.
 import http from 'node:http';
@@ -29,6 +30,8 @@ function substitute(value, now) {
   if (typeof value !== 'string') return value;
   let m = /^\{\{date:([+-]\d+)([dhm])\}\}$/.exec(value);
   if (m) return isoSeconds(new Date(now.getTime() + Number(m[1]) * UNIT_MS[m[2]]));
+  m = /^\{\{ms:([+-]\d+)([dhm])\}\}$/.exec(value);
+  if (m) return now.getTime() + Number(m[1]) * UNIT_MS[m[2]];
   m = /^\{\{day:([+-]\d+)\}\}$/.exec(value);
   if (m) return isoSeconds(new Date(now.getTime() + Number(m[1]) * UNIT_MS.d)).slice(0, 10);
   return value;
