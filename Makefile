@@ -51,6 +51,18 @@ test:
 test-js:
 	docker run --rm -v "$(shell pwd)/symfony:/app" -w /app node:22-alpine sh -c 'node --test tests/js/*.test.mjs'
 
+# Playwright smoke suite: builds the image, runs it against a fixture stub in
+# a throwaway compose stack, then tears it down (SMOKE_KEEP=1 keeps it up).
+# Not part of `check`: it builds containers and takes minutes. See smoke/README.md.
+# .PHONY: the target shares its name with the smoke/ directory.
+.PHONY: smoke test-smoke-stub
+smoke:
+	bash smoke/run.sh
+
+# Unit tests for the smoke suite's fixture stub server (smoke/stub).
+test-smoke-stub:
+	docker run --rm -v "$(shell pwd)/smoke:/smoke" -w /smoke node:22-alpine sh -c 'node --test stub/*.test.mjs'
+
 # Lint all PHP sources (syntax errors only — fast)
 lint:
 	docker exec prismarr sh -c 'rc=0; for f in $$(find src tests migrations -name "*.php"); do out=$$(php -l "$$f" 2>&1) || { echo "$$out"; rc=1; }; done; [ $$rc -eq 0 ] && echo "PHP syntax OK"; exit $$rc'

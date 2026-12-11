@@ -1,0 +1,11 @@
+{
+  "name": "prismarr-smoke",
+  "private": true,
+  "description": "Playwright smoke suite for Prismarr (fork-only tooling, see README.md)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1"
+  }
+}

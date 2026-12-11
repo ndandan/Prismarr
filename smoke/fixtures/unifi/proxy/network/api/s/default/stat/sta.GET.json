@@ -1,0 +1,7 @@
+{"meta":{"rc":"ok"},"data":[
+  {"mac":"aa:bb:cc:dd:ee:01","name":"smoke-laptop","hostname":"smoke-laptop","ip":"192.0.2.21","is_wired":true,
+   "tx_bytes-r":120000,"rx_bytes-r":2400000,"tx_bytes":900000000,"rx_bytes":7200000000,"uptime":36000,"network":"Default"},
+  {"mac":"aa:bb:cc:dd:ee:02","name":"fixture-phone","hostname":"fixture-phone","ip":"192.0.2.22","is_wired":false,
+   "essid":"SmokeNet","ap_mac":"aa:bb:cc:dd:ff:03","radio":"na","signal":-58,
+   "tx_bytes-r":30000,"rx_bytes-r":450000,"tx_bytes":120000000,"rx_bytes":980000000,"uptime":7200,"network":"Default"}
+]}

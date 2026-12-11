@@ -1,0 +1,4 @@
+{"meta":{"rc":"ok"},"data":[
+  {"time":"{{ms:-1d}}","xput_download":512.4,"xput_upload":48.2,"latency":11},
+  {"time":"{{ms:-2d}}","xput_download":498.0,"xput_upload":47.5,"latency":12}
+]}

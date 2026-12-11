@@ -1,0 +1,10 @@
+{"meta":{"rc":"ok"},"data":[
+  {"mac":"aa:bb:cc:dd:ff:01","name":"Smoke Gateway","type":"udm","model":"UDMPRO","state":1,"uptime":864000,
+   "uplink":{"type":"wire","speed":1000,"media":"GE"},
+   "port_table":[{"port_idx":1,"name":"Port 1","up":true,"speed":1000,"media":"GE","rx_bytes-r":800000,"tx_bytes-r":120000}]},
+  {"mac":"aa:bb:cc:dd:ff:02","name":"Smoke Switch","type":"usw","model":"USL8LP","state":1,"uptime":432000,
+   "uplink":{"uplink_mac":"aa:bb:cc:dd:ff:01","uplink_remote_port":1,"port_idx":8,"type":"wire","speed":1000,"media":"GE"},
+   "port_table":[{"port_idx":1,"name":"Port 1","up":true,"speed":1000,"media":"GE"},{"port_idx":8,"name":"Port 8","up":true,"speed":1000,"media":"GE"}]},
+  {"mac":"aa:bb:cc:dd:ff:03","name":"Smoke AP","type":"uap","model":"U7PG2","state":1,"uptime":432000,
+   "uplink":{"uplink_mac":"aa:bb:cc:dd:ff:02","uplink_remote_port":2,"type":"wire","speed":1000,"media":"GE"}}
+]}

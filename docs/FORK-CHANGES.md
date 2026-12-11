@@ -1575,6 +1575,20 @@ parity).
   use needs RFC 9068 tokens or `protocol_version_compatibility 8`.
   Upstream fixed the same CVEs in its 1.3.0 release, so expect conflicts on the
   `FROM` line and the Mercure block at the next sync.
+- **Playwright smoke suite** (`smoke/`, `make smoke`, CI job `smoke`;
+  2026-12-10). The live check on Unraid used to be the only place that
+  caught browser-only bugs (CSP × Turbo, Twig `|default(true)`, blank
+  Chart.js graphs after a Turbo visit, stacked handlers). The suite builds
+  the image, seeds a throwaway database, points Radarr, Sonarr and UniFi at
+  a dependency-free fixture stub on a network with no internet, and drives
+  Chromium through login, the dashboard, a quick-look, Films, `/unifi`,
+  Settings and an Italian render. Every test fails on a CSP violation,
+  console error, page error or 5xx; the run fails on any backend call
+  without a fixture; Turbo checks bounce dashboard ↔ `/unifi` and count
+  live intervals, Retry requests and chart instances. Each check was
+  mutation-tested against the bug it targets. TMDb isn't stubbed (its
+  address is hard-coded), so Discover/search/trending are not covered. See
+  `smoke/README.md`.
 - **`.gitattributes`** pinning `docker/**` and `*.sh` to `eol=lf`, so a
   Windows checkout can still `docker build` a bootable image (CRLF in the
   s6-overlay control files makes `s6-rc-compile` reject every service).
