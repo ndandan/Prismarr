@@ -115,9 +115,28 @@
     function qlEl() { return document.getElementById('ql-modal'); }
     function qlBody() { var m = qlEl(); return m ? m.querySelector('[data-ql-body]') : null; }
 
+    // Name the dialog after the loaded fragment's heading (the item's title).
+    function qlNameFromHeading(m, body) {
+      var h = body.querySelector('h1, h2, h3');
+      if (h) {
+        if (!h.id) { h.id = 'ql-title'; }
+        m.setAttribute('aria-labelledby', h.id);
+      } else {
+        m.removeAttribute('aria-labelledby');
+      }
+    }
+
     function qlOpen() {
       var m = qlEl();
       if (!m) return;
+      // Remember what opened the quick-look so closing can hand focus back.
+      // On window, not in this closure: the delegated listeners belong to the
+      // first run of this script, while openUrl may come from a later one.
+      // An open from inside the modal keeps the original opener.
+      var active = document.activeElement;
+      if (active && active !== document.body && !m.contains(active)) {
+        window._prismarrQlReturnFocus = active;
+      }
       m.classList.add('show');
       m.style.display = 'block';
       m.removeAttribute('aria-hidden');
@@ -128,13 +147,17 @@
         bd.className = 'modal-backdrop fade show ql-backdrop-el';
         document.body.appendChild(bd);
       }
-      // Reflect watchlist state onto the ☆ button each time a fragment loads.
+      // Reflect watchlist state onto the ☆ button, and name the dialog, each
+      // time a fragment loads.
       var body = m.querySelector('[data-ql-body]');
       if (body && window.MutationObserver) {
         if (qlWlObserver) { qlWlObserver.disconnect(); }
-        qlWlObserver = new MutationObserver(function () { qlDecorateWl(body); });
+        qlWlObserver = new MutationObserver(function () { qlDecorateWl(body); qlNameFromHeading(m, body); });
         qlWlObserver.observe(body, { childList: true });
       }
+      // Move focus into the dialog (tabindex="-1" on the shell) so keyboard
+      // and screen-reader users land in it rather than on the page behind.
+      m.focus({ preventScroll: true });
     }
     function qlClose() {
       var m = qlEl();
@@ -144,11 +167,19 @@
       m.style.display = 'none';
       m.setAttribute('aria-hidden', 'true');
       m.removeAttribute('aria-modal');
+      m.removeAttribute('aria-labelledby');
       var bd = document.querySelector('.modal-backdrop.ql-backdrop-el');
       if (bd) bd.remove();
       if (!document.querySelector('.modal.show')) { document.body.classList.remove('modal-open'); }
       var b = qlBody();
       if (b) { b.innerHTML = '<div class="ql-loading"><span class="spinner-border"></span></div>'; }
+      // Hand focus back to the opener, if it's still on the page (a Turbo
+      // visit since the open replaces it).
+      var back = window._prismarrQlReturnFocus;
+      window._prismarrQlReturnFocus = null;
+      if (back && document.contains(back) && typeof back.focus === 'function') {
+        back.focus({ preventScroll: true });
+      }
     }
 
     // ── Watchlist: shared global index + modal ☆ toggle ──────────────
