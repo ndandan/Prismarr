@@ -1,1 +1,27 @@
-[]
+[
+  {
+    "id": 101, "seriesId": 1, "seasonNumber": 2, "episodeNumber": 4,
+    "title": "The Fourth Fixture", "overview": "Episode four of season two.",
+    "airDate": "{{day:+1}}", "airDateUtc": "{{date:+1d}}",
+    "hasFile": false, "monitored": true,
+    "series": {
+      "id": 1, "tvdbId": 880001, "tmdbId": 770001, "title": "Placeholder Show",
+      "overview": "A continuing series with an episode out tomorrow.", "network": "Fixture TV",
+      "images": [
+        {"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"},
+        {"coverType": "fanart", "remoteUrl": "http://stub:8080/static/poster.png"}
+      ]
+    }
+  },
+  {
+    "id": 201, "seriesId": 2, "seasonNumber": 1, "episodeNumber": 5,
+    "title": "Fifth Stub", "overview": "Episode five.",
+    "airDate": "{{day:+2}}", "airDateUtc": "{{date:+2d}}",
+    "hasFile": false, "monitored": true,
+    "series": {
+      "id": 2, "tvdbId": 880002, "tmdbId": 770002, "title": "Example Series",
+      "overview": "Another continuing series, airing in two days.", "network": "Stub Network",
+      "images": [{"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"}]
+    }
+  }
+]

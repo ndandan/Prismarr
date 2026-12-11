@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "id": 1, "tmdbId": 990001, "imdbId": "tt9900001",
+    "title": "Smoke Test Movie", "sortTitle": "smoke test movie", "year": 2025,
+    "overview": "A placeholder film about testing dashboards.",
+    "images": [
+      {"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"},
+      {"coverType": "fanart", "remoteUrl": "http://stub:8080/static/poster.png"}
+    ],
+    "status": "released", "hasFile": true, "monitored": true,
+    "qualityProfileId": 1, "minimumAvailability": "released",
+    "rootFolderPath": "/movies", "path": "/movies/Smoke Test Movie (2025)",
+    "added": "{{date:-1d}}", "inCinemas": "{{date:-200d}}", "digitalRelease": "{{date:-30d}}",
+    "genres": ["Drama"], "runtime": 102, "studio": "Fixture Studios", "certification": "PG",
+    "ratings": {"tmdb": {"value": 7.4, "votes": 120}, "imdb": {"value": 7.1, "votes": 900}},
+    "sizeOnDisk": 4294967296, "tags": [],
+    "movieFile": {
+      "id": 11, "size": 4294967296, "relativePath": "Smoke Test Movie (2025).mkv",
+      "quality": {"quality": {"id": 7, "name": "Bluray-1080p"}},
+      "releaseGroup": "SMOKE", "customFormats": [], "customFormatScore": 0,
+      "languages": [{"id": 1, "name": "English"}],
+      "mediaInfo": {"videoCodec": "x264", "resolution": "1920x1080", "audioCodec": "AAC", "audioChannels": 2, "runTime": "1:42:00", "subtitles": "English"}
+    }
+  },
+  {
+    "id": 2, "tmdbId": 990002, "imdbId": "tt9900002",
+    "title": "Fixture Film Two", "sortTitle": "fixture film two", "year": 2026,
+    "overview": "A monitored film that has not been downloaded yet.",
+    "images": [{"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"}],
+    "status": "released", "hasFile": false, "monitored": true,
+    "qualityProfileId": 1, "minimumAvailability": "released",
+    "rootFolderPath": "/movies", "path": "/movies/Fixture Film Two (2026)",
+    "added": "{{date:-2d}}", "inCinemas": "{{date:-60d}}",
+    "genres": ["Comedy"], "runtime": 95, "sizeOnDisk": 0, "tags": []
+  },
+  {
+    "id": 3, "tmdbId": 990003, "imdbId": "tt9900003",
+    "title": "Stub Picture Three", "sortTitle": "stub picture three", "year": 2026,
+    "overview": "A film that is downloading right now.",
+    "images": [{"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"}],
+    "status": "released", "hasFile": false, "monitored": true,
+    "qualityProfileId": 1, "minimumAvailability": "released",
+    "rootFolderPath": "/movies", "path": "/movies/Stub Picture Three (2026)",
+    "added": "{{date:-3d}}", "inCinemas": "{{date:-90d}}",
+    "genres": ["Documentary"], "runtime": 88, "sizeOnDisk": 0, "tags": []
+  }
+]

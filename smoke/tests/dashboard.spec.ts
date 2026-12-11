@@ -1,0 +1,33 @@
+import { test, expect } from '../lib/guard';
+
+// Fixture library: smoke/fixtures/radarr + smoke/fixtures/sonarr (invented
+// titles). Each journey asserts fixture text is on screen: dashboard sections
+// hide when their data is empty, so "no errors" alone would pass on a blank page.
+
+test('dashboard shows the library and what is coming up', async ({ page }) => {
+  await page.goto('/tableau-de-bord');
+  await expect(page.locator('[data-ql-trigger]', { hasText: 'Smoke Test Movie' }).first()).toBeVisible();
+  await expect(page.getByText('Placeholder Show').first()).toBeVisible();
+  await expect(page.locator('[data-dash-error]')).toHaveCount(0);
+});
+
+test('quick-look opens from a library tile', async ({ page }) => {
+  await page.goto('/tableau-de-bord');
+  const tile = page.locator('[data-ql-trigger][data-ql-source="library"]', { hasText: 'Smoke Test Movie' }).first();
+  await tile.click();
+  // #ql-modal, not getByRole('dialog'): the modal carries no dialog role.
+  const dialog = page.locator('#ql-modal');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Smoke Test Movie');
+  await expect(dialog).toContainText('A placeholder film about testing dashboards.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
+test('films page lists the library', async ({ page }) => {
+  await page.goto('/medias/radarr-1/films');
+  for (const title of ['Smoke Test Movie', 'Fixture Film Two', 'Stub Picture Three']) {
+    // The page renders both a grid and a (hidden) table view of the library.
+    await expect(page.getByText(title).filter({ visible: true }).first()).toBeVisible();
+  }
+});

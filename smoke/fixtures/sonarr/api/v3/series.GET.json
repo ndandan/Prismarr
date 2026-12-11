@@ -1,1 +1,36 @@
-[]
+[
+  {
+    "id": 1, "tvdbId": 880001, "tmdbId": 770001, "imdbId": "tt8800001",
+    "title": "Placeholder Show", "sortTitle": "placeholder show", "year": 2024,
+    "overview": "A continuing series with an episode out tomorrow.",
+    "images": [
+      {"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"},
+      {"coverType": "fanart", "remoteUrl": "http://stub:8080/static/poster.png"}
+    ],
+    "status": "continuing", "ended": false, "monitored": true, "seriesType": "standard",
+    "network": "Fixture TV", "airTime": "21:00", "runtime": 45,
+    "qualityProfileId": 1, "rootFolderPath": "/tv", "path": "/tv/Placeholder Show",
+    "seasonFolder": true, "monitorNewItems": "all", "tags": [], "genres": ["Drama"],
+    "ratings": {"value": 8.1, "votes": 300}, "added": "{{date:-5d}}",
+    "seasons": [
+      {"seasonNumber": 1, "monitored": true, "statistics": {"episodeCount": 8, "episodeFileCount": 8, "totalEpisodeCount": 8, "sizeOnDisk": 8589934592}},
+      {"seasonNumber": 2, "monitored": true, "statistics": {"episodeCount": 3, "episodeFileCount": 2, "totalEpisodeCount": 8, "sizeOnDisk": 2147483648}}
+    ],
+    "statistics": {"seasonCount": 2, "episodeCount": 11, "episodeFileCount": 10, "totalEpisodeCount": 16, "sizeOnDisk": 10737418240, "percentOfEpisodes": 90.9}
+  },
+  {
+    "id": 2, "tvdbId": 880002, "tmdbId": 770002, "imdbId": "tt8800002",
+    "title": "Example Series", "sortTitle": "example series", "year": 2025,
+    "overview": "Another continuing series, airing in two days.",
+    "images": [{"coverType": "poster", "remoteUrl": "http://stub:8080/static/poster.png"}],
+    "status": "continuing", "ended": false, "monitored": true, "seriesType": "standard",
+    "network": "Stub Network", "airTime": "20:00", "runtime": 30,
+    "qualityProfileId": 1, "rootFolderPath": "/tv", "path": "/tv/Example Series",
+    "seasonFolder": true, "monitorNewItems": "all", "tags": [], "genres": ["Comedy"],
+    "ratings": {"value": 7.0, "votes": 80}, "added": "{{date:-6d}}",
+    "seasons": [
+      {"seasonNumber": 1, "monitored": true, "statistics": {"episodeCount": 4, "episodeFileCount": 4, "totalEpisodeCount": 10, "sizeOnDisk": 4294967296}}
+    ],
+    "statistics": {"seasonCount": 1, "episodeCount": 4, "episodeFileCount": 4, "totalEpisodeCount": 10, "sizeOnDisk": 4294967296, "percentOfEpisodes": 100}
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "page": 1, "pageSize": 50, "totalRecords": 1,
+  "records": [
+    {
+      "id": 501, "movieId": 3,
+      "movie": {"title": "Stub Picture Three", "year": 2026},
+      "title": "Stub.Picture.Three.2026.1080p.WEB-SMOKE",
+      "size": 2147483648, "sizeleft": 1288490189,
+      "status": "downloading", "trackedDownloadStatus": "ok", "trackedDownloadState": "downloading",
+      "quality": {"quality": {"id": 3, "name": "WEBDL-1080p"}},
+      "protocol": "torrent", "estimatedCompletionTime": "{{date:+1h}}",
+      "indexer": "Fixture Indexer", "downloadId": "SMOKEHASH0001", "downloadClient": "Fixture Client",
+      "outputPath": "/downloads/Stub.Picture.Three", "statusMessages": []
+    }
+  ]
+}
