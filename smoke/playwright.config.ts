@@ -23,6 +23,8 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], storageState: '.auth/admin.json' },
       dependencies: ['setup'],
+      testIgnore: /zz-stub-coverage/,
     },
+    { name: 'coverage', testMatch: /zz-stub-coverage\.spec\.ts/, dependencies: ['chromium'] },
   ],
 });

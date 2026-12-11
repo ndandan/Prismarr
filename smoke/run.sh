@@ -21,6 +21,12 @@ bash seed.sh
 set +e
 smoke run --rm runner sh -c "npm ci --no-audit --no-fund && npx playwright test $*"
 rc=$?
+# The coverage test is skipped when an earlier test failed; print the stub's
+# misses anyway, since a missing fixture is often why that test failed.
+missing=$(smoke exec -T stub wget -qO- http://localhost:8080/__smoke/unmatched || true)
+if [ -n "$missing" ] && [ "$missing" != "[]" ]; then
+  echo "stub: no fixture for: $missing"
+fi
 set -e
 
 if [ -z "${SMOKE_KEEP:-}" ]; then

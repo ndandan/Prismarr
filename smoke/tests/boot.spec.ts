@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../lib/guard';
 
 test('dashboard renders with stubbed services', async ({ page }) => {
   await page.goto('/tableau-de-bord');
