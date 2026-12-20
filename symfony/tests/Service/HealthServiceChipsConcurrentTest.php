@@ -227,6 +227,34 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
         self::assertSame([], $this->batches);
     }
 
+    public function testAPoolWriteFailureKeepsTheSweptResults(): void
+    {
+        // Every status key is read twice by the sweep (the read-only pass,
+        // then again under the lock) and written once. Fail every write: the
+        // probes already ran, so their results must be kept for this request
+        // instead of being thrown away and re-pinged (the mocks allow one
+        // ping each).
+        $pool = new class extends ArrayAdapter {
+            /** @var array<string, int> */
+            private array $calls = [];
+
+            public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
+            {
+                if (str_contains($key, 'health.status.') && !str_ends_with($key, 'sweep_lock')
+                    && ($this->calls[$key] = ($this->calls[$key] ?? 0) + 1) === 3) {
+                    throw new \RuntimeException('cache backend full');
+                }
+                return parent::get($key, $callback, $beta, $metadata);
+            }
+        };
+        $settings = ['prowlarr_url' => 'http://p', 'prowlarr_api_key' => 'k', 'tmdb_api_key' => 'k'];
+
+        $chips = $this->make($settings, ['radarr:r1' => true, 'prowlarr' => false, 'tmdb' => true], ['radarr' => ['r1']], pool: $pool)->chips();
+
+        self::assertSame(['radarr|Radarr R1|up', 'tmdb|TMDb|up', 'prowlarr|Prowlarr|down'], self::summary($chips));
+        self::assertCount(1, $this->batches);
+    }
+
     /**
      * Review fix: work a probe does synchronously before its transfer (the
      * SSRF guard's DNS lookup in Bazarr/Tautulli) blocks the whole multi
