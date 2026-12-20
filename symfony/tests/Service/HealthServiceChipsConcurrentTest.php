@@ -66,8 +66,9 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
         $ms    = (hrtime(true) - $t) / 1e6;
 
         self::assertCount(7, $chips);
-        // One-at-a-time this is ~2800 ms; overlapped it is ~one ping.
-        self::assertLessThan(1300, $ms, "cold sweep of 7 x 400 ms pings took {$ms} ms");
+        // One-at-a-time this is ~2800 ms; overlapped it is ~one ping. The
+        // bound sits halfway, so a busy CI runner has room either way.
+        self::assertLessThan(1600, $ms, "cold sweep of 7 x 400 ms pings took {$ms} ms");
         foreach ($chips as $chip) {
             // Latency is still each service's OWN round-trip, not the batch total.
             self::assertSame('up', $chip['status'], $chip['name']);
@@ -182,6 +183,7 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
             self::markTestSkipped('needs pcntl/posix to run two "requests" at once');
         }
         $dir      = sys_get_temp_dir() . '/prismarr-health-pool-' . bin2hex(random_bytes(4));
+        $ready    = $dir . '.sweeping';
         $settings = ['prowlarr_url' => 'http://p', 'prowlarr_api_key' => 'k', 'tmdb_api_key' => 'k'];
 
         $pid = pcntl_fork();
@@ -190,15 +192,25 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
             // handles — inherited ones would share the parent's flock state.
             try {
                 LockRegistry::setFiles(LockRegistry::setFiles([]));
-                $slow = ['radarr:r1' => self::slowPing(600), 'prowlarr' => self::slowPing(600), 'tmdb' => self::slowPing(600)];
-                $this->make($settings, $slow, ['radarr' => ['r1']], pool: self::lockingFilesystemPool($dir))->chips();
+                // A probe runs only inside the sweep, i.e. while A holds the
+                // sweep lock: its first call tells the parent A is mid-sweep.
+                $slow = static function () use ($ready): bool {
+                    touch($ready);
+                    return self::slowPing(600)();
+                };
+                $this->make($settings, ['radarr:r1' => $slow, 'prowlarr' => $slow, 'tmdb' => $slow], ['radarr' => ['r1']], pool: self::lockingFilesystemPool($dir))->chips();
             } finally {
                 posix_kill(getmypid(), SIGKILL); // the child must never return into PHPUnit
             }
         }
 
         try {
-            usleep(250_000); // request B arrives while A is mid-sweep
+            // Request B arrives while A is mid-sweep (however slow the runner is to get A there).
+            $deadline = hrtime(true) + 10_000_000_000;
+            while (!file_exists($ready) && hrtime(true) < $deadline) {
+                usleep(5_000);
+            }
+            self::assertFileExists($ready, 'request A never started its sweep');
             $t     = hrtime(true);
             $chips = $this->make($settings, [], ['radarr' => ['r1']], pool: self::lockingFilesystemPool($dir))->chips();
             $ms    = (hrtime(true) - $t) / 1e6;
@@ -212,6 +224,7 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
             pcntl_waitpid($pid, $status);
             (new FilesystemAdapter('', 0, $dir))->clear();
             @rmdir($dir);
+            @unlink($ready);
         }
     }
 
