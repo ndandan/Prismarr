@@ -1,8 +1,8 @@
 # Minor-pinned, patch-floating: every rebuild picks up the newest FrankenPHP
-# 1.13.x and PHP 8.4.x patch release. The old exact pin (1.3.6) froze the
+# 1.14.x and PHP 8.4.x patch release. The old exact pin (1.3.6) froze the
 # image on PHP 8.4.2 (Dec 2024) and silently missed two years of PHP security
 # fixes, including PHP2Shell (CVE-2026-109618 / CVE-2026-109619).
-FROM dunglas/frankenphp:1.13-php8.4-alpine
+FROM dunglas/frankenphp:1.14-php8.4-alpine
 
 # Refuse to build on a PHP older than the last critical security fix, so a
 # stale base-image cache can never publish a vulnerable image. Bump this
@@ -51,6 +51,11 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
     tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz && \
     tar -C / -Jxpf /tmp/s6-overlay-arch.tar.xz && \
     rm /tmp/s6-overlay-*.tar.xz
+
+# ── OS security fixes ───────────────────────────────────────────────────
+# The base image only moves on FrankenPHP releases: pull Alpine fixes
+# (openssl, curl, busybox, libxml2...) at every build instead of waiting.
+RUN apk upgrade --no-cache
 
 # ── System libs + extensions ────────────────────────────────────────────
 # Runtime libs stay; build-time deps (including git/zip used only by

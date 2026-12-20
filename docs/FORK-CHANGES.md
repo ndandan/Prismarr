@@ -1573,6 +1573,12 @@ parity).
   or subscribes, so this has no visible effect, but `symfony/mercure` 0.7.2
   still mints old-style tokens that modern mode rejects; any future Mercure
   use needs RFC 9068 tokens or `protocol_version_compatibility 8`.
+  Upstream 1.4.0 (2026-12-19) moved to FrankenPHP 1.14.2, Symfony 8.1 and an
+  `apk upgrade` layer; the fork took all three but floats on
+  `1.14-php8.4-alpine` and keeps the floor. Upstream's Docker Hub
+  `rebuild.yml` is guarded to `Shoshuo/Prismarr`; the fork's equivalent is a
+  Monday `schedule` on `ghcr.yml` that rebuilds `:latest` from `main` with
+  `no-cache` and `pull: true`.
   Upstream fixed the same CVEs in its 1.3.0 release, so expect conflicts on the
   `FROM` line and the Mercure block at the next sync.
 - **Playwright smoke suite** (`smoke/`, `make smoke`, CI job `smoke`;
