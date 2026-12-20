@@ -141,7 +141,7 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
         // LockRegistry — the sweep lock, the read-only probes and the writes
         // all nest inside it. Prove the round-trip on the real adapter.
         $dir  = sys_get_temp_dir() . '/prismarr-health-pool-' . bin2hex(random_bytes(4));
-        $pool = new FilesystemAdapter('', 0, $dir);
+        $pool = self::lockingFilesystemPool($dir);
         $settings = ['prowlarr_url' => 'http://p', 'prowlarr_api_key' => 'k', 'tmdb_api_key' => 'k'];
 
         try {
@@ -161,6 +161,21 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
         }
     }
 
+    /**
+     * cache.app as FrankenPHP runs it. Since Symfony 8.1 a pool only wraps
+     * get() callbacks in LockRegistry outside the cli/phpdbg/embed SAPIs, so
+     * under PHPUnit (cli) a plain pool never locks. FrankenPHP reports its own
+     * SAPI ("frankenphp", classic and worker mode), so production does lock:
+     * install the same wrapper explicitly to model it.
+     */
+    private static function lockingFilesystemPool(string $dir): FilesystemAdapter
+    {
+        $pool = new FilesystemAdapter('', 0, $dir);
+        $pool->setCallbackWrapper(LockRegistry::compute(...));
+
+        return $pool;
+    }
+
     public function testASecondRequestWaitsForAnInFlightSweepInsteadOfReprobing(): void
     {
         if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
@@ -176,7 +191,7 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
             try {
                 LockRegistry::setFiles(LockRegistry::setFiles([]));
                 $slow = ['radarr:r1' => self::slowPing(600), 'prowlarr' => self::slowPing(600), 'tmdb' => self::slowPing(600)];
-                $this->make($settings, $slow, ['radarr' => ['r1']], pool: new FilesystemAdapter('', 0, $dir))->chips();
+                $this->make($settings, $slow, ['radarr' => ['r1']], pool: self::lockingFilesystemPool($dir))->chips();
             } finally {
                 posix_kill(getmypid(), SIGKILL); // the child must never return into PHPUnit
             }
@@ -185,7 +200,7 @@ class HealthServiceChipsConcurrentTest extends HealthServiceChipsTest
         try {
             usleep(250_000); // request B arrives while A is mid-sweep
             $t     = hrtime(true);
-            $chips = $this->make($settings, [], ['radarr' => ['r1']], pool: new FilesystemAdapter('', 0, $dir))->chips();
+            $chips = $this->make($settings, [], ['radarr' => ['r1']], pool: self::lockingFilesystemPool($dir))->chips();
             $ms    = (hrtime(true) - $t) / 1e6;
 
             // B pinged nothing (mocks forbid it), ran no batch, waited for A

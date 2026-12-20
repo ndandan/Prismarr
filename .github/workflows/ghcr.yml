@@ -17,6 +17,12 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  # Weekly rebuild of main (:latest) with no layer cache and a fresh base
+  # image, so `apk upgrade` and the patch-floating FrankenPHP tag pick up
+  # Alpine and PHP security fixes between pushes. Upstream's rebuild.yml does
+  # the same for its Docker Hub release tags.
+  schedule:
+    - cron: "0 5 * * 1"  # Mondays 05:00 UTC
 
 # One build per published tag at a time: a newer run cancels an older one
 # still in flight, so a slower older build can't finish last and overwrite
@@ -28,8 +34,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Weekly rebuild only: the full CI suite (make check + Playwright smoke) on a
+  # fresh build of the same base image must pass before :latest moves. Pushes
+  # and dispatches skip it (ci.yml already runs on those).
+  checks:
+    name: CI before the weekly rebuild
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/ci.yml
+
   publish:
     name: Build and push to GHCR (amd64)
+    needs: checks
+    # `checks` is skipped outside the schedule; publish then runs as before.
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -78,12 +95,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
+        if: github.event_name != 'schedule'
         uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/frankenphp/Dockerfile
           platforms: linux/amd64
           push: true
+          # Re-pull the floating base tag so a cached old FrankenPHP/PHP patch
+          # release can't stick.
+          pull: true
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
             PRISMARR_VERSION=${{ steps.meta.outputs.version }}
@@ -91,3 +112,58 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: false
+
+      # ── Weekly rebuild: build once, scan and boot that exact image, and push
+      # it only if both pass. No layer cache: a cached `apk upgrade` layer
+      # would bring back last week's packages.
+      - name: Build for the weekly rebuild (no cache)
+        if: github.event_name == 'schedule'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/frankenphp/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          pull: true
+          no-cache: true
+          tags: prismarr-rebuild:scan
+          build-args: |
+            PRISMARR_VERSION=${{ steps.meta.outputs.version }}
+            PRISMARR_GIT_SHA=${{ steps.meta.outputs.sha }}
+          provenance: false
+
+      # Same scanner and rule as upstream's rebuild.yml: Trivy 0.77.0 pinned
+      # by digest, fail on any fixable CRITICAL.
+      - name: Scan with Trivy (fail on fixable CRITICAL)
+        if: github.event_name == 'schedule'
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --quiet --ignore-unfixed --severity CRITICAL --exit-code 1 prismarr-rebuild:scan
+
+      # init.sh generates APP_SECRET / MERCURE_JWT_SECRET on first boot, so a
+      # bare run exercises the real startup path (migrations, FrankenPHP).
+      - name: Boot check (/api/health)
+        if: github.event_name == 'schedule'
+        run: |
+          docker run -d --name rebuild-boot prismarr-rebuild:scan
+          for i in $(seq 1 60); do
+            if docker exec rebuild-boot curl -fsS http://localhost:7070/api/health >/dev/null 2>&1; then
+              echo "healthy after ~$((i * 2)) s"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs rebuild-boot
+          exit 1
+
+      - name: Push the checked image
+        if: github.event_name == 'schedule'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          for t in $(echo "$TAGS" | tr ',' ' '); do
+            docker tag prismarr-rebuild:scan "$t"
+            docker push "$t"
+          done

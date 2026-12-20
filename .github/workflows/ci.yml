@@ -5,10 +5,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # The GHCR workflow's weekly rebuild calls this suite before it moves
+  # :latest, so a base-image update that breaks the app is never published.
+  workflow_call:
 
-# Cancel any in-progress run for the same ref when a new push lands.
+# Cancel any in-progress run for the same ref when a new push lands. The
+# workflow name keeps a call from the GHCR weekly rebuild (github.workflow is
+# the caller's there) out of the push runs' group, so neither cancels the other.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
