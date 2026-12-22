@@ -192,10 +192,32 @@ class NzbgetClient implements UsenetClientInterface
         return $this->editQueue($deleteFiles ? 'GroupFinalDelete' : 'GroupDelete', $id);
     }
 
+    /**
+     * Retries a history entry: only the failed articles of an NZB, or the whole
+     * fetch for a URL that never produced one (HistoryRetryFailed refuses those).
+     *
+     * NZBGet answers true as soon as the entry exists, even when it then refuses
+     * the retry (download folder gone, for example) and only logs why. A retried
+     * entry leaves the history, so that is what confirms it.
+     */
     public function retryItem(string $id): bool
     {
-        // Re-downloads only the failed articles of a history entry.
-        return $this->editQueue('HistoryRetryFailed', $id);
+        $entry = $this->historyEntry($id);
+        if (!$entry) return false;
+
+        $command = ($entry['Kind'] ?? '') === 'URL' ? 'HistoryRedownload' : 'HistoryRetryFailed';
+        return $this->editQueue($command, $id) && $this->historyEntry($id) === false;
+    }
+
+    /** @return array<string, mixed>|false|null false = not in the history, null = history unreadable. */
+    private function historyEntry(string $id): array|false|null
+    {
+        $history = $this->rpc('history', [false]);
+        if (!is_array($history)) return null;
+        foreach ($history as $entry) {
+            if (is_array($entry) && (string) ($entry['NZBID'] ?? '') === $id) return $entry;
+        }
+        return false;
     }
 
     public function setSpeedLimitBytes(int $bytesPerSec): bool
