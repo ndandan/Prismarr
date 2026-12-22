@@ -1,0 +1,27 @@
+{
+  "page": 1,
+  "total_pages": 1,
+  "total_results": 1,
+  "results": [
+    {
+      "id": 770001,
+      "media_type": "tv",
+      "name": "Placeholder Show",
+      "original_name": "Placeholder Show",
+      "overview": "An invented series for the smoke suite.",
+      "poster_path": "/smoke-poster.png",
+      "backdrop_path": "/smoke-poster.png",
+      "first_air_date": "{{day:-20}}",
+      "vote_average": 7.9,
+      "vote_count": 340,
+      "genre_ids": [
+        35
+      ],
+      "popularity": 15.5,
+      "origin_country": [
+        "US"
+      ],
+      "original_language": "en"
+    }
+  ]
+}

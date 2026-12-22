@@ -1,0 +1,24 @@
+{
+  "total": 1,
+  "data": [
+    {
+      "radarrId": 1,
+      "title": "Smoke Test Movie",
+      "action": 1,
+      "description": "English subtitles downloaded",
+      "language": {
+        "name": "English",
+        "code2": "en",
+        "code3": "eng",
+        "forced": false,
+        "hi": false,
+        "path": null,
+        "file_size": 0
+      },
+      "provider": "smoke",
+      "score": "95%",
+      "timestamp": "1 hour ago",
+      "parsed_timestamp": "01/01/26 10:00:00"
+    }
+  ]
+}

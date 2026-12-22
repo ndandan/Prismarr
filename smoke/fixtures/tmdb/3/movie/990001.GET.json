@@ -1,0 +1,79 @@
+{
+  "id": 990001,
+  "title": "Smoke Test Movie",
+  "original_title": "Smoke Test Movie",
+  "overview": "An invented film for the smoke suite.",
+  "poster_path": "/smoke-poster.png",
+  "backdrop_path": "/smoke-poster.png",
+  "release_date": "{{day:-20}}",
+  "vote_average": 7.2,
+  "vote_count": 210,
+  "popularity": 12.5,
+  "adult": false,
+  "original_language": "en",
+  "videos": {
+    "results": []
+  },
+  "credits": {
+    "cast": [
+      {
+        "id": 501,
+        "name": "Ada Placeholder",
+        "character": "Lead",
+        "profile_path": null,
+        "order": 0
+      }
+    ],
+    "crew": [
+      {
+        "id": 502,
+        "name": "Finn Fixture",
+        "job": "Director",
+        "department": "Directing",
+        "profile_path": null
+      }
+    ]
+  },
+  "images": {
+    "backdrops": [],
+    "posters": [],
+    "logos": []
+  },
+  "external_ids": {
+    "imdb_id": "tt9900101"
+  },
+  "keywords": {
+    "keywords": [],
+    "results": []
+  },
+  "alternative_titles": {
+    "titles": [],
+    "results": []
+  },
+  "reviews": {
+    "results": []
+  },
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "tagline": "A tagline made of fixtures.",
+  "status": "Released",
+  "spoken_languages": [],
+  "production_companies": [],
+  "production_countries": [],
+  "homepage": "",
+  "watch/providers": {
+    "results": {}
+  },
+  "runtime": 101,
+  "budget": 0,
+  "revenue": 0,
+  "imdb_id": "tt9900001",
+  "release_dates": {
+    "results": []
+  },
+  "belongs_to_collection": null
+}

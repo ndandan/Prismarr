@@ -1,0 +1,76 @@
+{
+  "torrents": [
+    {
+      "hashString": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+      "name": "Transmission.Smoke.One",
+      "status": 4,
+      "error": 0,
+      "totalSize": 4294967296,
+      "sizeWhenDone": 4294967296,
+      "downloadedEver": 1717986918,
+      "uploadedEver": 1073741824,
+      "percentDone": 0.4,
+      "rateDownload": 524288,
+      "rateUpload": 0,
+      "eta": 600,
+      "uploadRatio": 0.5,
+      "peersSendingToUs": 5,
+      "peersGettingFromUs": 1,
+      "addedDate": "{{s:-4h}}",
+      "doneDate": 0,
+      "downloadDir": "/downloads",
+      "labels": [
+        "music"
+      ],
+      "trackers": [
+        {
+          "id": 0,
+          "announce": "http://tracker.example.test/announce",
+          "tier": 0
+        }
+      ],
+      "downloadLimit": 0,
+      "downloadLimited": false,
+      "uploadLimit": 0,
+      "uploadLimited": false,
+      "queuePosition": 0,
+      "secondsSeeding": 0
+    },
+    {
+      "hashString": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+      "name": "Transmission.Smoke.Two",
+      "status": 6,
+      "error": 0,
+      "totalSize": 4294967296,
+      "sizeWhenDone": 4294967296,
+      "downloadedEver": 4294967296,
+      "uploadedEver": 1073741824,
+      "percentDone": 1,
+      "rateDownload": 0,
+      "rateUpload": 65536,
+      "eta": -1,
+      "uploadRatio": 0.5,
+      "peersSendingToUs": 5,
+      "peersGettingFromUs": 1,
+      "addedDate": "{{s:-4h}}",
+      "doneDate": "{{s:-1h}}",
+      "downloadDir": "/downloads",
+      "labels": [
+        "music"
+      ],
+      "trackers": [
+        {
+          "id": 0,
+          "announce": "http://tracker.example.test/announce",
+          "tier": 0
+        }
+      ],
+      "downloadLimit": 0,
+      "downloadLimited": false,
+      "uploadLimit": 0,
+      "uploadLimited": false,
+      "queuePosition": 0,
+      "secondsSeeding": 0
+    }
+  ]
+}

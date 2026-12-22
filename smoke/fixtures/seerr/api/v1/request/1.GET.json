@@ -1,0 +1,26 @@
+{
+  "id": 1,
+  "status": 1,
+  "type": "movie",
+  "createdAt": "{{date:-3h}}",
+  "updatedAt": "{{date:-2h}}",
+  "is4k": false,
+  "requestedBy": {
+    "id": 1,
+    "displayName": "Smoke Requester",
+    "email": "requester@example.test",
+    "avatar": "/avatarproxy/smoke",
+    "permissions": 2,
+    "requestCount": 1
+  },
+  "modifiedBy": null,
+  "seasons": [],
+  "media": {
+    "id": 1,
+    "mediaType": "movie",
+    "tmdbId": 990101,
+    "tvdbId": null,
+    "status": 2,
+    "createdAt": "{{date:-3h}}"
+  }
+}

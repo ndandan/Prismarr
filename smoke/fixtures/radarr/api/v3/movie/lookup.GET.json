@@ -1,0 +1,26 @@
+[
+  {
+    "title": "Discover Film Alpha",
+    "year": 2026,
+    "tmdbId": 990101,
+    "imdbId": "tt9900101",
+    "overview": "An invented film for the smoke suite.",
+    "images": [
+      {
+        "coverType": "poster",
+        "remoteUrl": "http://stub:8080/static/poster.png"
+      }
+    ],
+    "ratings": {
+      "tmdb": {
+        "value": 7.2,
+        "votes": 210
+      }
+    },
+    "genres": [
+      "Drama"
+    ],
+    "runtime": 101,
+    "status": "released"
+  }
+]

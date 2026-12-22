@@ -1,0 +1,48 @@
+{
+  "pageInfo": {
+    "pages": 1,
+    "pageSize": 20,
+    "results": 1,
+    "page": 1
+  },
+  "results": [
+    {
+      "id": 1,
+      "issueType": 3,
+      "status": 1,
+      "problemSeason": 0,
+      "problemEpisode": 0,
+      "createdAt": "{{date:-5h}}",
+      "updatedAt": "{{date:-5h}}",
+      "createdBy": {
+        "id": 1,
+        "displayName": "Smoke Requester",
+        "email": "requester@example.test",
+        "avatar": "/avatarproxy/smoke",
+        "permissions": 2,
+        "requestCount": 1
+      },
+      "comments": [
+        {
+          "id": 1,
+          "message": "The subtitles are out of sync.",
+          "createdAt": "{{date:-5h}}",
+          "user": {
+            "id": 1,
+            "displayName": "Smoke Requester",
+            "email": "requester@example.test",
+            "avatar": "/avatarproxy/smoke",
+            "permissions": 2,
+            "requestCount": 1
+          }
+        }
+      ],
+      "media": {
+        "id": 2,
+        "mediaType": "movie",
+        "tmdbId": 990001,
+        "status": 5
+      }
+    }
+  ]
+}

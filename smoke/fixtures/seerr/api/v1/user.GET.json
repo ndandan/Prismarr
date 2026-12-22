@@ -1,0 +1,18 @@
+{
+  "pageInfo": {
+    "pages": 1,
+    "pageSize": 20,
+    "results": 1,
+    "page": 1
+  },
+  "results": [
+    {
+      "id": 1,
+      "displayName": "Smoke Requester",
+      "email": "requester@example.test",
+      "avatar": "/avatarproxy/smoke",
+      "permissions": 2,
+      "requestCount": 1
+    }
+  ]
+}

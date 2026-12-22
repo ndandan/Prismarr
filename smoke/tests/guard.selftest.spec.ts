@@ -49,3 +49,17 @@ test('counts live intervals', async ({ page }) => {
   await page.evaluate((i) => window.clearInterval(i), id);
   expect(await page.evaluate(() => window.__smokeTimers.live())).toBe(before);
 });
+
+test('counts pending timeouts until they fire or are cleared', async ({ page }) => {
+  await page.goto('/tableau-de-bord');
+  const mine = () => page.evaluate(() => window.__smokeTimers.chains().filter((n) => n.startsWith('smoke')));
+  const id = await page.evaluate(() => {
+    window.setTimeout(function smokeShort() {}, 1000);
+    return window.setTimeout(function smokeLong() {}, 60_000);
+  });
+  expect(await mine()).toEqual(['smokeLong', 'smokeShort']);
+  await expect.poll(mine).toEqual(['smokeLong']);
+  // The app clears some of its timeouts with clearInterval.
+  await page.evaluate((i) => window.clearInterval(i), id);
+  expect(await mine()).toEqual([]);
+});

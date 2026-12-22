@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../lib/guard';
+import { viaTurbo } from '../lib/turbo';
 
 // Turbo keeps one window alive across visits and re-runs each page's inline
 // scripts, so a page that forgets to clear a timer or guard a listener stacks
@@ -8,8 +9,6 @@ import { test, expect } from '../lib/guard';
 
 declare global {
   interface Window {
-    __smokeWindowMark?: number;
-    __smokeTurboLoad?: Promise<void>;
     Turbo?: { visit(url: string): void };
     Chart?: { getChart(canvas: HTMLCanvasElement | null): unknown };
   }
@@ -19,19 +18,6 @@ declare global {
 // sets turbo-visit-control=reload, so every visit to it is a full load.
 const DASHBOARD_LINK = 'a.nav-link[href="/tableau-de-bord"]';
 const UNIFI_LINK = 'a.nav-link[href="/unifi"]';
-
-/** Arms a turbo:load wait, runs `go`, waits, and proves no full reload happened. */
-async function viaTurbo(page: Page, go: () => Promise<void>): Promise<void> {
-  const mark = await page.evaluate(() => {
-    window.__smokeWindowMark ??= Math.random();
-    window.__smokeTurboLoad = new Promise<void>((resolve) =>
-      document.addEventListener('turbo:load', () => resolve(), { once: true }));
-    return window.__smokeWindowMark;
-  });
-  await go();
-  await page.evaluate(() => window.__smokeTurboLoad);
-  expect(await page.evaluate(() => window.__smokeWindowMark), 'expected a Turbo visit, got a full page load').toBe(mark);
-}
 
 const clickNav = (page: Page, selector: string) =>
   viaTurbo(page, () => page.locator(selector).filter({ visible: true }).first().click());
@@ -53,7 +39,7 @@ test('no stacked intervals after Turbo round-trips', async ({ page }) => {
     await dashboardSettled(page);
   }
 
-  expect(await page.evaluate(() => window.__smokeTimers.live())).toBe(base);
+  await expect.poll(() => page.evaluate(() => window.__smokeTimers.live())).toBe(base);
 });
 
 test('retry fires once after Turbo round-trips', async ({ page, guard }) => {

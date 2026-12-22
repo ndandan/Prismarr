@@ -1,0 +1,22 @@
+{
+  "name": "Smoke.Torrent.One",
+  "save_path": "/downloads",
+  "total_size": 4294967296,
+  "piece_size": 4194304,
+  "pieces_num": 1024,
+  "comment": "smoke fixture",
+  "total_uploaded": 1073741824,
+  "total_downloaded": 2147483648,
+  "share_ratio": 0.25,
+  "addition_date": "{{s:-2h}}",
+  "completion_date": -1,
+  "time_elapsed": 7200,
+  "seeding_time": 0,
+  "eta": 1200,
+  "seeds": 5,
+  "seeds_total": 10,
+  "peers": 1,
+  "peers_total": 2,
+  "dl_speed": 2097152,
+  "up_speed": 0
+}

@@ -1,0 +1,24 @@
+{
+  "queue": {
+    "paused": false,
+    "kbpersec": "2048.0",
+    "speedlimit_abs": "",
+    "mbleft": "1024.0",
+    "timeleft": "0:08:32",
+    "diskspace1": "500.0",
+    "noofslots": 1,
+    "slots": [
+      {
+        "nzo_id": "SABnzbd_nzo_smoke1",
+        "filename": "Usenet.Smoke.One",
+        "status": "Downloading",
+        "mb": "2048.0",
+        "mbleft": "1024.0",
+        "percentage": "50",
+        "cat": "movies",
+        "timeleft": "0:08:32",
+        "labels": []
+      }
+    ]
+  }
+}

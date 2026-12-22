@@ -1,0 +1,27 @@
+{
+  "total": 1,
+  "data": [
+    {
+      "sonarrSeriesId": 1,
+      "sonarrEpisodeId": 11,
+      "seriesTitle": "Placeholder Show",
+      "episodeTitle": "Fixture Episode",
+      "episode_number": "1x1",
+      "action": 1,
+      "description": "English subtitles downloaded",
+      "language": {
+        "name": "English",
+        "code2": "en",
+        "code3": "eng",
+        "forced": false,
+        "hi": false,
+        "path": null,
+        "file_size": 0
+      },
+      "provider": "smoke",
+      "score": "90%",
+      "timestamp": "2 hours ago",
+      "parsed_timestamp": "01/01/26 09:00:00"
+    }
+  ]
+}

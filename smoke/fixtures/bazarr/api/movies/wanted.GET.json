@@ -1,0 +1,18 @@
+{
+  "total": 1,
+  "data": [
+    {
+      "radarrId": 1,
+      "title": "Smoke Test Movie",
+      "missing_subtitles": [
+        {
+          "name": "French",
+          "code2": "fr",
+          "code3": "fra",
+          "forced": false,
+          "hi": false
+        }
+      ]
+    }
+  ]
+}

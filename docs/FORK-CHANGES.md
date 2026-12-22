@@ -1592,9 +1592,13 @@ parity).
   console error, page error or 5xx; the run fails on any backend call
   without a fixture; Turbo checks bounce dashboard ↔ `/unifi` and count
   live intervals, Retry requests and chart instances. Each check was
-  mutation-tested against the bug it targets. TMDb isn't stubbed (its
-  address is hard-coded), so Discover/search/trending are not covered. See
-  `smoke/README.md`.
+  mutation-tested against the bug it targets. Widened 2026-12-21: a second
+  stage saves TMDb, Seerr, qBittorrent, Deluge, Transmission, SABnzbd and
+  Bazarr through the Settings page and visits their pages (TMDb is answered
+  under its own name with a per-run certificate, no switch in the app), and
+  the Turbo check also counts the pollers that re-arm a timeout. Fixtures
+  can't show a wrong belief about a real service, so buttons that change
+  something still need a live check. See `smoke/README.md`.
 - **`.gitattributes`** pinning `docker/**` and `*.sh` to `eol=lf`, so a
   Windows checkout can still `docker build` a bootable image (CRLF in the
   s6-overlay control files makes `s6-rc-compile` reject every service).

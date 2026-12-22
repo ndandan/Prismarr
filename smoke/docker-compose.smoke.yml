@@ -16,6 +16,9 @@ services:
       - APP_ENV=prod
     volumes:
       - app_data:/var/www/html/var/data
+      # Trust the stub's certificate for api.themoviedb.org.
+      - tls:/smoke-tls:ro
+      - ./php-smoke.ini:/usr/local/etc/php/conf.d/zz-smoke.ini:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:7070/api/health"]
       interval: 2s
@@ -27,14 +30,46 @@ services:
     image: node:22-alpine
     working_dir: /smoke
     command: ["node", "stub/server.mjs"]
+    environment:
+      - TLS_DIR=/smoke-tls
     volumes:
       - ./:/smoke:ro
+      - tls:/smoke-tls:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/__smoke/health"]
       interval: 2s
       timeout: 5s
       retries: 30
-    networks: [smoke]
+    networks:
+      smoke:
+        # TmdbClient's address is hard-coded: answer under its name.
+        aliases: [api.themoviedb.org]
+
+  # A certificate for this run only, so TMDb can be stubbed without a test
+  # switch in the app. Nothing outside this stack ever trusts it.
+  certs:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    profiles: [run]
+    command:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:2048
+      - -nodes
+      - -days
+      - "2"
+      - -subj
+      - /CN=api.themoviedb.org
+      - -addext
+      - subjectAltName=DNS:api.themoviedb.org
+      - -keyout
+      - /smoke-tls/key.pem
+      - -out
+      - /smoke-tls/cert.pem
+    volumes:
+      - tls:/smoke-tls
+    network_mode: none
 
   deps:
     image: mcr.microsoft.com/playwright:v1.64.1-noble
@@ -62,6 +97,7 @@ services:
 
 volumes:
   app_data:
+  tls:
   runner_node_modules:
 
 networks:
