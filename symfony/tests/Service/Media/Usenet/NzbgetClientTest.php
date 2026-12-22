@@ -160,20 +160,62 @@ class NzbgetClientTest extends TestCase
         self::assertSame('nzbget', $this->makeClient()->getKind());
     }
 
-    public function testRetryItemRetriesTheFailedArticlesOfAHistoryEntry(): void
+    /**
+     * A fake NZBGet holding one history entry (id 42). Like the real one, its
+     * editqueue answers true as soon as the entry exists, even when it then
+     * refuses the retry; only an entry that left the history was retried.
+     */
+    private function retryClient(?string $kind, bool $retries = true): NzbgetClient
     {
         $cfg = $this->createMock(ConfigService::class);
         $client = new class($cfg, new NullLogger(), $this->createMock(ServiceHealthCache::class)) extends NzbgetClient {
-            /** @var list<array{0: string, 1: array<int, mixed>}> */
-            public array $sent = [];
+            /** @var list<array<string, mixed>> */
+            public array $history = [];
+            public bool $retries = true;
+            /** @var list<array<int, mixed>> */
+            public array $edits = [];
             protected function rpc(string $method, array $params = []): mixed
             {
-                $this->sent[] = [$method, $params];
+                if ($method === 'history') return $this->history;
+                if ($method !== 'editqueue') return null;
+                $this->edits[] = $params;
+                if ($this->retries) $this->history = [];
                 return true;
             }
         };
+        $client->history = $kind === null ? [] : [['NZBID' => 42, 'Kind' => $kind, 'Name' => 'Some.Release']];
+        $client->retries = $retries;
+        return $client;
+    }
+
+    public function testRetryItemRetriesTheFailedArticlesOfAnNzbEntry(): void
+    {
+        $client = $this->retryClient('NZB');
 
         self::assertTrue($client->retryItem('42'));
-        self::assertSame([['editqueue', ['HistoryRetryFailed', 0, '', [42]]]], $client->sent);
+        self::assertSame([['HistoryRetryFailed', 0, '', [42]]], $client->edits);
+    }
+
+    public function testRetryItemFetchesAFailedUrlAgain(): void
+    {
+        // HistoryRetryFailed is a no-op on a URL entry ("wrong type" in NZBGet's log).
+        $client = $this->retryClient('URL');
+
+        self::assertTrue($client->retryItem('42'));
+        self::assertSame([['HistoryRedownload', 0, '', [42]]], $client->edits);
+    }
+
+    public function testRetryItemFailsWhenNzbgetKeepsTheEntryInHistory(): void
+    {
+        // e.g. the download folder is gone: NZBGet logs an error, answers true.
+        self::assertFalse($this->retryClient('NZB', retries: false)->retryItem('42'));
+    }
+
+    public function testRetryItemFailsForAnEntryThatIsNoLongerInHistory(): void
+    {
+        $client = $this->retryClient(null);
+
+        self::assertFalse($client->retryItem('42'));
+        self::assertSame([], $client->edits);
     }
 }
