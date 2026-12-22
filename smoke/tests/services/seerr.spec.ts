@@ -17,3 +17,15 @@ test('seerr issues page lists the open issue', async ({ page }) => {
   await page.goto('/jellyseerr/issues');
   await expect(page.getByText('The subtitles are out of sync.').filter({ visible: true }).first()).toBeVisible();
 });
+
+test('the blocklist removal message survives the reload', async ({ page }) => {
+  page.on('dialog', (d) => void d.accept());
+  await page.goto('/jellyseerr/blocklist');
+  const reloaded = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/jellyseerr/blocklist');
+  await page.locator('[data-blocklist-remove="990102"]').click();
+  await reloaded;
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.prismarr-toast-success')).toBeVisible();
+  // It still goes away by itself.
+  await expect(page.locator('.prismarr-toast')).toHaveCount(0, { timeout: 8_000 });
+});

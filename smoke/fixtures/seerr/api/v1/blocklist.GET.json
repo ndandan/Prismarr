@@ -1,0 +1,22 @@
+{
+  "pageInfo": {
+    "pages": 1,
+    "pageSize": 25,
+    "results": 1,
+    "page": 1
+  },
+  "results": [
+    {
+      "id": 1,
+      "mediaType": "movie",
+      "title": "Discover Film Beta",
+      "tmdbId": 990102,
+      "createdAt": "{{date:-1d}}",
+      "user": {
+        "id": 1,
+        "displayName": "Smoke Requester"
+      },
+      "blocklistedTags": null
+    }
+  ]
+}

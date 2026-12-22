@@ -44,9 +44,9 @@ test('one click on Retry sends one request', async ({ page }) => {
   expect(calls).toBe(1);
 });
 
-// Known app bug: the page reloads itself right after the message appears, and
-// the reload replaces #prismarr-toasts, so it is on screen for about 40 ms.
-test.fixme('the Retry success message stays on screen', async ({ page }) => {
+// The page reloads itself right after the message appears. The reload used to
+// replace #prismarr-toasts, so the message was gone after about 40 ms.
+test('the Retry success message stays on screen', async ({ page }) => {
   await page.goto('/usenet/sabnzbd/history');
   const reloaded = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/usenet/sabnzbd/history');
   await page.locator('[data-usenet-retry]').click();
