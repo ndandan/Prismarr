@@ -1,0 +1,21 @@
+{
+  "total": 2,
+  "data": [
+    {
+      "sonarrSeriesId": 1,
+      "sonarrEpisodeId": 11,
+      "seriesTitle": "Placeholder Show",
+      "episodeTitle": "Fixture Episode",
+      "episode_number": "1x1",
+      "missing_subtitles": [
+        {
+          "name": "French",
+          "code2": "fr",
+          "code3": "fra",
+          "forced": false,
+          "hi": false
+        }
+      ]
+    }
+  ]
+}

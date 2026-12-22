@@ -1,0 +1,73 @@
+{
+  "total": 2,
+  "data": [
+    {
+      "radarrId": 1,
+      "title": "Smoke Test Movie",
+      "year": "2025",
+      "profileId": 1,
+      "monitored": true,
+      "missing_subtitles": [
+        {
+          "name": "French",
+          "code2": "fr",
+          "code3": "fra",
+          "forced": false,
+          "hi": false
+        }
+      ],
+      "subtitles": [
+        {
+          "name": "English",
+          "code2": "en",
+          "code3": "eng",
+          "forced": false,
+          "hi": false,
+          "path": null,
+          "file_size": 0
+        }
+      ],
+      "audio_language": [
+        {
+          "name": "English",
+          "code2": "en",
+          "code3": "eng",
+          "forced": false,
+          "hi": false,
+          "path": null,
+          "file_size": 0
+        }
+      ]
+    },
+    {
+      "radarrId": 3,
+      "title": "Stub Picture Three",
+      "year": "2026",
+      "profileId": 1,
+      "monitored": true,
+      "missing_subtitles": [],
+      "subtitles": [
+        {
+          "name": "English",
+          "code2": "en",
+          "code3": "eng",
+          "forced": false,
+          "hi": false,
+          "path": null,
+          "file_size": 0
+        }
+      ],
+      "audio_language": [
+        {
+          "name": "English",
+          "code2": "en",
+          "code3": "eng",
+          "forced": false,
+          "hi": false,
+          "path": null,
+          "file_size": 0
+        }
+      ]
+    }
+  ]
+}

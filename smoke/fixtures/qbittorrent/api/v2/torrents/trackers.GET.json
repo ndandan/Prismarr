@@ -1,0 +1,10 @@
+[
+  {
+    "url": "http://tracker.example.test/announce",
+    "status": 2,
+    "tier": 0,
+    "num_seeds": 5,
+    "num_leeches": 1,
+    "msg": ""
+  }
+]

@@ -1,0 +1,25 @@
+{
+  "total": 1,
+  "data": [
+    {
+      "sonarrSeriesId": 1,
+      "title": "Placeholder Show",
+      "year": "2024",
+      "profileId": 1,
+      "monitored": true,
+      "episodeFileCount": 4,
+      "episodeMissingCount": 2,
+      "audio_language": [
+        {
+          "name": "English",
+          "code2": "en",
+          "code3": "eng",
+          "forced": false,
+          "hi": false,
+          "path": null,
+          "file_size": 0
+        }
+      ]
+    }
+  ]
+}

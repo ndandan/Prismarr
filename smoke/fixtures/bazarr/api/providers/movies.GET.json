@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "provider": "smoke-provider",
+      "score": 95,
+      "language": "fr",
+      "release_info": [
+        "Smoke.Test.Movie.2025.SMOKE"
+      ],
+      "uploader": "fixture",
+      "subtitle": "smoke-subtitle-1",
+      "original_format": "False",
+      "forced": "False",
+      "hearing_impaired": "False",
+      "matches": [
+        "title"
+      ],
+      "dont_matches": [],
+      "url": ""
+    }
+  ]
+}

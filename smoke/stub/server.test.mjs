@@ -1,6 +1,7 @@
 // Behaviour tests for the smoke-suite stub server. Run: make test-smoke-stub
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createStub } from './server.mjs';
@@ -83,4 +84,84 @@ test('serves static png', async () => {
 
 test('health endpoint answers', async () => {
   assert.equal((await get('/__smoke/health')).status, 200);
+});
+
+test('substitutes epoch-second tokens as numbers', async () => {
+  const r = await get('/_test/api/seconds');
+  assert.deepEqual(await r.json(), { added: Date.parse('2026-12-10T10:00:00Z') / 1000 });
+});
+
+test('serves a text fixture as it is', async () => {
+  const r = await get('/_test/api/version');
+  assert.match(r.headers.get('content-type'), /text\/plain/);
+  assert.equal(await r.text(), 'v5.1.2');
+});
+
+test('serves an image fixture', async () => {
+  const r = await get('/seerr/avatarproxy/smoke');
+  assert.equal(r.headers.get('content-type'), 'image/png');
+});
+
+test('reports a malformed fixture as unmatched', async () => {
+  await get('/__smoke/unmatched', { method: 'DELETE' });
+  assert.equal((await get('/_test/api/broken')).status, 500);
+  const list = await (await get('/__smoke/unmatched')).json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].path, '/_test/api/broken');
+  assert.match(list[0].error, /JSON/);
+  await get('/__smoke/unmatched', { method: 'DELETE' });
+});
+
+const post = (p, body, headers = {}) => get(p, { method: 'POST', body: JSON.stringify(body), headers });
+
+test('qBittorrent wants the session cookie its login sets', async () => {
+  assert.equal((await get('/qbittorrent/api/v2/app/version')).status, 403);
+  const login = await get('/qbittorrent/api/v2/auth/login', { method: 'POST', body: 'username=smoke&password=x' });
+  assert.equal(await login.text(), 'Ok.');
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.match(cookie, /^SID=/);
+  assert.equal((await get('/qbittorrent/api/v2/app/version', { headers: { cookie } })).status, 200);
+});
+
+test('Deluge picks the fixture by RPC method and wraps the result', async () => {
+  const denied = await (await post('/deluge/json', { method: 'daemon.get_version', params: [], id: 1 })).json();
+  assert.equal(denied.error.code, 1);
+  const login = await post('/deluge/json', { method: 'auth.login', params: ['x'], id: 2 });
+  assert.deepEqual(await login.json(), { result: true, error: null, id: 2 });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const r = await (await post('/deluge/json', { method: 'web.connected', params: [], id: 3 }, { cookie })).json();
+  assert.deepEqual(r, { result: true, error: null, id: 3 });
+});
+
+test('Transmission answers 409 with a session id first', async () => {
+  const rpc = '/transmission/rpc';
+  const first = await post(rpc, { method: 'session-get', tag: 1 });
+  assert.equal(first.status, 409);
+  const id = first.headers.get('x-transmission-session-id');
+  const r = await (await post(rpc, { method: 'session-get', tag: 2 }, { 'x-transmission-session-id': id })).json();
+  assert.equal(r.result, 'success');
+  assert.equal(r.tag, 2);
+  assert.ok(r.arguments.version);
+});
+
+test('SABnzbd picks the fixture by mode and records a missing one by it', async () => {
+  const r = await (await get('/sabnzbd/api?mode=queue&output=json')).json();
+  assert.ok(Array.isArray(r.queue.slots));
+  await get('/__smoke/unmatched', { method: 'DELETE' });
+  assert.equal((await get('/sabnzbd/api?mode=nope')).status, 404);
+  assert.equal((await get('/sabnzbd/api?mode=../../radarr/api/v3/movie')).status, 400);
+  const list = await (await get('/__smoke/unmatched')).json();
+  assert.deepEqual(list, [{ method: 'GET', path: '/sabnzbd/api/nope' }]);
+  await get('/__smoke/unmatched', { method: 'DELETE' });
+});
+
+test('requests for the TMDb host read the tmdb fixtures', async () => {
+  // fetch() does not let a caller set Host, so this one goes through http.
+  const status = await new Promise((resolve, reject) => {
+    http.get(`${base}/3/genre/movie/list?api_key=x`, { headers: { host: 'api.themoviedb.org' } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject);
+  });
+  assert.equal(status, 200);
 });

@@ -1,0 +1,8 @@
+{
+  "payload_download_rate": 1048576,
+  "payload_upload_rate": 131072,
+  "total_payload_download": 8589934592,
+  "total_payload_upload": 2147483648,
+  "dht_nodes": 120,
+  "has_incoming_connections": true
+}

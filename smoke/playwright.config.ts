@@ -18,13 +18,28 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'setup', testMatch: /.*\.setup\.ts/ },
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], storageState: '.auth/admin.json' },
       dependencies: ['setup'],
-      testIgnore: /zz-stub-coverage/,
+      testIgnore: [/zz-stub-coverage/, /services\//],
     },
-    { name: 'coverage', testMatch: /zz-stub-coverage\.spec\.ts/, dependencies: ['chromium'] },
+    // The tests above run with only Radarr, Sonarr and UniFi set up, so they
+    // also cover an install without the rest. This stage then saves the other
+    // services through the Settings page, for the tests in tests/services/.
+    {
+      name: 'services-setup',
+      testMatch: /services\/services\.setup\.ts/,
+      use: { ...devices['Desktop Chrome'], storageState: '.auth/admin.json' },
+      dependencies: ['chromium'],
+    },
+    {
+      name: 'services',
+      testMatch: /services\/.*\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], storageState: '.auth/admin.json' },
+      dependencies: ['services-setup'],
+    },
+    { name: 'coverage', testMatch: /zz-stub-coverage\.spec\.ts/, dependencies: ['services'] },
   ],
 });

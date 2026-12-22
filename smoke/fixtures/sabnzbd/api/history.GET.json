@@ -1,0 +1,25 @@
+{
+  "history": {
+    "noofslots": 2,
+    "slots": [
+      {
+        "nzo_id": "SABnzbd_nzo_failed",
+        "name": "Usenet.Smoke.Failed",
+        "status": "Failed",
+        "fail_message": "Aborted, cannot be completed",
+        "bytes": 2147483648,
+        "category": "movies",
+        "completed": "{{s:-1h}}"
+      },
+      {
+        "nzo_id": "SABnzbd_nzo_done",
+        "name": "Usenet.Smoke.Done",
+        "status": "Completed",
+        "fail_message": "",
+        "bytes": 3221225472,
+        "category": "movies",
+        "completed": "{{s:-2h}}"
+      }
+    ]
+  }
+}

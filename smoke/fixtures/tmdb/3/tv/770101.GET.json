@@ -1,0 +1,90 @@
+{
+  "id": 770101,
+  "name": "Discover Series Alpha",
+  "original_name": "Discover Series Alpha",
+  "overview": "An invented series for the smoke suite.",
+  "poster_path": "/smoke-poster.png",
+  "backdrop_path": "/smoke-poster.png",
+  "first_air_date": "{{day:-20}}",
+  "vote_average": 7.9,
+  "vote_count": 340,
+  "popularity": 15.5,
+  "origin_country": [
+    "US"
+  ],
+  "original_language": "en",
+  "videos": {
+    "results": []
+  },
+  "credits": {
+    "cast": [
+      {
+        "id": 501,
+        "name": "Ada Placeholder",
+        "character": "Lead",
+        "profile_path": null,
+        "order": 0
+      }
+    ],
+    "crew": [
+      {
+        "id": 502,
+        "name": "Finn Fixture",
+        "job": "Director",
+        "department": "Directing",
+        "profile_path": null
+      }
+    ]
+  },
+  "images": {
+    "backdrops": [],
+    "posters": [],
+    "logos": []
+  },
+  "external_ids": {
+    "imdb_id": "tt9900101"
+  },
+  "keywords": {
+    "keywords": [],
+    "results": []
+  },
+  "alternative_titles": {
+    "titles": [],
+    "results": []
+  },
+  "reviews": {
+    "results": []
+  },
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "tagline": "A tagline made of fixtures.",
+  "status": "Released",
+  "spoken_languages": [],
+  "production_companies": [],
+  "production_countries": [],
+  "homepage": "",
+  "watch/providers": {
+    "results": {}
+  },
+  "number_of_seasons": 1,
+  "number_of_episodes": 6,
+  "episode_run_time": [
+    42
+  ],
+  "seasons": [],
+  "networks": [],
+  "created_by": [],
+  "content_ratings": {
+    "results": []
+  },
+  "aggregate_credits": {
+    "cast": [],
+    "crew": []
+  },
+  "last_air_date": "{{day:-2}}",
+  "next_episode_to_air": null
+}

@@ -1,0 +1,12 @@
+{
+  "rid": 1,
+  "full_update": true,
+  "server_state": {
+    "alltime_dl": 107374182400,
+    "alltime_ul": 53687091200,
+    "dl_info_data": 8589934592,
+    "up_info_data": 2147483648,
+    "global_ratio": "0.50",
+    "free_space_on_disk": 536870912000
+  }
+}

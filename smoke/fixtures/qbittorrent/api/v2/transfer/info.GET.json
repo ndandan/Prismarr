@@ -1,0 +1,8 @@
+{
+  "dl_info_speed": 2097152,
+  "up_info_speed": 262144,
+  "dl_info_data": 8589934592,
+  "up_info_data": 2147483648,
+  "connection_status": "connected",
+  "dht_nodes": 120
+}

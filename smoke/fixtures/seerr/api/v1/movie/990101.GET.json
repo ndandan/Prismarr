@@ -1,0 +1,16 @@
+{
+  "id": 990101,
+  "title": "Discover Film Alpha",
+  "overview": "An invented film for the smoke suite.",
+  "posterPath": "/smoke-poster.png",
+  "backdropPath": "/smoke-poster.png",
+  "releaseDate": "{{day:-20}}",
+  "runtime": 101,
+  "voteAverage": 7.2,
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ]
+}

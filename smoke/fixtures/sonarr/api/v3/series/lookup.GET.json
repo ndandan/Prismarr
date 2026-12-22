@@ -1,0 +1,24 @@
+[
+  {
+    "title": "Discover Series Alpha",
+    "year": 2026,
+    "tvdbId": 880101,
+    "tmdbId": 770101,
+    "overview": "An invented series for the smoke suite.",
+    "images": [
+      {
+        "coverType": "poster",
+        "remoteUrl": "http://stub:8080/static/poster.png"
+      }
+    ],
+    "ratings": {
+      "value": 7.9,
+      "votes": 340
+    },
+    "genres": [
+      "Comedy"
+    ],
+    "status": "continuing",
+    "seasons": []
+  }
+]
