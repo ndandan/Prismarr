@@ -335,6 +335,7 @@ media:
     schema_modal:
       opt_auto_add: "Aggiungi automaticamente"
       error_list_required: "Scegli un profilo di qualità e una cartella principale."
+      oauth_help: "Questo tipo richiede un accesso che funziona solo nell'app stessa. Aggiungilo lì; poi potrai modificarlo qui."
       trigger:
         on_series_add: "Serie aggiunta"
         on_series_delete: "Serie eliminata"
@@ -404,6 +405,8 @@ jellyseerr:
     empty: "Nessun titolo nella blocklist."
     empty_search: "Nessun titolo della blocklist corrisponde."
 bazarr:
+  stat:
+    providers: "Provider in pausa"
   actions:
     current_title: "Sottotitoli attuali"
     embedded: "Incorporati"

@@ -1257,6 +1257,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     d_search_still_in_progress: {{ 'media.series.detail.search_still_in_progress'|trans|json_encode|raw }},
     d_no_history_for_season_tpl: {{ 'media.series.detail.no_history_for_season_tpl'|trans({n: '__N__'})|json_encode|raw }},
     d_history_loading_error: {{ 'media.series.detail.history_loading_error'|trans|json_encode|raw }},
+    d_loading_files: {{ 'media.series.detail.loading_files'|trans|json_encode|raw }},
     d_network_error: {{ 'media.series.detail.network_error'|trans|json_encode|raw }},
     d_error: {{ 'media.series.detail.error'|trans|json_encode|raw }},
     d_unknown_error: {{ 'media.series.detail.unknown_error'|trans|json_encode|raw }},
@@ -1692,8 +1693,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         var card = grid.querySelector('.media-card[data-id="' + id + '"]');
         if (card) card.dataset.monitored = newMon ? '1' : '0';
         refreshSeriesCard(id);
-      }
-    });
+      } else showPageBanner(data.error || SERIES_I18N.w_generic_error, 'danger');
+    }).catch(function(err) { showPageBanner(failText(err), 'danger'); });
   }, true);
 
   // Clic sur une ligne du tableau → ouvrir la modal via la card correspondante
@@ -2234,6 +2235,11 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     });
     queueTbody.innerHTML = html;
 
+    function queueFailed(btn, why) {
+      btn.disabled = false;
+      showPageBanner(why || SERIES_I18N.w_network_error, 'danger');
+    }
+
     // Bind delete buttons
     queueTbody.querySelectorAll('.btn-queue-del').forEach(function(btn) {
       btn.addEventListener('click', function() {
@@ -2245,8 +2251,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           body: JSON.stringify({ removeFromClient: true, blocklist: false }),
         }).then(function(r) { return r.json(); }).then(function(data) {
           if (data.ok) refreshQueue();
-          else btn.disabled = false;
-        });
+          else queueFailed(btn, data.error);
+        }).catch(function() { queueFailed(btn); });
       });
     });
 
@@ -2260,8 +2266,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           body: '{}'
         }).then(function(r) { return r.json(); }).then(function(data) {
           if (data.ok) refreshQueue();
-          else btn.disabled = false;
-        });
+          else queueFailed(btn, data.error);
+        }).catch(function() { queueFailed(btn); });
       });
     });
 
@@ -2323,15 +2329,20 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           cleanBtn.disabled = true;
           cleanBtn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:12px;height:12px;"></span> ' + SERIES_I18N.queue_cleaning;
           var done = 0;
+          var failed = 0;
+          function settle(ok) {
+            done++;
+            if (!ok) failed++;
+            if (done < staleItems.length) return;
+            if (failed) showPageBanner(tpl(SERIES_I18N.w_partial_tpl, { DONE: done - failed, TOTAL: done }), 'warning');
+            refreshQueue();
+          }
           staleItems.forEach(function(w) {
             fetch(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/queue/' + w.id + '/delete', {
               method: 'POST',
               headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
               body: JSON.stringify({ removeFromClient: true, blocklist: false }),
-            }).then(function() {
-              done++;
-              if (done >= staleItems.length) refreshQueue();
-            });
+            }).then(function(r) { return r.json(); }).then(function(d) { settle(!!d && d.ok); }).catch(function() { settle(false); });
           });
         });
       }
@@ -2468,7 +2479,69 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   var SVG_HISTORY = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
   var SVG_INTERACTIVE = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>';
 
+  /* ── Which series is open (tests/js/late-answers.test.mjs) ──
+     One window serves every series, and an answer can come in after the user
+     moved on. serieGuard() remembers the visit it was made in: its function
+     returns false once this series was closed or another one opened. */
+  var serieVisit = 0;
+  function leaveSerie() { serieVisit++; }
+  function serieGuard() {
+    var visit = serieVisit;
+    return function () { return visit === serieVisit; };
+  }
+
+  // Sonarr needs a moment before it lists what just changed.
+  function reloadEpisodesLater(live, ms) {
+    setTimeout(function () { if (live()) loadEpisodes(); }, ms);
+  }
+
+  // A command or a load still running for the previous series kept its button.
+  function resetSerieButtons() {
+    var labels = {
+      'btn-serie-refresh': REFRESH_ICON + ' ' + SERIES_I18N.d_refresh_scan,
+      'btn-serie-search': SEARCH_ICON + ' ' + SERIES_I18N.d_search_monitored,
+      'btn-serie-history': HISTORY_ICON + ' ' + SERIES_I18N.d_history,
+      'btn-serie-files': FILES_ICON + ' ' + SERIES_I18N.d_manage_files,
+      'btn-serie-edit': EDIT_ICON + ' ' + SERIES_I18N.d_modify,
+      'btn-serie-monitor': null,
+      'btn-serie-delete': null
+    };
+    Object.keys(labels).forEach(function (id) {
+      var btn = document.getElementById(id);
+      btn.disabled = false;
+      if (labels[id] !== null) btn.innerHTML = labels[id];
+    });
+  }
+
+  // How an action on the open series ended. Takes note of the series now; the
+  // returned function writes in its window, or, when the user has moved on, puts
+  // a failure above the page with the name of the series.
+  function serieReporter() {
+    var live = serieGuard();
+    var serieId = currentId;
+    var title = document.getElementById('modal-serie-title').textContent;
+    return function (text, type) {
+      if (live()) { showBanner(esc(text), type); return; }
+      if (type === 'success') return;
+      showPageBanner(title + ': ' + text, type, serieId);
+      // The banner can lie behind the next series' window; toasts can be off.
+      if (window._prismarrToast) window._prismarrToast(title + ': ' + text, type);
+    };
+  }
+
+  // The same for an action in the file window.
+  function fileReporter() {
+    var open = overlayGuard();
+    var report = serieReporter();
+    return function (text, type) {
+      if (open()) showFmFeedback(text, type);
+      else if (type !== 'success') report(text, type);
+    };
+  }
+
   modalEl.addEventListener('show.bs.modal', function (event) {
+    leaveSerie();
+    resetSerieButtons();
     // Wokeometer: clear the previous series' score/summary before anything else.
     resetSerieWokeometer();
     var card         = event.relatedTarget;
@@ -2714,6 +2787,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       .catch(function () { /* fail closed: leave rows unmarked */ });
   }
 
+  var episodesSeq = 0;
   function loadEpisodes() {
     // Captured up front (fix, Bazarr visual & detail pass review): the modal
     // can close and reopen for a different series while this fetch is still
@@ -2724,6 +2798,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     // since navigated away from is dropped rather than rendered, mirroring
     // the same stale-response guard already used by loadEpisodeSubtitles().
     var seriesId = currentId;
+    var load = ++episodesSeq; // and only the last load of this series counts
     var epContainer = document.getElementById('modal-serie-episodes');
     epContainer.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-1"></span> ' + esc(SERIES_I18N.d_loading_episodes) + '</div>';
 
@@ -2731,7 +2806,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/episodes'),
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/files')
     ]).then(function(results) {
-      if (seriesId !== currentId) return; // stale: the modal moved on to another series
+      if (seriesId !== currentId || load !== episodesSeq) return; // stale: the modal moved on to another series
       var episodes = results[0] || [];
       var allFiles = results[1] || [];
       // Index files by id for quick lookup
@@ -2757,7 +2832,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         var eps = seasons[sn];
         var total = eps.length;
         var files = eps.filter(function(e) { return e.hasFile; }).length;
-        var sPct = total > 0 ? Math.round(files / total * 100) : 0;
+        var sPct = total > 0 ? (files >= total ? 100 : Math.min(99, Math.round(files / total * 100))) : 0;
         var isFirst = idx === 0 && sn > 0;
 
         // Determine if season is monitored (from episode data)
@@ -2884,6 +2959,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         btn.addEventListener('click', function(e) {
           e.stopPropagation();
           var epId = parseInt(btn.dataset.epId);
+          function undo() { btn.innerHTML = SVG_SEARCH_SM; btn.disabled = false; }
           btn.disabled = true;
           btn.innerHTML = SVG_SPIN_SM;
           postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/episode/search', { episodeIds: [epId] }, function(data) {
@@ -2891,12 +2967,12 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               pollCmd(data.cmdId, SERIES_I18N.d_search_cmd_episode, function(success) {
                 btn.innerHTML = success ? SVG_OK_SM : SVG_SEARCH_SM;
                 btn.disabled = false;
-              });
+              }, seriesId);
             } else {
               btn.innerHTML = SVG_OK_SM;
               btn.disabled = false;
             }
-          });
+          }, undo);
         });
       });
 
@@ -2905,6 +2981,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         btn.addEventListener('click', function(e) {
           e.stopPropagation();
           var mon = btn.dataset.monitored !== '1';
+          var live = serieGuard();
           btn.disabled = true;
           postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/season/monitor', {
             seriesId: parseInt(btn.dataset.seriesId),
@@ -2916,8 +2993,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
             btn.title = mon ? SERIES_I18N.d_unmonitor : SERIES_I18N.d_monitor;
             btn.disabled = false;
             // Refresh to update episode monitors
-            setTimeout(loadEpisodes, 500);
-          });
+            reloadEpisodesLater(live, 500);
+          }, function() { btn.disabled = false; });
         });
       });
 
@@ -2953,9 +3030,17 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               }
             });
 
-            // Send all monitor changes
+            // Send all monitor changes. When one fails, show what Sonarr has
+            // once they are all answered.
+            var live = serieGuard();
+            var pending = epIds.length;
+            var anyFailed = false;
+            var settle = function(ok) {
+              if (!ok) anyFailed = true;
+              if (--pending === 0 && anyFailed) reloadEpisodesLater(live, 500);
+            };
             epIds.forEach(function(epId) {
-              postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/episode/' + epId + '/monitor', { monitored: mon }, function() {});
+              postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/episode/' + epId + '/monitor', { monitored: mon }, function() { settle(true); }, function() { settle(false); });
             });
           } else {
             // Single click
@@ -2974,7 +3059,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
                   dot.style.boxShadow = mon ? '0 0 4px #f59e0b' : '';
                 }
               }
-            });
+            }, function() { btn.disabled = false; });
           }
           lastMonClickIdx = idx;
         });
@@ -2997,17 +3082,14 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           var seriesId = btn.dataset.seriesId;
           btn.innerHTML = SVG_SPIN_SM;
 
-          openFileOverlay();
+          var live = openFileOverlay();
           var loading = document.getElementById('ep-filemanager-loading');
           var content = document.getElementById('ep-filemanager-content');
-          loading.style.display = '';
-          content.style.display = 'none';
-          content.innerHTML     = '';
-          document.getElementById('ep-filemanager-feedback').style.display = 'none';
 
           ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/history')
           .then(function(allHistory) {
             btn.innerHTML = SVG_HISTORY;
+            if (!live()) return;
             loading.style.display = 'none';
             var seasonHist = allHistory.filter(function(h) {
               return h.episode && h.episode.seasonNumber === sn;
@@ -3051,7 +3133,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           })
           .catch(function() {
             btn.innerHTML = SVG_HISTORY;
-            loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_history_loading_error) + '</span>';
+            if (live()) loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_history_loading_error) + '</span>';
           });
         });
       });
@@ -3070,6 +3152,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       epContainer.querySelectorAll('.btn-search-season-modal').forEach(function(btn) {
         btn.addEventListener('click', function(e) {
           e.stopPropagation();
+          function undo() { btn.innerHTML = SVG_SEARCH_SM; btn.disabled = false; }
           btn.disabled = true;
           btn.innerHTML = SVG_SPIN_SM;
           postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + btn.dataset.seriesId + '/season/' + btn.dataset.season + '/search', {}, function(data) {
@@ -3077,12 +3160,12 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               pollCmd(data.cmdId, tpl(SERIES_I18N.d_search_season_tpl, { N: btn.dataset.season }), function(success) {
                 btn.innerHTML = success ? SVG_OK_SM : SVG_SEARCH_SM;
                 btn.disabled = false;
-              });
+              }, btn.dataset.seriesId);
             } else {
               btn.innerHTML = SVG_OK_SM;
               btn.disabled = false;
             }
-          });
+          }, undo);
         });
       });
 
@@ -3094,38 +3177,14 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           var seriesId = btn.dataset.seriesId;
           btn.disabled = true;
           btn.innerHTML = SVG_SPIN_SM;
-
-          var area = document.getElementById('ep-releases-area');
-          var loading = document.getElementById('ep-releases-loading');
-          var tableWrap = document.getElementById('ep-releases-table-wrap');
-          var empty = document.getElementById('ep-releases-empty');
-          var tbody = document.getElementById('ep-releases-tbody');
-
-          area.style.display = '';
-          loading.style.display = '';
-          loading.innerHTML = '<div class="spinner-border spinner-border-sm me-2"></div> ' + esc(tpl(SERIES_I18N.d_interrogating_indexers_season_tpl, { N: sn }));
-          tableWrap.style.display = 'none';
-          empty.style.display = 'none';
-          tbody.innerHTML = '';
-          document.getElementById('ep-releases-title').textContent = tpl(SERIES_I18N.d_releases_season_tpl, { N: sn });
-
-          searchInProgress = true;
-          ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/season/' + sn + '/releases')
-          .then(function(releases) {
-            searchInProgress = false;
+          loadEpReleases(
+            BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/season/' + sn + '/releases',
+            tpl(SERIES_I18N.d_releases_season_tpl, { N: sn }),
+            '<div class="spinner-border spinner-border-sm me-2"></div> ' + esc(tpl(SERIES_I18N.d_interrogating_indexers_season_tpl, { N: sn })),
+            SERIES_I18N.d_loading_error_indexers
+          ).then(function() {
             btn.disabled = false;
             btn.innerHTML = SVG_INTERACTIVE;
-            loading.style.display = 'none';
-            if (!releases.length) { empty.style.display = ''; return; }
-            currentEpReleases = releases;
-            renderEpReleases(releases, tbody);
-            tableWrap.style.display = '';
-          })
-          .catch(function() {
-            searchInProgress = false;
-            btn.disabled = false;
-            btn.innerHTML = SVG_INTERACTIVE;
-            loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_loading_error_indexers) + '</span>';
           });
         });
       });
@@ -3139,17 +3198,14 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           btn.disabled = true;
           btn.innerHTML = SVG_SPIN_SM;
 
-          openFileOverlay();
+          var live = openFileOverlay();
           var loading = document.getElementById('ep-filemanager-loading');
           var content = document.getElementById('ep-filemanager-content');
-          loading.style.display = '';
-          content.style.display = 'none';
-          content.innerHTML = '';
-          document.getElementById('ep-filemanager-feedback').style.display = 'none';
 
           ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/rename').then(function(proposals) {
             btn.disabled = false;
             btn.innerHTML = RENAME_ICON;
+            if (!live()) return;
             loading.style.display = 'none';
 
             // Filter proposals for this season
@@ -3184,6 +3240,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
             document.getElementById('season-rename-go').addEventListener('click', function() {
               var goBtn = this;
+              var report = fileReporter();
               goBtn.disabled = true;
               goBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_rename_in_progress;
               ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/rename', { fileIds: fileIds }).then(function(data) {
@@ -3194,25 +3251,27 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
                       if (st === 'completed') {
                         clearInterval(pollRename);
                         goBtn.innerHTML = SERIES_I18N.d_renamed;
-                        setTimeout(function() { closeFileOverlay(); loadEpisodes(); }, 1500);
+                        setTimeout(function() { if (live()) closeFileOverlay(); if (seriesId == currentId) loadEpisodes(); }, 1500);
                       } else if (st === 'failed' || st === 'stalled') {
                         clearInterval(pollRename);
-                        goBtn.disabled = false;
-                        goBtn.innerHTML = SERIES_I18N.d_rename_files;
-                        showBanner(st === 'stalled' ? SERIES_I18N.w_cmd_stalled : SERIES_I18N.d_rename_failed, st === 'stalled' ? 'warning' : 'danger');
+                        renameFailed(st === 'stalled' ? SERIES_I18N.w_cmd_stalled : SERIES_I18N.d_rename_failed, st === 'stalled' ? 'warning' : 'danger');
                       }
                     });
                   }, 1500);
                 } else {
-                  goBtn.disabled = false;
-                  goBtn.innerHTML = SERIES_I18N.d_rename_files;
+                  renameFailed(data.error || SERIES_I18N.d_rename_error, 'danger');
                 }
-              });
+              }).catch(function(err) { renameFailed(failText(err), 'danger'); });
+              function renameFailed(text, type) {
+                goBtn.disabled = false;
+                goBtn.innerHTML = SERIES_I18N.d_rename_files;
+                report(text, type);
+              }
             });
           }).catch(function() {
             btn.disabled = false;
             btn.innerHTML = RENAME_ICON;
-            loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_load_proposals_error) + '</span>';
+            if (live()) loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_load_proposals_error) + '</span>';
           });
         });
       });
@@ -3222,21 +3281,34 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         btn.addEventListener('click', function(e) {
           e.stopPropagation();
           if (!confirm(SERIES_I18N.d_confirm_delete_file)) return;
+          var live = serieGuard();
           btn.disabled = true;
           btn.innerHTML = SVG_SPIN_SM;
           postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/file/' + btn.dataset.fileId + '/delete', {}, function() {
+            if (!live()) return;
             showBanner(SERIES_I18N.d_file_deleted, 'success');
-            setTimeout(function() { hideBanner(); loadEpisodes(); }, 1500);
+            hideBannerLater(1500);
+            reloadEpisodesLater(live, 1500);
           }, function() {
             btn.disabled = false;
             btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
           });
         });
       });
+    }).catch(function() {
+      if (load !== episodesSeq) return;
+      epContainer.innerHTML = '<div class="text-danger text-center small py-4">' + esc(SERIES_I18N.d_load_error_short) + '</div>';
     });
   }
 
+  // Posts and calls successCb. On any failure it says why (see
+  // serieReporter) and calls errorCb to undo the button.
   function postAction(url, body, successCb, errorCb) {
+    var report = serieReporter();
+    function failed(text, data) {
+      report(text, 'danger');
+      if (errorCb) errorCb(data);
+    }
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -3244,20 +3316,22 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     })
     .then(function (r) { return r.json(); })
     .then(function (data) {
-      if (data.ok) { if (successCb) successCb(data); }
-      else { if (errorCb) errorCb(data); else showBanner(data.error || SERIES_I18N.d_error, 'danger'); }
-    })
-    .catch(function () { showBanner(SERIES_I18N.d_network_error, 'danger'); });
+      if (!data || !data.ok) failed((data && data.error) || SERIES_I18N.d_error, data);
+      else if (successCb) successCb(data);
+    }, function () { failed(SERIES_I18N.d_network_error); });
   }
 
   var bannerEl = document.getElementById('modal-serie-banner');
+  var bannerTimer = null;
   function showBanner(html, type) {
+    clearTimeout(bannerTimer); // an older message must not take this one with it
     bannerEl.className = 'alert alert-' + (type || 'info') + ' mb-2 py-2';
     bannerEl.style.fontSize = '.82rem';
     bannerEl.innerHTML = html;
     bannerEl.classList.remove('d-none');
   }
-  function hideBanner() { bannerEl.classList.add('d-none'); }
+  function hideBanner() { clearTimeout(bannerTimer); bannerEl.classList.add('d-none'); }
+  function hideBannerLater(ms) { bannerTimer = setTimeout(hideBanner, ms); }
 
   var bannerLocked = false;
   var pageBannerSeriesId = null;
@@ -3272,6 +3346,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   function showPageBannerHtml(msg, type, seriesId) {
     showPageBannerInternal(String(msg ?? ''), type, seriesId, true);
   }
+  var pageBannerTimer = null;
   function showPageBannerInternal(msg, type, seriesId, allowHtml) {
     bannerLocked = true;
     if (seriesId) pageBannerSeriesId = seriesId;
@@ -3307,8 +3382,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         if (card) card.click();
       };
     }
+    clearTimeout(pageBannerTimer); // an older message must not take this one with it
     if (type === 'success' || type === 'warning' || type === 'danger') {
-      setTimeout(function() { bannerLocked = false; el.innerHTML = ''; pageBannerSeriesId = null; }, 6000);
+      pageBannerTimer = setTimeout(function() { bannerLocked = false; el.innerHTML = ''; pageBannerSeriesId = null; }, 6000);
     }
   }
   function hidePageBanner() {
@@ -3327,7 +3403,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       } else {
         showPageBanner(SERIES_I18N.w_generic_error, 'danger');
       }
-    }).catch(function() { btn.disabled = false; });
+    }).catch(function(err) { btn.disabled = false; showPageBanner(failText(err), 'danger'); });
   });
 
   document.getElementById('btn-rss-sync-series').addEventListener('click', function() {
@@ -3339,7 +3415,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       } else {
         showPageBanner(SERIES_I18N.w_generic_error, 'danger');
       }
-    }).catch(function() { btn.disabled = false; });
+    }).catch(function(err) { btn.disabled = false; showPageBanner(failText(err), 'danger'); });
   });
 
   // Warnings auto-refresh (10s)
@@ -3436,18 +3512,18 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
             if (isCurrentModal) showBanner(tpl(SERIES_I18N.w_cmd_done_tpl, { LBL: label }), 'success');
             showPageBanner(tpl(SERIES_I18N.w_cmd_done_tpl, { LBL: label }), 'success', pollSeriesId);
           }
-          if (isCurrentModal) setTimeout(hideBanner, 5000);
+          if (isCurrentModal) hideBannerLater(5000);
           if (onDone) onDone(true, msg);
         } else if (st === 'failed' || st === 'stalled') {
           clearInterval(timer);
-          var errMsg = msg || SERIES_I18N.d_unknown_error;
+          var errMsg = msg || SERIES_I18N.d_unknown_error; // from Sonarr: text, not HTML
           var stopText = st === 'stalled' ? SERIES_I18N.w_cmd_stalled : tpl(SERIES_I18N.w_cmd_failed_tpl, { LBL: label, ERR: errMsg });
           var stopKind = st === 'stalled' ? 'warning' : 'danger';
-          if (isCurrentModal) showBanner(stopText, stopKind);
+          if (isCurrentModal) showBanner(esc(stopText), stopKind);
           showPageBanner(stopText, stopKind, pollSeriesId);
           if (onDone) onDone(false, msg);
         } else {
-          var display = msg || tpl(SERIES_I18N.d_search_in_progress_generic_tpl, { SEC: elapsed });
+          var display = esc(msg || tpl(SERIES_I18N.d_search_in_progress_generic_tpl, { SEC: elapsed }));
           if (isCurrentModal) showBanner('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_cmd_elapsed_tpl, { LBL: label, MSG: display }), 'info');
           showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_cmd_elapsed_tpl, { LBL: label, MSG: display }), 'info', pollSeriesId);
         }
@@ -3466,49 +3542,47 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   document.getElementById('btn-serie-refresh').addEventListener('click', function () {
     if (!currentId) return;
     var btn = this;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_refresh_in_progress;
-    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/refresh', {}, function(data) {
-      if (data.cmdId) {
-        pollCmd(data.cmdId, SERIES_I18N.w_refresh_label, function(success) {
-          btn.disabled = false;
-          btn.innerHTML = REFRESH_ICON + ' ' + SERIES_I18N.d_refresh_scan;
-          if (success) loadEpisodes();
-        });
-      } else {
-        btn.disabled = false;
-        btn.innerHTML = REFRESH_ICON + ' ' + SERIES_I18N.d_refresh_scan;
-      }
-    }, function() {
+    var live = serieGuard();
+    var serieId = currentId;
+    function release() {
+      if (!live()) return; // the next series got its button back when it opened
       btn.disabled = false;
       btn.innerHTML = REFRESH_ICON + ' ' + SERIES_I18N.d_refresh_scan;
-    });
+    }
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_refresh_in_progress;
+    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/refresh', {}, function(data) {
+      if (!data.cmdId) { release(); return; }
+      pollCmd(data.cmdId, SERIES_I18N.w_refresh_label, function(success) {
+        release();
+        if (success && live()) loadEpisodes();
+      }, serieId);
+    }, release);
   });
 
   document.getElementById('btn-serie-search').addEventListener('click', function () {
     if (!currentId) return;
     var btn = this;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_search_in_progress;
-    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/search', {}, function (data) {
-      if (data.cmdId) {
-        var label = SERIES_I18N.d_search_series;
-        pollCmd(data.cmdId, label, function() {
-          btn.disabled = false;
-          btn.innerHTML = SEARCH_ICON + ' ' + SERIES_I18N.d_search_monitored;
-        });
-      } else {
-        btn.disabled = false;
-        btn.innerHTML = SEARCH_ICON + ' ' + SERIES_I18N.d_search_monitored;
-        if (data.message) {
-          showBanner(data.message, 'success');
-          setTimeout(hideBanner, 3000);
-        }
-      }
-    }, function() {
+    var live = serieGuard();
+    var serieId = currentId;
+    function release() {
+      if (!live()) return;
       btn.disabled = false;
       btn.innerHTML = SEARCH_ICON + ' ' + SERIES_I18N.d_search_monitored;
-    });
+    }
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_search_in_progress;
+    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/search', {}, function (data) {
+      if (data.cmdId) {
+        pollCmd(data.cmdId, SERIES_I18N.d_search_series, release, serieId);
+        return;
+      }
+      release();
+      if (data.message && live()) {
+        showBanner(esc(data.message), 'success');
+        hideBannerLater(3000);
+      }
+    }, release);
   });
 
 
@@ -3518,18 +3592,15 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var btn = this;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_loading;
-    openFileOverlay();
+    var live = openFileOverlay();
     var loading = document.getElementById('ep-filemanager-loading');
     var content = document.getElementById('ep-filemanager-content');
-    loading.style.display = '';
-    content.style.display = 'none';
-    content.innerHTML     = '';
-    document.getElementById('ep-filemanager-feedback').style.display = 'none';
 
     ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/history')
     .then(function(history) {
       btn.disabled = false;
       btn.innerHTML = HISTORY_ICON + ' ' + SERIES_I18N.d_history;
+      if (!live()) return;
       loading.style.display = 'none';
       if (!history.length) {
         content.innerHTML = '<div class="p-3 text-muted small">' + esc(SERIES_I18N.d_no_history) + '</div>';
@@ -3571,7 +3642,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     .catch(function() {
       btn.disabled = false;
       btn.innerHTML = HISTORY_ICON + ' ' + SERIES_I18N.d_history;
-      loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_history_loading_error) + '</span>';
+      if (live()) loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_history_loading_error) + '</span>';
     });
   });
 
@@ -3581,13 +3652,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var btn = this;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_loading;
-    openFileOverlay();
+    var live = openFileOverlay();
     var loading = document.getElementById('ep-filemanager-loading');
     var content = document.getElementById('ep-filemanager-content');
-    loading.style.display = '';
-    content.style.display = 'none';
-    content.innerHTML     = '';
-    document.getElementById('ep-filemanager-feedback').style.display = 'none';
 
     var pFiles = ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/files');
     var pQuals = qualityDefsCache ? Promise.resolve(qualityDefsCache) : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/quality-definitions');
@@ -3596,6 +3663,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     Promise.all([pFiles, pQuals, pEpisodes]).then(function(results) {
       btn.disabled = false;
       btn.innerHTML = FILES_ICON + ' ' + SERIES_I18N.d_manage_files;
+      if (!live()) return;
       var allFiles = results[0] || [];
       var quals = results[1] || [];
       var episodes = results[2] || [];
@@ -3633,7 +3701,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     }).catch(function() {
       btn.disabled = false;
       btn.innerHTML = FILES_ICON + ' ' + SERIES_I18N.d_manage_files;
-      loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_load_files_error) + '</span>';
+      if (live()) loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_load_files_error) + '</span>';
     });
   });
 
@@ -3643,22 +3711,21 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var btn = this;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + SERIES_I18N.d_loading;
-    openFileOverlay();
+    var live = openFileOverlay();
+    var serieId = currentId;
     var loading = document.getElementById('ep-filemanager-loading');
     var content = document.getElementById('ep-filemanager-content');
-    loading.style.display = '';
-    content.style.display = 'none';
-    content.innerHTML     = '';
-    document.getElementById('ep-filemanager-feedback').style.display = 'none';
+    var say = fileReporter();
 
     Promise.all([
-      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/info'),
+      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/info'),
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/sonarr/quality-profiles'),
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/sonarr/root-folders'),
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/sonarr/tags-json')
     ]).then(function(results) {
       btn.disabled = false;
       btn.innerHTML = EDIT_ICON + ' ' + SERIES_I18N.d_modify;
+      if (!live()) return;
       loading.style.display = 'none';
       var s = results[0];
       var profiles = results[1] || [];
@@ -3777,8 +3844,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               lbl.style.cursor = 'pointer';
             });
             container.appendChild(lbl);
-          }
-        });
+          } else say(data.error || SERIES_I18N.d_unknown_error, 'danger');
+        }).catch(function(err) { say(failText(err), 'danger'); });
       }
       document.getElementById('edit-tag-add').addEventListener('click', addNewTag);
       document.getElementById('edit-tag-input').addEventListener('keydown', function(e) {
@@ -3816,6 +3883,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               browsePath(target);
             });
           });
+        }).catch(function() {
+          browser.innerHTML = '<div class="p-2 text-danger small">' + esc(SERIES_I18N.d_load_error_short) + '</div>';
         });
       }
 
@@ -3835,18 +3904,13 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         if (!confirm(tpl(SERIES_I18N.d_confirm_move_tpl, { PATH: newPath }))) return;
         var updateBtn = this;
         updateBtn.disabled = true;
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/edit', { path: newPath, moveFiles: document.getElementById('edit-move-files').checked })
+        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/edit', { path: newPath, moveFiles: document.getElementById('edit-move-files').checked })
         .then(function(data) {
           updateBtn.disabled = false;
-          if (data.ok) {
-            var fb = document.getElementById('ep-filemanager-feedback');
-            fb.className = 'alert alert-success py-2 mx-3';
-            fb.style.display = '';
-            fb.style.fontSize = '.82rem';
-            fb.textContent = SERIES_I18N.d_path_updated;
-            setTimeout(function() { fb.style.display = 'none'; }, 3000);
-          }
-        });
+          if (data.ok) say(SERIES_I18N.d_path_updated, 'success');
+          else say(tpl(SERIES_I18N.d_error_tpl, { ERR: (data.error || SERIES_I18N.d_unknown_error) }), 'danger');
+        })
+        .catch(function(err) { updateBtn.disabled = false; say(failText(err), 'danger'); });
       });
 
       // Cancel
@@ -3859,11 +3923,16 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         var title = s.title || SERIES_I18N.d_confirm_delete_series_default;
         if (!confirm(tpl(SERIES_I18N.d_confirm_delete_series_tpl, { TITLE: title }))) return;
         var deleteFiles = confirm(SERIES_I18N.d_confirm_delete_files);
-        postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/delete', { deleteFiles: deleteFiles }, function() {
-          closeFileOverlay();
-          var card = grid.querySelector('[data-id="' + currentId + '"]');
-          if (card) card.remove();
-          applyFilters();
+        var delBtn = this;
+        var serieLive = serieGuard();
+        delBtn.disabled = true;
+        postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/delete', { deleteFiles: deleteFiles }, function() {
+          if (live()) closeFileOverlay();
+          removeSerie(serieId, serieLive());
+        }, function(data) {
+          delBtn.disabled = false;
+          // postAction() said so in the series window, which this one covers.
+          if (live()) showFmFeedback((data && data.error) || SERIES_I18N.d_network_error, 'danger');
         });
       });
 
@@ -3886,39 +3955,27 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           moveFiles: document.getElementById('edit-move-files').checked,
           tags: selectedTags
         };
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/edit', payload)
+        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/edit', payload)
         .then(function(data) {
           saveBtn.disabled = false;
           saveBtn.innerHTML = SERIES_I18N.d_edit_save;
           if (data.ok) {
-            var fb = document.getElementById('ep-filemanager-feedback');
-            fb.className = 'alert alert-success py-2 mx-3';
-            fb.style.display = '';
-            fb.style.fontSize = '.82rem';
-            fb.textContent = SERIES_I18N.d_series_updated;
-            setTimeout(function() { closeFileOverlay(); refreshSeriesCard(currentId); }, 1500);
+            say(SERIES_I18N.d_series_updated, 'success');
+            setTimeout(function() { if (live()) closeFileOverlay(); refreshSeriesCard(serieId); }, 1500);
           } else {
-            var fb = document.getElementById('ep-filemanager-feedback');
-            fb.className = 'alert alert-danger py-2 mx-3';
-            fb.style.display = '';
-            fb.style.fontSize = '.82rem';
-            fb.textContent = tpl(SERIES_I18N.d_error_tpl, { ERR: (data.error || SERIES_I18N.d_unknown_error) });
+            say(tpl(SERIES_I18N.d_error_tpl, { ERR: (data.error || SERIES_I18N.d_unknown_error) }), 'danger');
           }
         })
-        .catch(function() {
+        .catch(function(err) {
           saveBtn.disabled = false;
           saveBtn.innerHTML = SERIES_I18N.d_edit_save;
-          var fb = document.getElementById('ep-filemanager-feedback');
-          fb.className = 'alert alert-danger py-2 mx-3';
-          fb.style.display = '';
-          fb.style.fontSize = '.82rem';
-          fb.textContent = SERIES_I18N.d_network_error;
+          say(failText(err), 'danger');
         });
       });
     }).catch(function() {
       btn.disabled = false;
       btn.innerHTML = EDIT_ICON + ' ' + SERIES_I18N.d_modify;
-      loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_load_error) + '</span>';
+      if (live()) loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_load_error) + '</span>';
     });
   });
 
@@ -3946,34 +4003,33 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var newMonitored = !currentMonitored;
     this.disabled    = true;
     var btn          = this;
-    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/monitor', { monitored: newMonitored }, function (data) {
+    var live         = serieGuard();
+    var serieId      = currentId;
+    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/monitor', { monitored: newMonitored }, function (data) {
+      var card = grid.querySelector('[data-id="' + serieId + '"]');
+      if (card) card.dataset.monitored = data.monitored ? '1' : '0';
+      if (!live()) return;
       currentMonitored = data.monitored;
       btn.disabled     = false;
       refreshSerieMonitorBtn();
-      var card = grid.querySelector('[data-id="' + currentId + '"]');
-      if (card) card.dataset.monitored = currentMonitored ? '1' : '0';
       // Refresh episodes after a short delay to let Sonarr propagate
-      setTimeout(loadEpisodes, 500);
-    });
+      reloadEpisodesLater(live, 500);
+    }, function () { if (live()) btn.disabled = false; });
   });
 
   var RENAME_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
 
   document.getElementById('btn-serie-rename').addEventListener('click', function () {
     if (!currentId) return;
-    var overlay = document.getElementById('ep-filemanager-overlay');
     var loading = document.getElementById('ep-filemanager-loading');
     var content = document.getElementById('ep-filemanager-content');
-
-    openFileOverlay();
-    loading.style.display = '';
-    content.style.display = 'none';
-    content.innerHTML     = '';
-    document.getElementById('ep-filemanager-feedback').style.display = 'none';
+    var live    = openFileOverlay();
+    var serieId = currentId;
     document.getElementById('ep-filemanager-title').textContent = SERIES_I18N.d_rename_files;
 
-    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/rename')
+    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/rename')
     .then(function(proposals) {
+      if (!live()) return;
       loading.style.display = 'none';
 
       if (!proposals || !proposals.length) {
@@ -4037,14 +4093,15 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         execBtn.disabled = true;
         execBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" style="width:12px;height:12px;"></span> ' + SERIES_I18N.d_rename_in_progress;
 
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/rename', { fileIds: fileIds })
+        var report = fileReporter();
+        function renameFailed(text, type) {
+          execBtn.disabled = false;
+          execBtn.innerHTML = SERIES_I18N.d_rename_selection;
+          report(text, type);
+        }
+        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/rename', { fileIds: fileIds })
         .then(function(data) {
-          if (!data.ok || !data.cmdId) {
-            execBtn.disabled = false;
-            execBtn.innerHTML = SERIES_I18N.d_rename_selection;
-            showFmFeedback(SERIES_I18N.d_rename_error, 'danger');
-            return;
-          }
+          if (!data.ok || !data.cmdId) { renameFailed(data.error || SERIES_I18N.d_rename_error, 'danger'); return; }
 
           // Poll
           var timer = cmdInterval(function() {
@@ -4053,28 +4110,23 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               var st = cmdState(cmd);
               if (st === 'completed') {
                 clearInterval(timer);
-                showFmFeedback(tpl(SERIES_I18N.d_rename_done_tpl, { COUNT: fileIds.length }), 'success');
+                report(tpl(SERIES_I18N.d_rename_done_tpl, { COUNT: fileIds.length }), 'success');
                 setTimeout(function() {
-                  overlay.style.display = 'none';
-                  loadEpisodes();
+                  if (live()) closeFileOverlay();
+                  if (serieId == currentId) loadEpisodes();
                 }, 1500);
               } else if (st === 'failed' || st === 'stalled') {
                 clearInterval(timer);
-                execBtn.disabled = false;
-                execBtn.innerHTML = SERIES_I18N.d_rename_selection;
-                showFmFeedback(st === 'stalled' ? SERIES_I18N.w_cmd_stalled : SERIES_I18N.d_rename_failed, st === 'stalled' ? 'warning' : 'danger');
+                renameFailed(st === 'stalled' ? SERIES_I18N.w_cmd_stalled : SERIES_I18N.d_rename_failed, st === 'stalled' ? 'warning' : 'danger');
               }
             });
           }, 1500);
         })
-        .catch(function() {
-          execBtn.disabled = false;
-          execBtn.innerHTML = SERIES_I18N.d_rename_selection;
-          showFmFeedback(SERIES_I18N.d_network_error, 'danger');
-        });
+        .catch(function(err) { renameFailed(failText(err), 'danger'); });
       });
     })
     .catch(function() {
+      if (!live()) return;
       loading.style.display = 'none';
       content.innerHTML = '<div class="p-3 text-danger small">' + esc(SERIES_I18N.d_load_error_short) + '</div>';
       content.style.display = '';
@@ -4087,21 +4139,29 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     if (!confirm(tpl(SERIES_I18N.d_confirm_delete_series_tpl, { TITLE: title }))) return;
     var deleteFiles = confirm(SERIES_I18N.d_confirm_delete_files);
     var btn = this;
+    var live = serieGuard();
+    var serieId = currentId;
     btn.disabled = true;
-    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/delete', { deleteFiles: deleteFiles }, function () {
-      // Supprimer la card de la grille
-      var card = grid.querySelector('[data-id="' + currentId + '"]');
-      if (card) card.remove();
-      // Supprimer la ligne du tableau
-      var row = document.querySelector('.series-table-row[data-id="' + currentId + '"]');
-      if (row) row.remove();
-      // Reconstruire les étagères
-      shelfBuilt = false;
-      applyFilters();
-      // Fermer la modal
-      safeReload();
-    });
+    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + serieId + '/delete', { deleteFiles: deleteFiles }, function () {
+      removeSerie(serieId, live());
+    }, function () { if (live()) btn.disabled = false; });
   });
+
+  // The series is gone from Sonarr: take it off the page, and reload while its
+  // window is still open (not while the user is busy with another one).
+  function removeSerie(serieId, stillOpen) {
+    // Supprimer la card de la grille
+    var card = grid.querySelector('[data-id="' + serieId + '"]');
+    if (card) card.remove();
+    // Supprimer la ligne du tableau
+    var row = document.querySelector('.series-table-row[data-id="' + serieId + '"]');
+    if (row) row.remove();
+    // Reconstruire les étagères
+    shelfBuilt = false;
+    applyFilters();
+    // Fermer la modal
+    if (stillOpen) safeReload();
+  }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
   function esc(s) {
@@ -4113,6 +4173,11 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
+  }
+
+  // What the server said about a failed ajaxPost call, else "network error".
+  function failText(err) {
+    return (err && err.data && err.data.error) || SERIES_I18N.d_network_error;
   }
 
   function ajaxPost(url, body) {
@@ -4139,26 +4204,34 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   var epRelSortCol = null;
   var epRelSortAsc = false;
 
-  function openInteractiveSearch(epId, epLabel) {
+  // Built here, not read from the page: after "Back" the page can still hold an error.
+  var EP_RELEASES_LOADING = '<div class="spinner-border spinner-border-sm me-2"></div> ' + esc(SERIES_I18N.d_interrogating_indexers);
+  var epReleasesSeq = 0;
+
+  // Fills the releases table, from an episode or a whole season. Only the last
+  // search counts: its rows have Grab buttons. Resolves when the answer is in.
+  function loadEpReleases(url, title, loadingHtml, errorText) {
+    var seq = ++epReleasesSeq;
     var area      = document.getElementById('ep-releases-area');
     var loading   = document.getElementById('ep-releases-loading');
     var tableWrap = document.getElementById('ep-releases-table-wrap');
     var empty     = document.getElementById('ep-releases-empty');
     var tbody     = document.getElementById('ep-releases-tbody');
 
-    // Close file manager if open
-    document.getElementById('ep-filemanager-overlay').style.display = 'none';
+    if (fileOverlayOpen) closeFileOverlay();
 
     area.style.display      = '';
+    loading.innerHTML       = loadingHtml;
     loading.style.display   = '';
     tableWrap.style.display = 'none';
     empty.style.display     = 'none';
     tbody.innerHTML         = '';
-    document.getElementById('ep-releases-title').textContent = tpl(SERIES_I18N.d_releases_episode_tpl, { LBL: (epLabel || SERIES_I18N.d_col_episode) });
+    document.getElementById('ep-releases-title').textContent = title;
 
     searchInProgress = true;
-    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/episode/' + epId + '/releases')
+    return ajaxGet(url)
     .then(function(releases) {
+      if (seq !== epReleasesSeq) return;
       searchInProgress = false;
       loading.style.display = 'none';
       if (!releases.length) { empty.style.display = ''; return; }
@@ -4167,9 +4240,19 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       tableWrap.style.display = '';
     })
     .catch(function() {
+      if (seq !== epReleasesSeq) return;
       searchInProgress = false;
-      loading.innerHTML = '<span class="text-danger">' + esc(SERIES_I18N.d_loading_error_full) + '</span>';
+      loading.innerHTML = '<span class="text-danger">' + esc(errorText) + '</span>';
     });
+  }
+
+  function openInteractiveSearch(epId, epLabel) {
+    loadEpReleases(
+      BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/episode/' + epId + '/releases',
+      tpl(SERIES_I18N.d_releases_episode_tpl, { LBL: (epLabel || SERIES_I18N.d_col_episode) }),
+      EP_RELEASES_LOADING,
+      SERIES_I18N.d_loading_error_full
+    );
   }
 
   function renderEpReleases(releases, tbody) {
@@ -4266,6 +4349,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   document.getElementById('ep-releases-tbody').addEventListener('click', function(e) {
     var btn = e.target.closest('.btn-ep-grab');
     if (!btn) return;
+    var live = serieGuard();
+    var report = serieReporter();
+    var label = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:.7rem;height:.7rem"></span>';
     ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/release/grab', { guid: btn.dataset.guid, indexerId: parseInt(btn.dataset.indexer) })
@@ -4273,19 +4359,19 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       if (data.ok) {
         btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
         btn.className = 'btn btn-sm btn-success py-0 px-2';
-        showBanner(SERIES_I18N.d_download_started, 'success');
-        setTimeout(hideBanner, 3000);
+        if (live()) { showBanner(SERIES_I18N.d_download_started, 'success'); hideBannerLater(3000); }
         // Refresh queue after grab
         setTimeout(refreshQueue, 2000);
       } else {
-        showBanner(tpl(SERIES_I18N.d_grab_error_tpl, { ERR: (data.error || SERIES_I18N.d_unknown_error) }), 'danger');
-        btn.disabled = false;
+        grabFailed(data.error || SERIES_I18N.d_unknown_error);
       }
     })
-    .catch(function() {
-      showBanner(SERIES_I18N.d_network_error, 'danger');
+    .catch(function(err) { grabFailed(failText(err)); });
+    function grabFailed(why) {
+      report(tpl(SERIES_I18N.d_grab_error_tpl, { ERR: why }), 'danger');
       btn.disabled = false;
-    });
+      btn.innerHTML = label;
+    }
   });
 
   // Reset releases area + file manager overlay on modal open
@@ -4332,6 +4418,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
   // + refresh card data from API to update progress bar, pastille, etc.
   modalEl.addEventListener('hidden.bs.modal', function() {
+    leaveSerie();
     if (fileOverlayOpen) return;
     if (!currentId) return;
     refreshSeriesCard(currentId);
@@ -4456,15 +4543,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   var langListCache = null;
 
   function openFileManager(seriesId, seasonNumber) {
-    var overlay = document.getElementById('ep-filemanager-overlay');
     var loading = document.getElementById('ep-filemanager-loading');
     var content = document.getElementById('ep-filemanager-content');
-
-    openFileOverlay();
-    loading.style.display = '';
-    content.style.display = 'none';
-    content.innerHTML     = '';
-    document.getElementById('ep-filemanager-feedback').style.display = 'none';
+    var live    = openFileOverlay();
     document.getElementById('ep-filemanager-title').textContent = tpl(SERIES_I18N.d_filemanager_season_title_tpl, { N: seasonNumber });
 
     var pFiles = ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/files');
@@ -4477,6 +4558,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/languages').catch(function() { return []; });
 
     Promise.all([pFiles, pQuals, pEpisodes, pLangs]).then(function(results) {
+      if (!live()) return;
       var allFiles = results[0] || [];
       var quals = results[1] || [];
       var episodes = results[2] || [];
@@ -4514,6 +4596,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       renderFileManager(seasonFiles, quals, content, seasonsMap);
       content.style.display = '';
     }).catch(function() {
+      if (!live()) return;
       loading.style.display = 'none';
       content.innerHTML = '<div class="p-3 text-danger small">' + esc(SERIES_I18N.d_load_error_short) + '</div>';
       content.style.display = '';
@@ -5076,6 +5159,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
       // Build common payload from first dirty row (bulk applies same values to all)
       // For individual changes, we send one bulk request per row
+      var live = overlayGuard();
+      var serieLive = serieGuard();
+      var report = fileReporter();
       var done = 0;
       var errors = 0;
 
@@ -5200,12 +5286,12 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           if (done >= dirtyRows.length) {
             saveAllBtn.innerHTML = SERIES_I18N.fm_save_all;
             markDirty();
-            showFmFeedback(errors ? tpl(SERIES_I18N.fm_save_partial_tpl, { OK: (done - errors), ERR: errors }) : tpl(SERIES_I18N.fm_save_success_tpl, { COUNT: done }), errors ? 'warning' : 'success');
+            report(errors ? tpl(SERIES_I18N.fm_save_partial_tpl, { OK: (done - errors), ERR: errors }) : tpl(SERIES_I18N.fm_save_success_tpl, { COUNT: done }), errors ? 'warning' : 'success');
             // Refresh episodes in modal after save
             if (!errors) {
               setTimeout(function() {
-                document.getElementById('ep-filemanager-overlay').style.display = 'none';
-                loadEpisodes();
+                if (live()) closeFileOverlay();
+                if (serieLive()) loadEpisodes();
               }, 1500);
             }
           }
@@ -5214,7 +5300,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           if (done >= dirtyRows.length) {
             saveAllBtn.innerHTML = SERIES_I18N.fm_save_all;
             markDirty();
-            showFmFeedback(SERIES_I18N.fm_save_network_error, 'danger');
+            report(SERIES_I18N.fm_save_network_error, 'danger');
           }
         });
       });
@@ -5224,47 +5310,71 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     container.querySelectorAll('.fm-delete-btn').forEach(function(btn) {
       btn.addEventListener('click', function() {
         if (!confirm(SERIES_I18N.d_confirm_delete_file)) return;
+        var report = fileReporter();
+        var label = btn.innerHTML;
+        function deleteFailed(text) {
+          report(text, 'danger');
+          btn.disabled = false;
+          btn.innerHTML = label;
+        }
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:12px;height:12px;"></span>';
         ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/file/' + btn.dataset.fileId + '/delete')
         .then(function(data) {
           if (data && data.ok) {
-            showFmFeedback(SERIES_I18N.d_file_deleted, 'success');
+            report(SERIES_I18N.d_file_deleted, 'success');
             btn.closest('tr').remove();
           } else {
-            showFmFeedback(SERIES_I18N.d_file_delete_error, 'danger');
-            btn.disabled = false;
+            deleteFailed(SERIES_I18N.d_file_delete_error);
           }
-        }).catch(function() {
-          showFmFeedback(SERIES_I18N.d_network_error, 'danger');
-          btn.disabled = false;
-        });
+        }).catch(function(err) { deleteFailed(failText(err)); });
       });
     });
   }
 
 
+  var fmFeedbackTimer = null;
   function showFmFeedback(text, type) {
+    clearTimeout(fmFeedbackTimer);
     var el  = document.getElementById('ep-filemanager-feedback');
     var txt = document.getElementById('ep-filemanager-feedback-text');
     el.style.display = '';
     el.className = 'alert alert-' + (type || 'info') + ' m-3 py-2 small';
     txt.textContent = text;
-    if (type === 'success') setTimeout(function() { el.style.display = 'none'; }, 4000);
+    if (type === 'success') fmFeedbackTimer = setTimeout(function() { el.style.display = 'none'; }, 4000);
   }
 
+  var FILE_OVERLAY_LOADING = '<span class="spinner-border spinner-border-sm me-1"></span> ' + esc(SERIES_I18N.d_loading_files);
+  /* ── File window (tests/js/late-answers.test.mjs) ──
+     Files, history, rename and edit share it. openFileOverlay() clears what the
+     last one left and returns a function that says whether the window is still
+     open for this caller. Close it with closeFileOverlay() only: the backdrop
+     and the hidden series window belong to it. */
   var fileOverlayOpen = false;
+  var fileOverlayVisit = 0;
+  function overlayGuard() {
+    var visit = fileOverlayVisit;
+    return function() { return visit === fileOverlayVisit; };
+  }
   function openFileOverlay() {
     fileOverlayOpen = true;
+    fileOverlayVisit++;
+    document.getElementById('ep-filemanager-loading').innerHTML = FILE_OVERLAY_LOADING;
+    document.getElementById('ep-filemanager-loading').style.display = '';
+    document.getElementById('ep-filemanager-content').innerHTML = '';
+    document.getElementById('ep-filemanager-content').style.display = 'none';
+    document.getElementById('ep-filemanager-feedback').style.display = 'none';
     document.getElementById('ep-filemanager-backdrop').style.display = '';
     document.getElementById('ep-filemanager-overlay').style.display = '';
     modalEl.style.visibility = 'hidden';
     modalEl.style.pointerEvents = 'none';
     var bsBackdrop = document.querySelector('.modal-backdrop');
     if (bsBackdrop) bsBackdrop.style.display = 'none';
+    return overlayGuard();
   }
   function closeFileOverlay() {
     fileOverlayOpen = false;
+    fileOverlayVisit++;
     document.getElementById('ep-filemanager-overlay').style.display = 'none';
     document.getElementById('ep-filemanager-backdrop').style.display = 'none';
     modalEl.style.visibility = '';

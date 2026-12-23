@@ -1318,6 +1318,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     refresh_done: {{ 'media.films.detail.refresh_done'|trans|json_encode|raw }},
     refresh_failed: {{ 'media.films.detail.refresh_failed'|trans|json_encode|raw }},
     network_error: {{ 'media.films.detail.network_error'|trans|json_encode|raw }},
+    interrogating_indexers: {{ 'media.films.detail.interrogating_indexers'|trans|json_encode|raw }},
+    loading_error: {{ 'media.films.detail.loading_error'|trans|json_encode|raw }},
     no_release_for_grab: {{ 'media.films.detail.no_release_for_grab'|trans|json_encode|raw }},
     grab_launched_tpl: {{ 'media.films.detail.grab_launched'|trans({title: '__TITLE__'})|json_encode|raw }},
     grab_failed_err_tpl: {{ 'media.films.detail.grab_failed_err'|trans({error: '__ERR__'})|json_encode|raw }},
@@ -1669,6 +1671,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   function showPageBannerHtml(msg, type) {
     showPageBannerInternal(String(msg ?? ''), type, true);
   }
+  var pageBannerTimer = null; // an older message must not take a newer one with it
   function showPageBannerInternal(msg, type, allowHtml) {
     var el = document.getElementById('warnings-banner');
     if (!el) return;
@@ -1689,8 +1692,9 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       target.innerHTML = ico + '<span></span>';
       target.querySelector('span').textContent = msg;
     }
+    clearTimeout(pageBannerTimer);
     if (type === 'success' || type === 'warning' || type === 'danger') {
-      setTimeout(function() { bannerLocked = false; refreshWarnings(); }, 6000);
+      pageBannerTimer = setTimeout(function() { bannerLocked = false; refreshWarnings(); }, 6000);
     }
   }
 
@@ -1861,6 +1865,28 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     });
   }
 
+  // How an action on the open film ended. Takes note of the film now; the
+  // returned function writes in its window (through `show`), or, when the user
+  // has moved on, puts a failure above the page with the film's name.
+  function movieReporter(show) {
+    var live = movieGuard();
+    var title = currentMovie ? currentMovie.title : '';
+    return function (text, type) {
+      if (live()) { show(text, type); return; }
+      if (type === 'success') return;
+      var full = (title ? title + ': ' : '') + text;
+      showPageBanner(full, type);
+      // The banner can lie behind the next film's window; toasts can be off.
+      if (window._prismarrToast) window._prismarrToast(full, type);
+    };
+  }
+  function inSearchFeedback(text, type) { showSearchFeedback(text, type, false); }
+
+  // What the server said about a failed ajaxPost call, else "network error".
+  function failText(err) {
+    return (err && err.data && err.data.error) || FILM_I18N.network_error;
+  }
+
   function ajaxPost(url, body) {
     return fetch(url, {
       method: 'POST',
@@ -1893,6 +1919,12 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     searchBtn.disabled = false;
     searchBtn.innerHTML = SEARCH_ICON;
     document.getElementById('btn-refresh').disabled = false;
+    document.getElementById('btn-monitor').disabled = false;
+    var renameBtn = document.getElementById('btn-rename-file');
+    renameBtn.disabled = false;
+    renameBtn.innerHTML = RENAME_SVG + FILM_I18N.rename_label;
+    var deleteStatus = document.getElementById('delete-status');
+    if (deleteStatus) deleteStatus.remove();
     // Wokeometer: clear the previous movie's score/summary before anything else.
     resetFilmWokeometer();
     var card = event.relatedTarget;
@@ -2318,7 +2350,36 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     return card;
   }
 
+  // Follow or unfollow a person. The star changes at once, and changes back
+  // when Radarr refuses.
+  function toggleFollow(bm, following) {
+    var report = movieReporter(inSearchFeedback);
+    var add = !bm.classList.contains('active');
+    var tmdbId = parseInt(bm.dataset.tmdb) || 0;
+    var base = BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/person/';
+    if (!add && !bm.dataset.listId) return;
+
+    function paint(on) {
+      bm.classList.toggle('active', on);
+      bm.querySelector('svg').setAttribute('fill', on ? '#6366f1' : 'none');
+      bm.querySelector('svg').setAttribute('stroke', on ? '#6366f1' : 'rgba(255,255,255,.4)');
+    }
+    paint(add);
+    var body = add
+      ? { personTmdbId: tmdbId, personName: bm.dataset.person || '', type: bm.dataset.personType || 'cast', job: bm.dataset.personJob || '' }
+      : { listId: parseInt(bm.dataset.listId) };
+    ajaxPost(base + (add ? 'follow' : 'unfollow'), body).then(function (data) {
+      if (!data || !data.ok || (add && !data.listId)) throw { data: data };
+      if (add) { bm.dataset.listId = data.listId; following[tmdbId] = data.listId; }
+      else { delete bm.dataset.listId; delete following[tmdbId]; }
+    }).catch(function (err) {
+      paint(!add);
+      report(failText(err), 'danger');
+    });
+  }
+
   function loadCredits(movieId) {
+    var live = movieGuard();
     var loading  = document.getElementById('cast-loading');
     var scroll   = document.getElementById('cast-scroll');
     var empty    = document.getElementById('cast-empty');
@@ -2341,17 +2402,14 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/person/following')
     ])
     .then(function (results) {
+      if (!live()) return;
       var credits = results[0] || [];
       var following = results[1] || {}; // {personTmdbId: listId}
       loading.style.display = 'none';
 
       function activateBookmarks(container) {
         container.querySelectorAll('.cast-bookmark').forEach(function(bm) {
-          var tmdbId = parseInt(bm.dataset.tmdb) || 0;
-          var personType = bm.dataset.personType || 'cast';
-          var personJob = bm.dataset.personJob || '';
-          var personName = bm.dataset.person || '';
-          var listId = following[tmdbId] || null;
+          var listId = following[parseInt(bm.dataset.tmdb) || 0] || null;
           // Set initial state
           if (listId) {
             bm.classList.add('active');
@@ -2359,35 +2417,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
             bm.querySelector('svg').setAttribute('stroke', '#6366f1');
             bm.dataset.listId = listId;
           }
-          bm.addEventListener('click', function() {
-            var isActive = bm.classList.contains('active');
-            if (isActive) {
-              // Unfollow
-              var lid = bm.dataset.listId;
-              if (!lid) return;
-              bm.querySelector('svg').setAttribute('fill', 'none');
-              bm.querySelector('svg').setAttribute('stroke', 'rgba(255,255,255,.4)');
-              bm.classList.remove('active');
-              ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/person/unfollow', { listId: parseInt(lid) });
-              delete following[tmdbId];
-            } else {
-              // Follow
-              bm.querySelector('svg').setAttribute('fill', '#6366f1');
-              bm.querySelector('svg').setAttribute('stroke', '#6366f1');
-              bm.classList.add('active');
-              ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/person/follow', {
-                personTmdbId: tmdbId,
-                personName: personName,
-                type: personType,
-                job: personJob
-              }).then(function(data) {
-                if (data.ok && data.listId) {
-                  bm.dataset.listId = data.listId;
-                  following[tmdbId] = data.listId;
-                }
-              });
-            }
-          });
+          bm.addEventListener('click', function() { toggleFollow(bm, following); });
         });
       }
 
@@ -2432,6 +2462,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       }
     })
     .catch(function () {
+      if (!live()) return;
       loading.style.display = 'none';
       empty.style.display = '';
     });
@@ -2475,6 +2506,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   });
 
   function loadHistory(movieId) {
+    var live = movieGuard();
     var loading  = document.getElementById('hist-loading');
     var timeline = document.getElementById('hist-timeline');
     var empty    = document.getElementById('hist-empty');
@@ -2485,6 +2517,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
 
     ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/history')
     .then(function (items) {
+      if (!live()) return;
       loading.style.display = 'none';
       if (!items.length) { empty.style.display = ''; return; }
 
@@ -2520,6 +2553,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       timeline.style.display = '';
     })
     .catch(function () {
+      if (!live()) return;
       loading.style.display = 'none';
       empty.style.display = '';
     });
@@ -2840,6 +2874,18 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   document.getElementById('btn-interactive').addEventListener('click', function () {
     if (!currentId) return;
     document.getElementById('search-feedback').style.display = 'none';
+    loadReleases(currentId);
+  });
+
+  // Built here, not read from the page: after "Back" the page can still hold an error.
+  var RELEASES_LOADING = '<div class="spinner-border spinner-border-sm me-2"></div> ' + esc(FILM_I18N.interrogating_indexers);
+  var releasesSeq = 0;
+
+  // Every row has a Grab button for the open film, so a late answer for another
+  // film, or for an earlier click, is dropped.
+  function loadReleases(movieId) {
+    var live = movieGuard();
+    var seq = ++releasesSeq;
     var area      = document.getElementById('releases-area');
     var loading   = document.getElementById('releases-loading');
     var tableWrap = document.getElementById('releases-table-wrap');
@@ -2847,13 +2893,15 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     var tbody     = document.getElementById('releases-tbody');
 
     area.style.display      = '';
+    loading.innerHTML       = RELEASES_LOADING;
     loading.style.display   = '';
     tableWrap.style.display = 'none';
     empty.style.display     = 'none';
     tbody.innerHTML         = '';
 
-    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/releases')
+    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/releases')
     .then(function (releases) {
+      if (!live() || seq !== releasesSeq) return;
       loading.style.display = 'none';
       if (!releases.length) { empty.style.display = ''; return; }
 
@@ -2862,9 +2910,10 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       tableWrap.style.display = '';
     })
     .catch(function () {
-      loading.innerHTML = '<span class="text-danger">' + esc({{ 'media.films.detail.loading_error'|trans|json_encode|raw }}) + '</span>';
+      if (!live() || seq !== releasesSeq) return;
+      loading.innerHTML = '<span class="text-danger">' + esc(FILM_I18N.loading_error) + '</span>';
     });
-  });
+  }
 
   /* ── Releases rendering ── */
   var currentReleases = [];
@@ -2951,6 +3000,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   document.getElementById('releases-tbody').addEventListener('click', function (e) {
     var btn = e.target.closest('.btn-grab');
     if (!btn || !currentId) return;
+    var report = movieReporter(inSearchFeedback);
     btn.disabled = true;
     var row = btn.closest('tr');
     var relTitle = row ? row.querySelector('td').textContent.trim() : '';
@@ -2962,15 +3012,16 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
         btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
         btn.className = 'btn btn-sm btn-success py-0 px-2';
         // Feedback visible en haut de la section releases
-        showSearchFeedback(tpl(FILM_I18N.grab_launched_tpl, {TITLE: relTitle}), 'success', false);
+        report(tpl(FILM_I18N.grab_launched_tpl, {TITLE: relTitle}), 'success');
       } else {
         btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
         btn.className = 'btn btn-sm btn-danger py-0 px-2';
-        showSearchFeedback(tpl(FILM_I18N.grab_failed_err_tpl, {ERR: data.error || FILM_I18N.unknown_error}), 'danger', false);
+        report(tpl(FILM_I18N.grab_failed_err_tpl, {ERR: data.error || FILM_I18N.unknown_error}), 'danger');
         btn.disabled = false;
       }
     })
-    .catch(function () {
+    .catch(function (err) {
+      report(tpl(FILM_I18N.grab_failed_err_tpl, {ERR: failText(err)}), 'danger');
       btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
       btn.className = 'btn btn-sm btn-danger py-0 px-2';
       btn.disabled = false;
@@ -2981,43 +3032,53 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   document.getElementById('btn-monitor').addEventListener('click', function () {
     if (!currentId) return;
     var btn = this;
+    var live = movieGuard();
+    var report = movieReporter(inSearchFeedback);
+    var movieId = currentId;
     var newMon = !currentMonitored;
     btn.disabled = true;
 
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/monitor', { monitored: newMon })
+    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/monitor', { monitored: newMon })
     .then(function (data) {
-      btn.disabled = false;
+      if (live()) btn.disabled = false;
       if (data.ok) {
-        currentMonitored = data.monitored;
-        refreshMonitorBtn();
-        var card = grid.querySelector('[data-id="' + currentId + '"]');
+        var card = grid.querySelector('[data-id="' + movieId + '"]');
         if (card) {
-          card.dataset.monitored = currentMonitored ? '1' : '0';
+          card.dataset.monitored = data.monitored ? '1' : '0';
           try {
             var cached = JSON.parse(card.dataset.movie);
-            cached.monitored = currentMonitored;
+            cached.monitored = data.monitored;
             card.dataset.movie = JSON.stringify(cached);
           } catch(e) {}
           // Sync hover bookmark
           var hoverBtn = card.querySelector('.hover-monitor-btn-film');
           if (hoverBtn) {
-            hoverBtn.dataset.monitored = currentMonitored ? '1' : '0';
+            hoverBtn.dataset.monitored = data.monitored ? '1' : '0';
             var hSvg = hoverBtn.querySelector('svg');
-            hSvg.setAttribute('fill', currentMonitored ? '#6366f1' : 'none');
-            hSvg.setAttribute('stroke', currentMonitored ? '#6366f1' : 'rgba(255,255,255,.5)');
+            hSvg.setAttribute('fill', data.monitored ? '#6366f1' : 'none');
+            hSvg.setAttribute('stroke', data.monitored ? '#6366f1' : 'rgba(255,255,255,.5)');
           }
         }
+        if (!live()) return;
+        currentMonitored = data.monitored;
+        refreshMonitorBtn();
         if (currentMovie) {
           currentMovie.monitored = currentMonitored;
           populateLeftCol(currentMovie);
         }
+      } else {
+        report(data.error || FILM_I18N.unknown_error, 'danger');
       }
     })
-    .catch(function () { btn.disabled = false; });
+    .catch(function (err) {
+      if (live()) btn.disabled = false;
+      report(failText(err), 'danger');
+    });
   });
 
   /* ── Modifier film (card collapsible, entre Nommage et Fichiers) ── */
   var editCardLoaded = false;
+  var editFeedbackTimer = null;
 
   document.getElementById('edit-card-toggle').addEventListener('click', function() {
     var body = document.getElementById('edit-card-body');
@@ -3036,12 +3097,28 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     var loading = document.getElementById('edit-card-loading');
     var content = document.getElementById('edit-card-content');
     var feedback = document.getElementById('edit-card-feedback');
+    var live = movieGuard();
+    var movieId = currentId;
     loading.style.display = '';
     content.style.display = 'none';
     content.innerHTML = '';
     feedback.style.display = 'none';
 
+    var editFeedback = movieReporter(function(text, type) {
+      clearTimeout(editFeedbackTimer);
+      // The card was folded or cancelled in the meantime: say it higher up.
+      if (document.getElementById('edit-card-body').style.display === 'none') { inSearchFeedback(text, type); return; }
+      feedback.className = 'alert alert-' + type + ' m-3';
+      feedback.style.display = '';
+      feedback.textContent = text;
+      if (type === 'success') editFeedbackTimer = setTimeout(function() { feedback.style.display = 'none'; }, 3000);
+    });
+    function editFailed(data) {
+      editFeedback(tpl(FILM_I18N.edit_error_tpl, {ERR: (data && data.error) || FILM_I18N.unknown_error}), 'danger');
+    }
+
     ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/config').then(function(config) {
+      if (!live()) return;
       editCardLoaded = true;
       loading.style.display = 'none';
       var m = currentMovie;
@@ -3141,8 +3218,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
               lbl.style.cursor = 'pointer';
             });
             container.appendChild(lbl);
-          }
-        });
+          } else editFailed(data);
+        }).catch(function(err) { editFeedback(failText(err), 'danger'); });
       }
       document.getElementById('edit-tag-add').addEventListener('click', addTag);
       document.getElementById('edit-tag-input').addEventListener('keydown', function(e) {
@@ -3176,6 +3253,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
               browsePath(a.dataset.path);
             });
           });
+        }).catch(function() {
+          browser.innerHTML = '<div class="p-2 text-danger small">' + esc(FILM_I18N.loading_error) + '</div>';
         });
       }
       document.getElementById('edit-path-browse').addEventListener('click', function() {
@@ -3185,9 +3264,13 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       document.getElementById('edit-path-update').addEventListener('click', function() {
         var newPath = document.getElementById('edit-path').value;
         if (!newPath || !confirm(tpl(FILM_I18N.edit_update_path_confirm_tpl, {PATH: newPath}))) return;
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/edit', { path: newPath, moveFiles: document.getElementById('edit-move-files').checked }).then(function(data) {
-          if (data.ok) showPageBanner(FILM_I18N.banner_path_update, 'success');
-        });
+        var pathBtn = this;
+        pathBtn.disabled = true;
+        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/edit', { path: newPath, moveFiles: document.getElementById('edit-move-files').checked }).then(function(data) {
+          pathBtn.disabled = false;
+          if (data.ok) { showPageBanner(FILM_I18N.banner_path_update, 'success'); editFeedback(FILM_I18N.banner_path_update, 'success'); }
+          else editFailed(data);
+        }).catch(function(err) { pathBtn.disabled = false; editFeedback(failText(err), 'danger'); });
       });
 
       function closeEditCard() {
@@ -3203,11 +3286,16 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       document.getElementById('edit-delete-movie').addEventListener('click', function() {
         if (!confirm(tpl(FILM_I18N.edit_delete_confirm_tpl, {TITLE: m.title || ''}))) return;
         var deleteFiles = confirm(FILM_I18N.edit_delete_files_confirm);
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/delete', { deleteFiles: deleteFiles }).then(function() {
-          var card = grid.querySelector('[data-id="' + currentId + '"]');
-          if (card) card.remove();
+        var delBtn = this;
+        delBtn.disabled = true;
+        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/delete', { deleteFiles: deleteFiles }).then(function(data) {
+          if (!data.ok) { delBtn.disabled = false; editFailed(data); return; }
+          removeMovie(movieId);
+          if (!live()) return;
           closeEditCard();
-        });
+          // The film is gone: nothing in its window works any more.
+          safeReload();
+        }).catch(function(err) { delBtn.disabled = false; editFeedback(failText(err), 'danger'); });
       });
 
       // Save
@@ -3219,7 +3307,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
         content.querySelectorAll('.edit-tag-cb:checked').forEach(function(cb) {
           selectedTags.push(parseInt(cb.value));
         });
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/edit', {
+        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/edit', {
           monitored: document.getElementById('edit-monitored').checked,
           minimumAvailability: document.getElementById('edit-availability').value,
           qualityProfileId: parseInt(document.getElementById('edit-qualityProfile').value),
@@ -3230,17 +3318,16 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
           saveBtn.disabled = false;
           saveBtn.innerHTML = FILM_I18N.edit_save;
           if (data.ok) {
-            var fb = document.getElementById('edit-card-feedback');
-            fb.className = 'alert alert-success m-3';
-            fb.style.display = '';
-            fb.textContent = FILM_I18N.edit_saved;
-            setTimeout(function() { fb.style.display = 'none'; }, 3000);
+            editFeedback(FILM_I18N.edit_saved, 'success');
             if (data.movie) {
-              currentMovie = data.movie;
-              populateLeftCol(currentMovie);
-              refreshMonitorBtn();
+              if (live()) {
+                currentMovie = data.movie;
+                currentMonitored = data.movie.monitored;
+                populateLeftCol(currentMovie);
+                refreshMonitorBtn();
+              }
               // Update the grid card cache
-              var gridCard = grid.querySelector('[data-id="' + currentId + '"]');
+              var gridCard = grid.querySelector('[data-id="' + movieId + '"]');
               if (gridCard && gridCard.dataset.movie) {
                 try {
                   var cached = JSON.parse(gridCard.dataset.movie);
@@ -3255,17 +3342,16 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
               }
             }
           } else {
-            var fb = document.getElementById('edit-card-feedback');
-            fb.className = 'alert alert-danger m-3';
-            fb.style.display = '';
-            fb.textContent = tpl(FILM_I18N.edit_error_tpl, {ERR: data.error || FILM_I18N.unknown_error});
+            editFailed(data);
           }
-        }).catch(function() {
+        }).catch(function(err) {
           saveBtn.disabled = false;
           saveBtn.innerHTML = FILM_I18N.edit_save;
+          editFeedback(failText(err), 'danger');
         });
       });
     }).catch(function() {
+      if (!live()) return;
       loading.style.display = 'none';
       content.innerHTML = '<div class="p-3 text-danger small">' + esc(FILM_I18N.edit_config_error) + '</div>';
       content.style.display = '';
@@ -3289,29 +3375,53 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     el.textContent = msg;
   }
 
+  // The film is gone from Radarr: take it out of the grid and the table.
+  function removeMovie(movieId) {
+    document.querySelectorAll('.media-card[data-id="' + movieId + '"], .films-table-row[data-id="' + movieId + '"]').forEach(function (el) { el.remove(); });
+  }
+
+  // The file of a film that is no longer the open one was deleted.
+  function forgetFile(movieId) {
+    var card = document.querySelector('.media-card[data-id="' + movieId + '"]');
+    if (!card) return;
+    card.dataset.hasFile = '0';
+    var dot = card.querySelector('.status-dot');
+    if (dot) { dot.style.background = card.dataset.monitored === '1' ? '#f59e0b' : '#6b7280'; dot.style.boxShadow = 'none'; }
+    try { var m = JSON.parse(card.dataset.movie); m.hasFile = false; m.movieFile = null; card.dataset.movie = JSON.stringify(m); } catch(e) {}
+  }
+
   function doDelete(deleteFiles, removeFromRadarr) {
     if (!currentId) return;
+    var live = movieGuard();
+    var report = movieReporter(deleteStatusMsg);
+    var movieId = currentId;
     deleteStatusMsg(FILM_I18N.delete_in_progress, 'muted');
 
     if (removeFromRadarr) {
-      ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/delete', { deleteFiles: deleteFiles })
+      ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/delete', { deleteFiles: deleteFiles })
       .then(function (data) {
         if (data.ok) {
-          deleteStatusMsg(FILM_I18N.delete_success, 'success');
+          report(FILM_I18N.delete_success, 'success');
+          if (!live()) {
+            // Another film is open: take the card away, leave the page alone.
+            removeMovie(movieId);
+            return;
+          }
           setTimeout(function() {
             safeReload();
           }, 800);
-        } else { deleteStatusMsg(FILM_I18N.delete_error_msg, 'danger'); }
-      }).catch(function () { deleteStatusMsg(FILM_I18N.network_error, 'danger'); });
+        } else { report(FILM_I18N.delete_error_msg, 'danger'); }
+      }).catch(function (err) { report(failText(err), 'danger'); });
     } else {
-      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/files')
+      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/files')
       .then(function (files) {
-        if (!files || !files.length) { deleteStatusMsg(FILM_I18N.no_file_found, 'danger'); return Promise.reject('no file'); }
+        if (!files || !files.length) { report(FILM_I18N.no_file_found, 'danger'); return Promise.reject('no file'); }
         return ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/files/' + files[0].id + '/delete');
       })
       .then(function (data) {
         if (data && data.ok) {
-          deleteStatusMsg(FILM_I18N.file_delete_success, 'success');
+          report(FILM_I18N.file_delete_success, 'success');
+          if (!live()) { forgetFile(movieId); return; }
           currentMovie.hasFile = false;
           currentMovie.movieFile = null;
           populateLeftCol(currentMovie);
@@ -3337,8 +3447,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
           if (techEl) techEl.style.display = 'none';
           var renameEl = document.getElementById('film-rename-info');
           if (renameEl) renameEl.style.display = 'none';
-        } else { deleteStatusMsg(FILM_I18N.delete_error_msg, 'danger'); }
-      }).catch(function (err) { if (err !== 'no file') deleteStatusMsg(FILM_I18N.network_error, 'danger'); });
+        } else { report(FILM_I18N.delete_error_msg, 'danger'); }
+      }).catch(function (err) { if (err !== 'no file') report(failText(err), 'danger'); });
     }
   }
 
@@ -3380,11 +3490,13 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     empty.style.display    = 'none';
     matchEl.style.display  = 'none';
 
+    var live = movieGuard();
     // Show current filename from movieFile
     var curName = (currentMovie.movieFile && currentMovie.movieFile.relativePath) ? currentMovie.movieFile.relativePath : '';
 
     ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/rename-preview')
     .then(function (proposals) {
+      if (!live()) return;
       loading.style.display = 'none';
       if (!proposals || !proposals.length) {
         // No proposals = file already correctly named
@@ -3413,6 +3525,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       }
     })
     .catch(function () {
+      if (!live()) return;
       loading.style.display = 'none';
       empty.style.display = '';
     });
@@ -3445,16 +3558,23 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   document.getElementById('btn-rename-file').addEventListener('click', function () {
     if (!currentId) return;
     var btn = this;
+    var live = movieGuard();
+    var report = movieReporter(function (text, type) { showRenameFeedback(text, type, false); });
+    var movieId = currentId;
+    function release() {
+      if (!live()) return; // the next film got its button back when it opened
+      btn.disabled = false;
+      btn.innerHTML = RENAME_SVG + FILM_I18N.rename_label;
+    }
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.rename_launch;
     showRenameFeedback(FILM_I18N.rename_launch_start, 'info', true);
 
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/rename')
+    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/rename')
     .then(function (data) {
       if (!data.ok || !data.cmdId) {
-        btn.disabled = false;
-        btn.innerHTML = RENAME_SVG + FILM_I18N.rename_label;
-        showRenameFeedback(FILM_I18N.rename_launch_error, 'danger', false);
+        release();
+        report(FILM_I18N.rename_launch_error, 'danger');
         return;
       }
 
@@ -3465,42 +3585,39 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
           var st = cmdState(cmd);
           if (st === 'completed') {
             clearInterval(renamePoll);
-            btn.disabled = false;
-            btn.innerHTML = RENAME_SVG + FILM_I18N.rename_label;
-            showRenameFeedback(FILM_I18N.rename_success, 'success', false);
+            release();
+            report(FILM_I18N.rename_success, 'success');
             // Refetch the movie from the API to update the cache
-            ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/detail')
+            ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/detail')
             .then(function(freshMovie) {
               if (freshMovie && freshMovie.movieFile) {
-                currentMovie.movieFile = freshMovie.movieFile;
+                if (live()) currentMovie.movieFile = freshMovie.movieFile;
                 // Also update data-movie on the grid card
-                var card = document.querySelector('.media-card[data-id="' + currentId + '"]');
+                var card = document.querySelector('.media-card[data-id="' + movieId + '"]');
                 if (card && card.dataset.movie) {
                   var cached = JSON.parse(card.dataset.movie);
                   cached.movieFile = freshMovie.movieFile;
                   card.dataset.movie = JSON.stringify(cached);
                 }
               }
-              loadRenameProposals(currentId);
+              if (live()) loadRenameProposals(movieId);
             })
             .catch(function() {
-              loadRenameProposals(currentId);
+              if (live()) loadRenameProposals(movieId);
             });
-            setTimeout(hideRenameFeedback, 5000);
+            setTimeout(function () { if (live()) hideRenameFeedback(); }, 5000);
           } else if (st === 'failed' || st === 'stalled') {
             clearInterval(renamePoll);
-            btn.disabled = false;
-            btn.innerHTML = RENAME_SVG + FILM_I18N.rename_label;
-            if (st === 'stalled') showRenameFeedback(FILM_I18N.w_cmd_stalled, 'warning', false);
-            else showRenameFeedback(tpl(FILM_I18N.rename_failed_tpl, {ERR: cmd.message || FILM_I18N.unknown_error}), 'danger', false);
+            release();
+            if (st === 'stalled') report(FILM_I18N.w_cmd_stalled, 'warning');
+            else report(tpl(FILM_I18N.rename_failed_tpl, {ERR: cmd.message || FILM_I18N.unknown_error}), 'danger');
           }
         });
       }, 2000);
     })
-    .catch(function () {
-      btn.disabled = false;
-      btn.innerHTML = RENAME_SVG + FILM_I18N.rename_label;
-      showRenameFeedback(FILM_I18N.network_error, 'danger', false);
+    .catch(function (err) {
+      release();
+      report(failText(err), 'danger');
     });
   });
 
@@ -3550,7 +3667,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   });
 
   function loadFileManager(movieId) {
-    var card    = document.getElementById('film-filemanager');
+    var live    = movieGuard();
     var loading = document.getElementById('filemanager-loading');
     var content = document.getElementById('filemanager-content');
     loading.style.display = '';
@@ -3567,6 +3684,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/languages').catch(function () { return []; });
 
     Promise.all([pFiles, pQuals, pLangs]).then(function (results) {
+      if (!live()) return;
       var files = results[0] || [];
       var quals = results[1] || [];
       qualityDefsCache = quals;
@@ -3593,6 +3711,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       renderFileManager(files, quals, content);
       content.style.display = '';
     }).catch(function () {
+      if (!live()) return;
       loading.style.display = 'none';
       content.innerHTML = '<div class="p-3 text-danger small">' + esc(FILM_I18N.manage_loading_error) + '</div>';
       content.style.display = '';
@@ -3714,10 +3833,19 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.addEventListener('click', function () {
         var fId = btn.dataset.fileId;
         if (!confirm(FILM_I18N.delete_file_confirm)) return;
+        var live = movieGuard();
+        var report = movieReporter(showFileManagerFeedback);
+        var movieId = currentId;
+        var label = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
         ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/files/' + fId + '/delete')
         .then(function (data) {
+          if (!live()) {
+            if (data && data.ok) forgetFile(movieId);
+            else report(FILM_I18N.delete_error, 'danger');
+            return;
+          }
           if (data && data.ok) {
             showFileManagerFeedback(FILM_I18N.file_deleted, 'success');
             currentMovie.hasFile = false;
@@ -3739,9 +3867,10 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
             btn.disabled = false;
             btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg> ' + FILM_I18N.delete_file_btn;
           }
-        }).catch(function () {
-          showFileManagerFeedback(FILM_I18N.network_error, 'danger');
+        }).catch(function (err) {
+          report(failText(err), 'danger');
           btn.disabled = false;
+          btn.innerHTML = label;
         });
       });
     });
@@ -3820,11 +3949,17 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       releaseGroup: relGroup
     };
 
+    var live = movieGuard();
+    var report = movieReporter(showFileManagerFeedback);
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.saving;
 
     ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/files/' + fileId + '/update', payload)
     .then(function (data) {
+      if (!live()) {
+        if (!data.ok) report(tpl(FILM_I18N.save_error_tpl, {ERR: data.error || FILM_I18N.unknown_error}), 'danger');
+        return;
+      }
       if (data.ok) {
         showFileManagerFeedback(FILM_I18N.saved, 'success');
         btn.style.display = 'none';
@@ -3851,21 +3986,23 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       }
       btn.disabled = false;
       btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> ' + FILM_I18N.save;
-    }).catch(function () {
-      showFileManagerFeedback(FILM_I18N.network_error, 'danger');
+    }).catch(function (err) {
+      report(failText(err), 'danger');
       btn.disabled = false;
       btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> ' + FILM_I18N.save;
     });
   }
 
+  var fmFeedbackTimer = null;
   function showFileManagerFeedback(text, type) {
+    clearTimeout(fmFeedbackTimer);
     var el  = document.getElementById('filemanager-feedback');
     var txt = document.getElementById('filemanager-feedback-text');
     el.style.display = '';
     el.className = 'alert alert-' + (type || 'info') + ' m-3 py-2 small';
     txt.textContent = text;
     if (type === 'success') {
-      setTimeout(function () { el.style.display = 'none'; }, 4000);
+      fmFeedbackTimer = setTimeout(function () { el.style.display = 'none'; }, 4000);
     }
   }
 
@@ -4120,8 +4257,12 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.addEventListener('click', function() {
         btn.disabled = true;
         ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/queue/' + btn.dataset.id + '/grab', {}).then(function(data) {
-          if (data.ok) refreshQueue();
-          else btn.disabled = false;
+          if (data.ok) { refreshQueue(); return; }
+          btn.disabled = false;
+          showPageBanner(data.error || FILM_I18N.w_generic_error, 'danger');
+        }).catch(function(err) {
+          btn.disabled = false;
+          showPageBanner(failText(err), 'danger');
         });
       });
     });
@@ -4161,8 +4302,12 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
             blocklist: blocklist,
             skipReimport: false
           })
-          .then(function(data) { if (data.ok) refreshQueue(); else btn.disabled = false; })
-          .catch(function() { btn.disabled = false; });
+          .then(function(data) {
+            if (data.ok) { refreshQueue(); return; }
+            btn.disabled = false;
+            showPageBanner(data.error || FILM_I18N.w_generic_error, 'danger');
+          })
+          .catch(function(err) { btn.disabled = false; showPageBanner(failText(err), 'danger'); });
         });
       });
     });
@@ -4629,7 +4774,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.disabled = false;
       if (d.ok && d.cmdId) pollFilmCmd(d.cmdId, FILM_I18N.w_refresh_label);
       else showPageBanner(FILM_I18N.w_generic_error, 'danger');
-    }).catch(function() { btn.disabled = false; });
+    }).catch(function(err) { btn.disabled = false; showPageBanner(failText(err), 'danger'); });
   });
 
   document.getElementById('btn-rss-sync').addEventListener('click', function() {
@@ -4638,7 +4783,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.disabled = false;
       if (d.ok && d.cmdId) pollFilmCmd(d.cmdId, FILM_I18N.w_rss_label);
       else showPageBanner(FILM_I18N.w_generic_error, 'danger');
-    }).catch(function() { btn.disabled = false; });
+    }).catch(function(err) { btn.disabled = false; showPageBanner(failText(err), 'danger'); });
   });
 
   /* ══════════════════════════════════════════════════════════════════════════
@@ -4817,8 +4962,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
           card.dataset.monitored = newMon ? '1' : '0';
           try { var m = JSON.parse(card.dataset.movie); m.monitored = newMon; card.dataset.movie = JSON.stringify(m); } catch(ex) {}
         }
-      }
-    });
+      } else showPageBanner(data.error || FILM_I18N.w_generic_error, 'danger');
+    }).catch(function(err) { showPageBanner(failText(err), 'danger'); });
   }, true);
 
   /* ══════════════════════════════════════════════════════════════════════════

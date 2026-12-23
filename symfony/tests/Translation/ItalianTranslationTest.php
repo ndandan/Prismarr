@@ -19,6 +19,7 @@ final class ItalianTranslationTest extends TestCase
         'admin.updates.roadmap',
         'admin.updates.up_to_date',
         'admin.updates.upgrade_hint_html',
+        'bazarr.stat.providers',
         'dashboard.quicklook.seasons',
         'media.api.warning_format',
     ];

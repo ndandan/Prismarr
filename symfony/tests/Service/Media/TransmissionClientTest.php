@@ -60,9 +60,10 @@ class TransmissionClientTest extends TestCase
     }
 
     /**
-     * A non-zero `error` field always wins over `status`, matching Deluge's
-     * precedence; otherwise Transmission's numeric status maps onto the
-     * same state vocabulary qBit/Deluge normalize to.
+     * A local error (3: disk full, files gone) stops the torrent and wins over
+     * `status`. A tracker warning (1) or tracker error (2) does not: the
+     * torrent goes on (review 2026-12-22, M44). Otherwise Transmission's
+     * numeric status maps onto the state vocabulary qBit/Deluge normalize to.
      *
      * @return iterable<string, array{int, int, string}>
      */
@@ -76,8 +77,10 @@ class TransmissionClientTest extends TestCase
         yield 'seed queued (5)'            => [5, 0, 'queued'];
         yield 'seeding (6)'                => [6, 0, 'seeding'];
         yield 'unknown status code'        => [42, 0, 'unknown'];
-        yield 'error overrides seeding'    => [6, 1, 'error'];
-        yield 'error overrides downloading' => [4, 2, 'error'];
+        yield 'a tracker warning is no error' => [6, 1, 'seeding'];
+        yield 'a tracker error is no error'   => [4, 2, 'downloading'];
+        yield 'a local error wins'            => [4, 3, 'error'];
+        yield 'a local error wins, stopped'   => [0, 3, 'error'];
     }
 
     #[DataProvider('statusMappings')]

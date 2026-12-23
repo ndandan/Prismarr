@@ -2910,6 +2910,7 @@ media:
       opt_priority: Priorité
       opt_auto_add: "Ajouter automatiquement"
       error_list_required: "Choisissez un profil de qualité et un dossier racine."
+      oauth_help: "Ce type demande une connexion qui ne fonctionne que dans l'application elle-même. Ajoutez-le là-bas ; vous pourrez ensuite le modifier ici."
       cancel: Annuler
       test: Tester
       save: Enregistrer
@@ -5926,7 +5927,7 @@ bazarr:
   stat:
     movies_wanted: Films recherchés
     episodes_wanted: Épisodes recherchés
-    providers: Fournisseurs activés
+    providers: Fournisseurs en pause
   wanted:
     movies_title: Films sans sous-titres
     episodes_title: Épisodes sans sous-titres

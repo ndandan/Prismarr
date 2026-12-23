@@ -214,6 +214,13 @@ class SonarrClient implements ResetInterface
      */
     public const LIBRARY_TIMEOUT = 30;
 
+    // Review 2026-12-22, M41: Sonarr opens and analyses every file for an
+    // import preview, and a lookup goes out to SkyHook. Neither fits in 4 s.
+    private const IMPORT_PREVIEW_TIMEOUT = 45;
+    private const LOOKUP_TIMEOUT = 12;
+    /** Seconds after which an import of several items asks for no more previews. */
+    private const IMPORT_BUDGET = 90;
+
     public function getSeries(int $timeout = 4): array
     {
         $data = $this->get('/api/v3/series', [], $timeout);
@@ -255,7 +262,7 @@ class SonarrClient implements ResetInterface
 
     public function lookupSeries(string $term): array
     {
-        $data = $this->get('/api/v3/series/lookup', ['term' => $term]);
+        $data = $this->get('/api/v3/series/lookup', ['term' => $term], self::LOOKUP_TIMEOUT);
         if ($data === null) return [];
         return array_map(fn($s) => $this->normalizeSeries($s), $data);
     }
@@ -268,7 +275,7 @@ class SonarrClient implements ResetInterface
 
     public function lookupSeriesRaw(string $term): array
     {
-        return $this->get('/api/v3/series/lookup', ['term' => $term]) ?? [];
+        return $this->get('/api/v3/series/lookup', ['term' => $term], self::LOOKUP_TIMEOUT) ?? [];
     }
 
     /**
@@ -1391,7 +1398,7 @@ class SonarrClient implements ResetInterface
         } else {
             return [];
         }
-        return $this->get('/api/v3/manualimport', $query) ?? [];
+        return $this->get('/api/v3/manualimport', $query, self::IMPORT_PREVIEW_TIMEOUT) ?? [];
     }
 
     /**
@@ -1445,9 +1452,15 @@ class SonarrClient implements ResetInterface
             }
         }
 
+        $started = microtime(true);
         foreach ($unique as $item) {
             $path       = $item['path'];
             $downloadId = $item['downloadId'];
+            if (microtime(true) - $started > self::IMPORT_BUDGET) {
+                $skipped++;
+                $reasons[] = sprintf('%s: not tried, the import took too long', $path !== '' ? basename($path) : $downloadId);
+                continue;
+            }
             $candidates = $this->getManualImportPreview(
                 $path !== '' ? $path : null,
                 $downloadId !== '' ? $downloadId : null,
@@ -1456,7 +1469,11 @@ class SonarrClient implements ResetInterface
             $label = $path !== '' ? basename($path) : ('downloadId ' . substr($downloadId, 0, 8));
             if ($candidates === []) {
                 $skipped++;
-                $reasons[] = sprintf('no preview for %s', $label);
+                // One slow item says nothing about the next (M41). When Sonarr
+                // cannot be reached at all the breaker is open, and the calls
+                // after this one still end at once.
+                $reasons[] = sprintf($this->serviceUnavailable ? 'no answer from Sonarr for %s' : 'no preview for %s', $label);
+                $this->serviceUnavailable = false;
                 continue;
             }
 
@@ -1584,7 +1601,7 @@ class SonarrClient implements ResetInterface
             'totalEpisodeCount' => $totalEpisodeCount,
             'episodeCount'     => $episodeCount,
             'episodeFileCount' => $episodeFileCount,
-            'percent'          => $episodeCount > 0 ? round($episodeFileCount / $episodeCount * 100) : 0,
+            'percent'          => self::percentOnDisk($episodeFileCount, $episodeCount),
             'sizeOnDisk'       => (int) $sizeBytes,
             'sizeGb'           => $sizeBytes > 0 ? round($sizeBytes / 1073741824, 2) : null,
             'runtime'          => $s['runtime'] ?? null,
@@ -1606,15 +1623,29 @@ class SonarrClient implements ResetInterface
                 'episodeFileCount'=> (int) ($season['statistics']['episodeFileCount'] ?? 0),
                 'totalEpisodeCount' => (int) ($season['statistics']['totalEpisodeCount'] ?? 0),
                 'sizeOnDisk'      => (int) ($season['statistics']['sizeOnDisk'] ?? 0),
-                'percent'         => ($season['statistics']['episodeCount'] ?? 0) > 0
-                    ? round(($season['statistics']['episodeFileCount'] ?? 0) / $season['statistics']['episodeCount'] * 100)
-                    : 0,
+                'percent'         => self::percentOnDisk(
+                    (int) ($season['statistics']['episodeFileCount'] ?? 0),
+                    (int) ($season['statistics']['episodeCount'] ?? 0),
+                ),
             ], $s['seasons'] ?? []),
             'addedAt'          => isset($s['added']) ? new \DateTimeImmutable($s['added']) : null,
             'firstAired'       => isset($s['firstAired']) ? new \DateTimeImmutable($s['firstAired']) : null,
             'nextAiring'       => isset($s['nextAiring']) ? new \DateTimeImmutable($s['nextAiring']) : null,
             'previousAiring'   => isset($s['previousAiring']) ? new \DateTimeImmutable($s['previousAiring']) : null,
         ];
+    }
+
+    /**
+     * 100 means complete: the badges, the "Missing" filter and "Search
+     * filtered" all read it that way, so 1095 of 1100 must not round up to it
+     * (review 2026-12-22, M42).
+     */
+    private static function percentOnDisk(int $files, int $episodes): float
+    {
+        if ($episodes <= 0) {
+            return 0.0;
+        }
+        return $files >= $episodes ? 100.0 : min(99.0, round($files / $episodes * 100));
     }
 
     private function imageUrl(array $s, string $type): ?string

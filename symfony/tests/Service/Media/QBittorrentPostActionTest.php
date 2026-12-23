@@ -71,4 +71,23 @@ class QBittorrentPostActionTest extends TestCase
 
         $this->assertTrue($client->pauseTorrents(['abc']));
     }
+
+    /** Review 2026-12-22, M43: qBittorrent 4.x only has the old names, and answers 404 to the new ones. */
+    public function testPauseAndResumeFallBackToTheQbittorrent4Names(): void
+    {
+        $client = $this->client([['Not Found', 404, '', false], ['', 200, '', false], ['Not Found', 404, '', false], ['', 200, '', false]]);
+
+        $this->assertTrue($client->pauseTorrents(['abc']));
+        $this->assertNull($client->getLastError());
+        $this->assertTrue($client->resumeTorrents(['abc']));
+        $this->assertSame(['stop', 'pause', 'start', 'resume'], array_map(static fn (array $c): string => basename((string) $c[CURLOPT_URL]), $this->calls));
+    }
+
+    public function testAnotherErrorIsNotRetriedUnderTheOldName(): void
+    {
+        $client = $this->client([['Conflict', 409, '', false]]);
+
+        $this->assertFalse($client->pauseTorrents(['abc']));
+        $this->assertCount(1, $this->calls);
+    }
 }

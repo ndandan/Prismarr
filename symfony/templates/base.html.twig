@@ -2038,32 +2038,25 @@
             // No TMDb id (e.g. TVDB-only series) → can't show TMDb detail.
             // Fall back to the existing quick-add flow so the user can still add it.
             closeResults();
-            var trigger = document.createElement('a');
-            trigger.href = '#';
-            trigger.setAttribute('data-quick-add', JSON.stringify(item));
-            trigger.style.display = 'none';
-            document.body.appendChild(trigger);
-            trigger.click();           // bubbles to the document-level [data-quick-add] handler
-            trigger.remove();
+            quickAddFor(item);
             return;
           }
           url = BASE + '/tableau-de-bord/quicklook/tmdb/' + (isFilm ? 'movie' : 'tv') + '/' + tmdbId;
         }
         closeResults();
-        window.prismarrQl.open();
-        fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
-          .then(function (r) { return r.ok ? r.text() : ''; })
-          .then(function (html) {
-            var b = window.prismarrQl.body();
-            if (!b) return;
-            b.innerHTML = (html || '').trim() || '<div class="ql-error"></div>';
-            // The quick-look body now renders the correct primary action
-            // server-side (Manage deep-link to the exact instance when the
-            // title is in a library, otherwise an Add button wired to the
-            // shared resolve→quick-add flow), so no client-side patching is
-            // needed here.
-          })
-          .catch(function () { window.prismarrQl.close(); });
+        // The quick-look body renders the right primary action itself (Manage,
+        // or Add). Without a preview (TMDb off or down) the title can still be
+        // added, so the quick-add takes over.
+        window.prismarrQl.openUrl(url, item.inLibrary ? undefined : function () { quickAddFor(item); });
+      }
+      function quickAddFor(item) {
+        var trigger = document.createElement('a');
+        trigger.href = '#';
+        trigger.setAttribute('data-quick-add', JSON.stringify(item));
+        trigger.style.display = 'none';
+        document.body.appendChild(trigger);
+        trigger.click();           // bubbles to the document-level [data-quick-add] handler
+        trigger.remove();
       }
       function runSearch(q) {
         showSpinner();
@@ -2260,6 +2253,21 @@
         document.getElementById('qa-serie-type').value = item.seriesType === 'anime' ? 'anime' : 'standard';
       }
 
+      /* ── Quick-add lookup (tests/js/dead-buttons.test.mjs) ──
+         Which instances have this title and which could take it. null when
+         TMDb cannot say: it is off or down, does not know the title, or the
+         series has no TMDb id (its `id` is a TVDB id, so asking TMDb with it
+         found another title or nothing). */
+      function qaResolve(item) {
+        var isFilm = item.type === 'film';
+        var tmdbId = item.tmdbId || (isFilm ? item.id : null);
+        if (!tmdbId) return Promise.resolve(null);
+        return fetch(BASE + '/decouverte/resolve/' + (isFilm ? 'movie' : 'tv') + '/' + tmdbId)
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) { return d && d.candidates ? d : null; })
+          .catch(function () { return null; });
+      }
+
       function loadProfilesFolders(isFilm, slug) {
         var cacheKey = (isFilm ? 'film:' : 'serie:') + slug;
         if (qaCache[cacheKey]) {
@@ -2366,13 +2374,16 @@
         // tmdb_resolve route does the heavy lookup once and returns both
         // the per-instance state and the picker options. Network failure
         // falls back to default-only behaviour so the modal still works.
-        var resolveType = isFilm ? 'movie' : 'tv';
-        var resolveId   = qaItem.tmdbId || qaItem.id;
         var seq = ++qaSeq;
-        fetch(BASE + '/decouverte/resolve/' + resolveType + '/' + resolveId)
-          .then(function (r) { return r.json(); })
+        qaResolve(qaItem)
           .then(function (resolved) {
             if (seq !== qaSeq) return;
+            if (!resolved) {
+              // No TMDb id, or TMDb is off or down: add to the default instance.
+              qaSelectedSlug = isFilm ? DEFAULT_RADARR_SLUG : DEFAULT_SONARR_SLUG;
+              document.getElementById(isFilm ? 'qa-form-film' : 'qa-form-serie').style.display = '';
+              return loadProfilesFolders(isFilm, qaSelectedSlug);
+            }
             var defaultSlug = isFilm ? DEFAULT_RADARR_SLUG : DEFAULT_SONARR_SLUG;
             var owners      = resolved.instances || [];
             var candidates  = resolved.candidates || [];
@@ -2398,15 +2409,13 @@
             var slug = renderInstancePicker(addable, defaultSlug);
             qaSelectedSlug = slug;
             document.getElementById(isFilm ? 'qa-form-film' : 'qa-form-serie').style.display = '';
-            loadProfilesFolders(isFilm, slug);
+            return loadProfilesFolders(isFilm, slug);
           })
           .catch(function () {
             if (seq !== qaSeq) return;
-            // Network/resolve failure — degrade to legacy default-only flow.
-            var slug = isFilm ? DEFAULT_RADARR_SLUG : DEFAULT_SONARR_SLUG;
-            qaSelectedSlug = slug;
-            document.getElementById(isFilm ? 'qa-form-film' : 'qa-form-serie').style.display = '';
-            loadProfilesFolders(isFilm, slug);
+            var result = document.getElementById('qa-result');
+            result.className = 'mt-3 alert alert-danger';
+            result.textContent = window._i18n['qa.network_error'] || 'Network error';
           });
 
         // Open modal

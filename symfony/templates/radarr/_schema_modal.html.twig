@@ -128,6 +128,7 @@
 
   var I18N = {
     path_placeholder: {{ 'media.arr_admin.schema_modal.path_placeholder'|trans|json_encode|raw }},
+    oauth_help: {{ 'media.arr_admin.schema_modal.oauth_help'|trans|json_encode|raw }},
     error_list_required: {{ 'media.arr_admin.schema_modal.error_list_required'|trans|json_encode|raw }},
     csv_help: {{ 'media.arr_admin.schema_modal.csv_help'|trans|json_encode|raw }},
     csv_placeholder: {{ 'media.arr_admin.schema_modal.csv_placeholder'|trans|json_encode|raw }},
@@ -330,6 +331,11 @@
           '<label class="form-check-label" for="' + id + '">' + esc(field.label != null ? field.label : field.name) + '</label>' +
           (help ? '<small class="text-muted ms-2">' + esc(help) + '</small>' : '') +
           '</div>';
+
+      // The sign-in button of the app's own form (Plex, Trakt, …). Without an
+      // input, buildPayload() keeps what is stored.
+      case 'oAuth':
+        return '<div class="alert alert-info">' + esc(I18N.oauth_help) + '</div>';
 
       case 'select': {
         if (isArray && (options.length > 0 || val.some(function(v){ return NEWZNAB_CATS[v]; }))) {

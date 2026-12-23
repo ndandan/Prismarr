@@ -197,20 +197,30 @@
     mfb.classList.add('d-none');
   });
 
+  // The app replaces the stored item with what it is sent, so the switch sends
+  // the whole item back: the edit button next to it holds it.
+  function toggledMetadata(btn) {
+    var item = JSON.parse(btn.closest('tr').querySelector('[data-edit-item]').dataset.editItem);
+    item.enable = !item.enable;
+    return item;
+  }
+
   document.querySelectorAll('.btn-meta-toggle').forEach(function(btn) {
     btn.addEventListener('click', function() {
       var id = btn.dataset.id;
-      var enabled = btn.dataset.enabled === '1';
+      btn.disabled = true;
       fetch(BASE + '/medias/' + INSTANCE_SLUG + '/radarr/metadata/' + id + '/modifier', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
-        body: JSON.stringify({enable: !enabled}),
+        body: JSON.stringify(toggledMetadata(btn)),
       })
       .then(function(r) { return r.json(); })
       .then(function(data) {
-        if (data.ok !== false) location.reload();
-        else showFeedback(data.error || META_I18N.err_generic, 'danger');
-      });
+        if (data.ok === true) { location.reload(); return; }
+        btn.disabled = false;
+        showFeedback(data.error || META_I18N.err_generic, 'danger');
+      })
+      .catch(function() { btn.disabled = false; showFeedback(META_I18N.err_generic, 'danger'); });
     });
   });
 
@@ -227,13 +237,14 @@
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
-      if (data.ok !== false) location.reload();
-      else {
-        mfb.className = 'alert alert-danger mt-3';
-        mfb.textContent = data.error || META_I18N.err_save;
-        mfb.classList.remove('d-none');
-      }
-    });
+      if (data.ok === true) location.reload();
+      else saveFeedback(data.error || META_I18N.err_save);
+    })
+    .catch(function() { saveFeedback(META_I18N.err_save); });
+    function saveFeedback(text) {
+      mfb.className = 'alert alert-danger mt-3';
+      mfb.textContent = text;
+    }
   });
 
   document.querySelectorAll('.btn-meta-delete').forEach(function(btn) {
@@ -248,7 +259,8 @@
       .then(function(data) {
         if (data.ok) location.reload();
         else showFeedback(META_I18N.delete_error, 'danger');
-      });
+      })
+      .catch(function() { showFeedback(META_I18N.delete_error, 'danger'); });
     });
   });
 })();

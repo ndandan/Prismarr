@@ -378,15 +378,7 @@
     var card = e.target.closest('.ex-card[data-tmdb-id]');
     if (!card || !window.prismarrQl) return;
     var type = card.dataset.type === 'movie' ? 'movie' : 'tv';
-    window.prismarrQl.open();
-    fetch(BASE + '/tableau-de-bord/quicklook/tmdb/' + type + '/' + card.dataset.tmdbId, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
-      .then(function(r) { return r.ok ? r.text() : ''; })
-      .then(function(html) {
-        var b = window.prismarrQl.body();
-        if (!b) return;
-        b.innerHTML = (html || '').trim() || '<div class="ql-error"></div>';
-      })
-      .catch(function() { window.prismarrQl.close(); });
+    window.prismarrQl.openUrl(BASE + '/tableau-de-bord/quicklook/tmdb/' + type + '/' + card.dataset.tmdbId);
   });
 
   // ── Type switch ──

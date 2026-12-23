@@ -172,7 +172,7 @@
   {% endfor %}
   {% set epTotal = episodes|length %}
   {% set epFiles = episodes|filter(e => e.hasFile ?? false)|length %}
-  {% set sPct = epTotal > 0 ? ((epFiles / epTotal) * 100)|round : 0 %}
+  {% set sPct = epTotal > 0 ? (epFiles >= epTotal ? 100 : min(99, ((epFiles / epTotal) * 100)|round)) : 0 %}
 
   <div class="season-card">
     <div class="season-header" data-season="{{ seasonNum }}">

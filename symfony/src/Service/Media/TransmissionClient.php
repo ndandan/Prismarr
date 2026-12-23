@@ -530,10 +530,14 @@ class TransmissionClient implements ResetInterface
         ];
     }
 
-    /** error !== 0 always wins, same precedence Deluge uses. */
+    /**
+     * Transmission's error: 1 = tracker warning, 2 = tracker error, 3 = local
+     * error (disk full, files gone). Only the last one stops the torrent; one
+     * failed announce is not a broken torrent (review 2026-12-22, M44).
+     */
     private static function normalizeState(int $status, int $errorNum): string
     {
-        if ($errorNum !== 0) {
+        if ($errorNum === 3) {
             return 'error';
         }
         return match ($status) {

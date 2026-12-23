@@ -307,7 +307,7 @@
     var tbody = tbodyEl();
     if (tbody) { tbody.innerHTML = ''; tbody._bazarrRows = null; }
     setStatus(I18N.searching, false);
-    trigger.click();
+    openSearchModal();
     loadCurrentSubs(kind, id, seriesId, token);
 
     fetch((window.BASE_PATH || '') + '/bazarr/api/search/' + encodeURIComponent(kind) + '/' + encodeURIComponent(id), {
@@ -341,6 +341,15 @@
     return !!(ql && ql.classList.contains('show'));
   }
 
+  // Bootstrap's toggle first hides the window that is already open. It takes
+  // the quick-look (.modal.show) for one of its own, finds no instance, and
+  // throws: the badge inside the quick-look did nothing. Skip the toggle there.
+  function openSearchModal() {
+    if (!quicklookOpen() || !window.tabler || !window.tabler.Modal) { triggerEl().click(); return; }
+    modalEl().setAttribute('data-over-quicklook', ''); // qlCovered() reads it
+    window.tabler.Modal.getOrCreateInstance(modalEl()).show();
+  }
+
   function closeModal() {
     var m = modalEl();
     if (!m) return;
@@ -369,6 +378,7 @@
   // `bubbles: true`, so document sees them.
   document.addEventListener('hidden.bs.modal', function (e) {
     if (!e.target || e.target.id !== 'bazarr-search-modal') return;
+    e.target.removeAttribute('data-over-quicklook');
     if (quicklookOpen()) { document.body.classList.add('modal-open'); }
   });
 

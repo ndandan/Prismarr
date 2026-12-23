@@ -83,6 +83,7 @@
 (function() {
   var BASE = window.BASE_PATH;
   var SB_I18N = {
+    error: {{ 'media.series_missing.error'|trans|json_encode|raw }},
     bulk_delete_tpl: {{ 'media.series_blocklist.bulk_delete_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
     confirm_delete: {{ 'media.series_blocklist.confirm_delete'|trans|json_encode|raw }},
     confirm_bulk_delete_tpl: {{ 'media.series_blocklist.confirm_bulk_delete_tpl'|trans({count: '__COUNT__'})|json_encode|raw }}
@@ -93,6 +94,11 @@
       s = s.split('__' + k + '__').join(String(map[k]));
     });
     return s;
+  }
+
+  function deleteFailed(btn, why) {
+    btn.disabled = false;
+    if (window._prismarrToast) window._prismarrToast(why || SB_I18N.error, 'danger');
   }
 
   var bulkBtn = document.getElementById('btn-bulk-del-blocklist');
@@ -123,12 +129,11 @@
       headers: {'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
       body: JSON.stringify({ids: ids})
     }).then(function(r) { return r.json(); }).then(function(d) {
-      if (d.ok) {
-        document.querySelectorAll('.blocklist-cb:checked').forEach(function(cb) { cb.closest('tr').remove(); });
-        bulkBtn.style.display = 'none';
-      }
+      if (!d.ok) { deleteFailed(bulkBtn, d.error); return; }
+      document.querySelectorAll('.blocklist-cb:checked').forEach(function(cb) { cb.closest('tr').remove(); });
+      bulkBtn.style.display = 'none';
       bulkBtn.disabled = false;
-    });
+    }).catch(function() { deleteFailed(bulkBtn, null); /* says so in a Toast */ });
   });
 
   document.querySelectorAll('.btn-blocklist-del').forEach(function(btn) {
@@ -141,8 +146,8 @@
         body: '{}'
       }).then(function(r) { return r.json(); }).then(function(d) {
         if (d.ok) btn.closest('tr').remove();
-        else btn.disabled = false;
-      });
+        else deleteFailed(btn, d.error);
+      }).catch(function() { deleteFailed(btn, null); /* says so in a Toast */ });
     });
   });
 })();

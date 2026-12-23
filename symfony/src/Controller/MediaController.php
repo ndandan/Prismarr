@@ -1756,6 +1756,9 @@ class MediaController extends AbstractController
         if ($clean === []) {
             return $this->json(['ok' => false, 'error' => $this->translator->trans('media.api.no_file')]);
         }
+        // Sonarr analyses every file first: up to 90 s of previews, then one
+        // more that was already running, then the command itself.
+        set_time_limit(180);
         return $this->json($this->sonarr->manualImportFromQueueItems($clean));
     }
 
