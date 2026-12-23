@@ -2923,6 +2923,11 @@ media:
         on_health_issue: Problème de santé
         on_health_restored: Santé rétablie
         on_application_update: Mise à jour appli
+        on_series_add: Série ajoutée
+        on_series_delete: Série supprimée
+        on_episode_file_delete: Fichier d'épisode supprimé
+        on_episode_file_delete_for_upgrade: Fichier d'épisode supprimé (upgrade)
+        on_import_complete: Import terminé
         on_manual_interaction_required: Interaction manuelle
         include_health_warnings: Inclure avertissements
       newznab:
@@ -5684,6 +5689,7 @@ jellyseerr:
       anime_series_type: Type de série Animé
       anime_quality_profile: Profil qualité anime
       anime_root_folder: Dossier racine anime
+      anime_same_as_standard: Comme les séries standard
       section_folders: Dossiers
       auto_season_folders: Dossiers automatiques des saisons
       section_tags: Tags

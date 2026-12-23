@@ -2002,6 +2002,25 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   });
 
   // Bulk Rename
+  /* ── Bulk rename previews (tests/js/bulk-rename.test.mjs) ──
+     One request per title. A new run replaces the previous one: its late
+     answers must not add titles that are no longer selected. onDone gets
+     [{ id, proposals, failed }] in selection order, once every answer is in. */
+  var renameRun = 0;
+  function collectRenamePreviews(ids, fetchPreview, onDone) {
+    var run = ++renameRun;
+    var results = [];
+    var pending = ids.length;
+    ids.forEach(function(id, i) {
+      function settle(proposals, failed) {
+        if (run !== renameRun) return;
+        results[i] = { id: id, proposals: proposals || [], failed: failed };
+        if (--pending === 0) onDone(results);
+      }
+      fetchPreview(id).then(function(p) { settle(p, false); }, function() { settle([], true); });
+    });
+  }
+
   var renameSeriesIds = [];
   document.getElementById('bulk-btn-rename-series').addEventListener('click', function() {
     if (!selectedSeriesIds.size) return;
@@ -2017,21 +2036,21 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     goBtn.textContent = SERIES_I18N.bulk_rename_go;
     renameSeriesIds = [];
 
-    var ids = Array.from(selectedSeriesIds).map(Number);
-    var loaded = 0;
-    var totalChanges = 0;
-    var totalOk = 0;
-    var html = '';
-
-    ids.forEach(function(sid) {
-      var card = grid.querySelector('[data-id="' + sid + '"]');
-      var title = card ? (card.getAttribute('title') || '?') : '?';
-      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + sid + '/rename').then(function(proposals) {
-        loaded++;
-        if (proposals && proposals.length) {
-          renameSeriesIds.push(sid);
-          totalChanges += proposals.length;
-          proposals.forEach(function(p) {
+    collectRenamePreviews(Array.from(selectedSeriesIds).map(Number), function(sid) {
+      return ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + sid + '/rename');
+    }, function(results) {
+      var totalChanges = 0;
+      var totalOk = 0;
+      var html = '';
+      results.forEach(function(r) {
+        var card = grid.querySelector('[data-id="' + r.id + '"]');
+        var title = card ? (card.getAttribute('title') || '?') : '?';
+        if (r.failed) {
+          html += '<div class="mb-2 text-danger small">' + esc(title.split('—')[0].trim()) + ' — ' + esc(SERIES_I18N.d_network_error) + '</div>';
+        } else if (r.proposals.length) {
+          renameSeriesIds.push(r.id);
+          totalChanges += r.proposals.length;
+          r.proposals.forEach(function(p) {
             var oldName = (p.existingPath || '').split('/').pop();
             var newName = (p.newPath || '').split('/').pop();
             html += '<div class="mb-2 p-2 rounded" style="background:rgba(0,0,0,.15);font-size:.78rem;">';
@@ -2043,36 +2062,39 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         } else {
           totalOk++;
         }
-        if (loaded >= ids.length) {
-          loading.style.display = 'none';
-          if (totalOk > 0) {
-            okDiv.style.display = '';
-            okDiv.textContent = tpl(SERIES_I18N.bulk_already_correct_tpl, { COUNT: totalOk });
-          }
-          if (html) changes.innerHTML = html;
-          if (totalChanges > 0) {
-            goBtn.disabled = false;
-            goBtn.textContent = tpl(SERIES_I18N.bulk_organise_files_tpl, { COUNT: totalChanges });
-          } else {
-            goBtn.textContent = SERIES_I18N.bulk_all_correct;
-          }
-        }
-      }).catch(function() { loaded++; });
+      });
+      loading.style.display = 'none';
+      if (totalOk > 0) {
+        okDiv.style.display = '';
+        okDiv.textContent = tpl(SERIES_I18N.bulk_already_correct_tpl, { COUNT: totalOk });
+      }
+      if (html) changes.innerHTML = html;
+      if (totalChanges > 0) {
+        goBtn.disabled = false;
+        goBtn.textContent = tpl(SERIES_I18N.bulk_organise_files_tpl, { COUNT: totalChanges });
+      } else if (totalOk === results.length) {
+        goBtn.textContent = SERIES_I18N.bulk_all_correct;
+      }
     });
   });
   document.getElementById('bulk-s-rename-go').addEventListener('click', function() {
     if (!renameSeriesIds.length) return;
     var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    var ids = renameSeriesIds.slice();
     var done = 0;
-    renameSeriesIds.forEach(function(sid) {
-      ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + sid + '/rename', { fileIds: [] }).then(function() {
-        done++;
-        if (done >= renameSeriesIds.length) {
-          btn.innerHTML = SERIES_I18N.bulk_rename_go;
-          closeBulkModal('modal-bulk-rename-series');
-          showPageBanner(tpl(SERIES_I18N.w_rename_ok_tpl, { COUNT: renameSeriesIds.length }), 'success');
-        }
-      }).catch(function() { done++; });
+    var failed = 0;
+    function settle(ok) {
+      done++;
+      if (!ok) failed++;
+      if (done < ids.length) return;
+      btn.innerHTML = SERIES_I18N.bulk_rename_go;
+      closeBulkModal('modal-bulk-rename-series');
+      if (failed) showPageBanner(tpl(SERIES_I18N.w_error_tpl, { ERR: SERIES_I18N.d_unknown_error }), 'danger');
+      else showPageBanner(tpl(SERIES_I18N.w_rename_ok_tpl, { COUNT: ids.length }), 'success');
+    }
+    ids.forEach(function(sid) {
+      ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + sid + '/rename', { fileIds: [] })
+        .then(function(d) { settle(!!d && d.ok !== false); }, function() { settle(false); });
     });
   });
 

@@ -3,6 +3,7 @@
 {% block title %}{{ 'media.arr_admin.media_management.title_sonarr'|trans }}{% endblock %}
 
 {% block body %}
+{% import 'radarr/_select_macros.html.twig' as sel %}
 <div class="page-header d-print-none">
   <div class="container-xl">
     <div class="row g-2 align-items-center">
@@ -118,6 +119,7 @@
         <div class="col-md-6">
           <label class="form-label">{{ 'media.arr_admin.media_management.mm.propers_repacks'|trans }}</label>
           <select name="downloadPropersAndRepacks" class="form-select form-select-sm">
+          {{ sel.current(mmConfig.downloadPropersAndRepacks ?? '', ['preferAndUpgrade', 'doNotUpgrade', 'doNotPrefer']) }}
             <option value="preferAndUpgrade" {{ (mmConfig.downloadPropersAndRepacks ?? '') == 'preferAndUpgrade' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.prefer_upgrade'|trans }}</option>
             <option value="doNotUpgrade" {{ (mmConfig.downloadPropersAndRepacks ?? '') == 'doNotUpgrade' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.do_not_upgrade'|trans }}</option>
             <option value="doNotPrefer" {{ (mmConfig.downloadPropersAndRepacks ?? '') == 'doNotPrefer' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.do_not_prefer'|trans }}</option>

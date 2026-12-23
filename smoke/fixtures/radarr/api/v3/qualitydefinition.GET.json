@@ -1,0 +1,32 @@
+[
+  {
+    "id": 7,
+    "quality": {
+      "id": 7,
+      "name": "Bluray-1080p",
+      "source": "bluray",
+      "resolution": 1080,
+      "modifier": "none"
+    },
+    "title": "Bluray-1080p",
+    "weight": 7,
+    "minSize": 17.1,
+    "preferredSize": null,
+    "maxSize": null
+  },
+  {
+    "id": 9,
+    "quality": {
+      "id": 9,
+      "name": "HDTV-1080p",
+      "source": "bluray",
+      "resolution": 1080,
+      "modifier": "none"
+    },
+    "title": "HDTV-1080p",
+    "weight": 9,
+    "minSize": 33.8,
+    "preferredSize": 95,
+    "maxSize": 100
+  }
+]

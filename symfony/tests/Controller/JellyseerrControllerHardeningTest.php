@@ -62,6 +62,36 @@ class JellyseerrControllerHardeningTest extends TestCase
         $this->assertFalse(json_decode((string) $r->getContent(), true)['ok']);
     }
 
+    /** Review 2026-12-22, M2: Seerr numbers its servers from 0. */
+    public function testServiceInfoAcceptsServerZero(): void
+    {
+        $client = $this->createMock(JellyseerrClient::class);
+        $client->method('getRadarrSettings')->willReturn([
+            ['id' => 0, 'name' => 'Radarr', 'isDefault' => false],
+            ['id' => 1, 'name' => 'Radarr new', 'isDefault' => true],
+        ]);
+        $client->expects($this->once())->method('getServiceRadarr')->with(0)->willReturn(['profiles' => [], 'rootFolders' => []]);
+
+        $this->controller($client)->serviceInfo('radarr', Request::create('/x', 'GET', ['serverId' => '0']));
+    }
+
+    /** Review 2026-12-22, M2: 4K requests go to the default 4K server. */
+    public function testServiceInfoPicksTheDefaultServerOfTheRequestedKind(): void
+    {
+        $asked = [];
+        $client = $this->createMock(JellyseerrClient::class);
+        $client->method('getSonarrSettings')->willReturn([
+            ['id' => 0, 'name' => 'Sonarr 4K', 'isDefault' => true, 'is4k' => true],
+            ['id' => 1, 'name' => 'Sonarr', 'isDefault' => true, 'is4k' => false],
+        ]);
+        $client->method('getServiceSonarr')->willReturnCallback(function (int $id) use (&$asked): array { $asked[] = $id; return []; });
+
+        $this->controller($client)->serviceInfo('sonarr', Request::create('/x', 'GET', ['is4k' => '1']));
+        $this->controller($client)->serviceInfo('sonarr', Request::create('/x', 'GET'));
+
+        $this->assertSame([0, 1], $asked);
+    }
+
     public function testServiceInfoHonoursAnExplicitServerId(): void
     {
         $client = $this->createMock(JellyseerrClient::class);

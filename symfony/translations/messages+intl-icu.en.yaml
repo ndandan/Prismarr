@@ -2929,6 +2929,11 @@ media:
         on_health_issue: Health issue
         on_health_restored: Health restored
         on_application_update: App update
+        on_series_add: Series added
+        on_series_delete: Series deleted
+        on_episode_file_delete: Episode file deleted
+        on_episode_file_delete_for_upgrade: Episode file deleted (upgrade)
+        on_import_complete: Import complete
         on_manual_interaction_required: Manual interaction
         include_health_warnings: Include warnings
       newznab:
@@ -5691,6 +5696,7 @@ jellyseerr:
       anime_series_type: Anime series type
       anime_quality_profile: Anime quality profile
       anime_root_folder: Anime root folder
+      anime_same_as_standard: Same as standard series
       section_folders: Folders
       auto_season_folders: Automatic season folders
       section_tags: Tags

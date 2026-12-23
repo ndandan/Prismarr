@@ -1878,9 +1878,14 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   var currentMovie     = null;
   var currentId        = null;
   var currentMonitored = false;
-  var pollTimer        = null;
 
   modalEl.addEventListener('show.bs.modal', function (event) {
+    leaveMovie();
+    // A command left running with the previous film no longer reports back here.
+    var searchBtn = document.getElementById('btn-search');
+    searchBtn.disabled = false;
+    searchBtn.innerHTML = SEARCH_ICON;
+    document.getElementById('btn-refresh').disabled = false;
     // Wokeometer: clear the previous movie's score/summary before anything else.
     resetFilmWokeometer();
     var card = event.relatedTarget;
@@ -1916,7 +1921,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   });
 
   modalEl.addEventListener('hidden.bs.modal', function () {
-    stopPoll();
+    leaveMovie();
     currentMovie = null;
     currentId    = null;
   });
@@ -2530,14 +2535,10 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     document.getElementById('search-feedback').style.display = 'none';
   }
 
-  function stopPoll() {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  }
-
-  // The modal's command poll is user-triggered, so it has no interval at page
+  // The modal's command polls are user-triggered, so there is no interval at page
   // load — but if the user navigates away mid-poll it would keep hitting
   // Radarr from a page that no longer exists.
-  window.registerPageLifecycle(function () { return stopPoll; });
+  window.registerPageLifecycle(function () { return leaveMovie; });
 
   function refreshMonitorBtn() {
     var icon = document.getElementById('monitor-icon');
@@ -2570,20 +2571,40 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     return tpl(n > 1 ? FILM_I18N.search_idx_query_plural_tpl : FILM_I18N.search_idx_query_sing_tpl, {COUNT: n});
   }
 
-  document.getElementById('btn-search').addEventListener('click', function () {
-    if (!currentId) return;
-    document.getElementById('search-feedback').style.display = 'none';
-    var btn = this;
-    var movieTitle = currentMovie ? currentMovie.title : 'Film';
-    stopPoll();
+  /* ── Modal commands: search and refresh (tests/js/film-search.test.mjs) ──
+     Both run for a minute or more while the user can close this film and open
+     another. Each run keeps the id it was started with, and stops as soon as
+     the film it belongs to is left: re-reading "the open film" on the way made
+     a search grab a release for whichever film was open at the end. */
+  var searchTimer  = null;
+  var refreshTimer = null;
+  var movieVisit   = 0;
+
+  // Called when the modal closes or opens on a film.
+  function leaveMovie() {
+    movieVisit++;
+    clearInterval(searchTimer);
+    clearInterval(refreshTimer);
+  }
+
+  function movieGuard() {
+    var visit = movieVisit;
+    return function () { return visit === movieVisit; };
+  }
+
+  function startMovieSearch(btn, movieId, movieTitle) {
+    var live = movieGuard();
+    var finished = false;
+    clearInterval(searchTimer);
 
     // Étape 1 : lancement
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.search_launch;
     showSearchFeedback(tpl(FILM_I18N.search_start_tpl, {TITLE: esc(movieTitle)}), 'info', true);
 
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/search')
+    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/search')
     .then(function (data) {
+      if (!live()) return;
       if (!data.ok || !data.cmdId) {
         btn.disabled = false;
         btn.innerHTML = SEARCH_ICON;
@@ -2597,22 +2618,26 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.search_indexers_short;
       var pollCount = 0;
 
-      pollTimer = cmdInterval(function () {
+      var timer = searchTimer = cmdInterval(function () {
         pollCount++;
         ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
         .then(function (cmd) {
+          // A slow answer can arrive after another one already ended the search.
+          if (finished || !live()) return;
           var st = cmdState(cmd);
 
           if (st === 'completed') {
-            stopPoll();
+            finished = true;
+            clearInterval(timer);
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.search_verify;
             showSearchFeedback(FILM_I18N.search_results_check, 'info', true);
 
             // Step 3: check the queue and history for the result
             Promise.all([
-              ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/history'),
+              ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/history'),
               ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/queue')
             ]).then(function (results) {
+              if (!live()) return;
               var history = results[0] || [];
               var queue = results[1] || {};
               var queueRecords = (queue.records || queue || []);
@@ -2627,7 +2652,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
 
               // Look in the queue
               var inQueue = (Array.isArray(queueRecords) ? queueRecords : []).filter(function(q) {
-                return q.movieId === currentId;
+                return q.movieId === movieId;
               });
 
               btn.disabled = false;
@@ -2647,6 +2672,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                 showSearchFeedback(FILM_I18N.search_no_auto_result, 'info', true);
                 var releaseTimer = 0;
                 var releaseCountdown = cmdInterval(function() {
+                  if (!live()) { clearInterval(releaseCountdown); return; }
                   releaseTimer++;
                   var msgs = [
                     FILM_I18N.search_idx_connect,
@@ -2658,17 +2684,20 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                   showSearchFeedback(msgs[msgIdx] + tpl(FILM_I18N.search_progress_elapsed_tpl, {SEC: releaseTimer}), 'info', true);
                 }, 1000);
 
-                ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/releases')
+                ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/releases')
                 .then(function(releases) {
                   clearInterval(releaseCountdown);
+                  // Closed or changed film: never grab behind the user's back.
+                  if (!live()) return;
                   var approved = (releases || []).filter(function(r) { return r.approved; });
                   var total = (releases || []).length;
 
                   if (approved.length > 0) {
                     showSearchFeedback(tpl(FILM_I18N.search_results_grab_best_tpl, {TOTAL: total, APPR: approved.length}), 'info', true);
                     var best = approved[0];
-                    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/grab', { guid: best.guid, indexerId: best.indexerId })
+                    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/grab', { guid: best.guid, indexerId: best.indexerId })
                     .then(function(gd) {
+                      if (!live()) return;
                       if (gd.ok) {
                         showSearchFeedback(tpl(FILM_I18N.search_grab_started_tpl, {INDEXER: best.indexer, TITLE: best.title.substring(0, 50)}), 'success', false);
                       } else {
@@ -2676,6 +2705,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                       }
                       setTimeout(hideSearchFeedback, 10000);
                     }).catch(function() {
+                      if (!live()) return;
                       showSearchFeedback(FILM_I18N.search_grab_network_error, 'warning', false);
                       setTimeout(hideSearchFeedback, 8000);
                     });
@@ -2688,11 +2718,13 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                   }
                 }).catch(function() {
                   clearInterval(releaseCountdown);
+                  if (!live()) return;
                   showSearchFeedback(FILM_I18N.search_indexer_timeout, 'warning', false);
                   setTimeout(hideSearchFeedback, 8000);
                 });
               }
             }).catch(function() {
+              if (!live()) return;
               btn.disabled = false;
               btn.innerHTML = SEARCH_ICON;
               showSearchFeedback(FILM_I18N.search_completed, 'success', false);
@@ -2700,7 +2732,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
             });
 
           } else if (st === 'failed' || st === 'stalled') {
-            stopPoll();
+            finished = true;
+            clearInterval(timer);
             btn.disabled = false;
             btn.innerHTML = SEARCH_ICON;
             var errMsg = cmd.message || FILM_I18N.unknown_error;
@@ -2719,11 +2752,82 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       }, 3000);
     })
     .catch(function () {
+      if (!live()) return;
       btn.disabled = false;
       btn.innerHTML = SEARCH_ICON;
       showSearchFeedback(FILM_I18N.search_network_error, 'danger', false);
     });
+  }
+
+  /* ── Refresh & scan ── */
+  function startMovieRefresh(btn, movieId) {
+    var live = movieGuard();
+    var finished = false;
+    clearInterval(refreshTimer);
+    btn.disabled = true;
+    showSearchFeedback(FILM_I18N.refresh_in_progress, 'info', true);
+
+    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/refresh')
+    .then(function (data) {
+      if (!live()) return;
+      if (!data.ok || !data.cmdId) {
+        btn.disabled = false;
+        showSearchFeedback(FILM_I18N.refresh_launch_error, 'danger', false);
+        return;
+      }
+      var timer = refreshTimer = cmdInterval(function () {
+        ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
+        .then(function (cmd) {
+          if (finished || !live()) return;
+          var st = cmdState(cmd);
+          if (st === 'completed') {
+            finished = true;
+            clearInterval(timer);
+            btn.disabled = false;
+            showSearchFeedback(FILM_I18N.refresh_done, 'success', false);
+            setTimeout(hideSearchFeedback, 4000);
+            movieRefreshed(movieId);
+          } else if (st === 'failed' || st === 'stalled') {
+            finished = true;
+            clearInterval(timer);
+            btn.disabled = false;
+            showSearchFeedback(st === 'stalled' ? FILM_I18N.w_cmd_stalled : FILM_I18N.refresh_failed, st === 'stalled' ? 'warning' : 'danger', false);
+          }
+        });
+      }, 2000);
+    })
+    .catch(function () {
+      if (!live()) return;
+      btn.disabled = false;
+      showSearchFeedback(FILM_I18N.network_error, 'danger', false);
+    });
+  }
+
+  document.getElementById('btn-search').addEventListener('click', function () {
+    if (!currentId) return;
+    document.getElementById('search-feedback').style.display = 'none';
+    startMovieSearch(this, currentId, currentMovie ? currentMovie.title : 'Film');
   });
+
+  document.getElementById('btn-refresh').addEventListener('click', function () {
+    if (!currentId) return;
+    startMovieRefresh(this, currentId);
+  });
+
+  // Fresh details for the open film after "Refresh & scan".
+  function movieRefreshed(movieId) {
+    var live = movieGuard();
+    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/info').then(function(movie) {
+      if (!live() || !movie || !movie.id) return;
+      currentMovie = movie;
+      var card = grid.querySelector('[data-id="' + movieId + '"]');
+      if (card) { try { card.dataset.movie = JSON.stringify(movie); card.dataset.hasFile = movie.hasFile ? '1' : '0'; } catch(e) {} }
+      populateRightCol(currentMovie);
+      showFileActions(currentMovie);
+      fileManagerLoaded = false;
+      loadRenameProposals(movieId);
+    });
+  }
 
   /* ── Interactive search ── */
   document.getElementById('btn-interactive').addEventListener('click', function () {
@@ -2863,54 +2967,6 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
       btn.className = 'btn btn-sm btn-danger py-0 px-2';
       btn.disabled = false;
-    });
-  });
-
-  /* ── Refresh & scan ── */
-  document.getElementById('btn-refresh').addEventListener('click', function () {
-    if (!currentId) return;
-    var btn = this;
-    btn.disabled = true;
-    showSearchFeedback(FILM_I18N.refresh_in_progress, 'info', true);
-
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/refresh')
-    .then(function (data) {
-      if (!data.ok || !data.cmdId) {
-        btn.disabled = false;
-        showSearchFeedback(FILM_I18N.refresh_launch_error, 'danger', false);
-        return;
-      }
-      pollTimer = cmdInterval(function () {
-        ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
-        .then(function (cmd) {
-          var st = cmdState(cmd);
-          if (st === 'completed') {
-            stopPoll();
-            btn.disabled = false;
-            showSearchFeedback(FILM_I18N.refresh_done, 'success', false);
-            setTimeout(hideSearchFeedback, 4000);
-            // Refresh infos du film
-            ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/info').then(function(movie) {
-              if (!movie || !movie.id) return;
-              currentMovie = movie;
-              var card = grid.querySelector('[data-id="' + currentId + '"]');
-              if (card) { try { card.dataset.movie = JSON.stringify(movie); card.dataset.hasFile = movie.hasFile ? '1' : '0'; } catch(e) {} }
-              populateRightCol(currentMovie);
-              showFileActions(currentMovie);
-              fileManagerLoaded = false;
-              loadRenameProposals(currentId);
-            });
-          } else if (st === 'failed' || st === 'stalled') {
-            stopPoll();
-            btn.disabled = false;
-            showSearchFeedback(st === 'stalled' ? FILM_I18N.w_cmd_stalled : FILM_I18N.refresh_failed, st === 'stalled' ? 'warning' : 'danger', false);
-          }
-        });
-      }, 2000);
-    })
-    .catch(function () {
-      btn.disabled = false;
-      showSearchFeedback(FILM_I18N.network_error, 'danger', false);
     });
   });
 
@@ -4973,6 +5029,25 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   });
 
   // ── Renommer ──
+  /* ── Bulk rename previews (tests/js/bulk-rename.test.mjs) ──
+     One request per title. A new run replaces the previous one: its late
+     answers must not add titles that are no longer selected. onDone gets
+     [{ id, proposals, failed }] in selection order, once every answer is in. */
+  var renameRun = 0;
+  function collectRenamePreviews(ids, fetchPreview, onDone) {
+    var run = ++renameRun;
+    var results = [];
+    var pending = ids.length;
+    ids.forEach(function(id, i) {
+      function settle(proposals, failed) {
+        if (run !== renameRun) return;
+        results[i] = { id: id, proposals: proposals || [], failed: failed };
+        if (--pending === 0) onDone(results);
+      }
+      fetchPreview(id).then(function(p) { settle(p, false); }, function() { settle([], true); });
+    });
+  }
+
   var renameMovieIds = [];
   document.getElementById('bulk-btn-rename').addEventListener('click', function() {
     if (!selectedIds.size) return;
@@ -4986,23 +5061,24 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     content.style.display = 'none';
     changes.innerHTML = '';
     okDiv.style.display = 'none';
+    goBtn.disabled = true;
     renameMovieIds = [];
 
-    var ids = Array.from(selectedIds).map(Number);
-    var loaded = 0;
-    var totalChanges = 0;
-    var totalOk = 0;
-    var html = '';
-
-    ids.forEach(function(mid) {
-      var card = grid.querySelector('[data-id="' + mid + '"]');
-      var title = card ? (card.getAttribute('title') || '?') : '?';
-      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + mid + '/rename-preview').then(function(proposals) {
-        loaded++;
-        if (proposals && proposals.length) {
-          renameMovieIds.push(mid);
-          totalChanges += proposals.length;
-          proposals.forEach(function(p) {
+    collectRenamePreviews(Array.from(selectedIds).map(Number), function(mid) {
+      return ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + mid + '/rename-preview');
+    }, function(results) {
+      var totalChanges = 0;
+      var totalOk = 0;
+      var html = '';
+      results.forEach(function(r) {
+        var card = grid.querySelector('[data-id="' + r.id + '"]');
+        var title = card ? (card.getAttribute('title') || '?') : '?';
+        if (r.failed) {
+          html += '<div class="mb-2 text-danger small">' + esc(title) + ' — ' + esc(FILM_I18N.w_network_error) + '</div>';
+        } else if (r.proposals.length) {
+          renameMovieIds.push(r.id);
+          totalChanges += r.proposals.length;
+          r.proposals.forEach(function(p) {
             var oldName = (p.existingPath || '').split('/').pop();
             var newName = (p.newPath || '').split('/').pop();
             html += '<div class="mb-2 p-2 rounded" style="background:rgba(0,0,0,.15);font-size:.78rem;">';
@@ -5014,37 +5090,42 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
         } else {
           totalOk++;
         }
-        if (loaded >= ids.length) {
-          loading.style.display = 'none';
-          content.style.display = '';
-          if (totalOk > 0) {
-            okDiv.style.display = '';
-            document.getElementById('bulk-rename-ok-text').textContent = tpl(FILM_I18N.b_correctly_named_tpl, {COUNT: totalOk});
-          }
-          if (html) {
-            changes.innerHTML = html;
-          }
-          if (!totalChanges) {
-            goBtn.disabled = true;
-            goBtn.textContent = FILM_I18N.b_all_correct;
-          } else {
-            goBtn.disabled = false;
-            goBtn.textContent = tpl(FILM_I18N.b_organise_files_tpl, {COUNT: totalChanges});
-          }
-        }
-      }).catch(function() { loaded++; });
+      });
+      loading.style.display = 'none';
+      content.style.display = '';
+      if (totalOk > 0) {
+        okDiv.style.display = '';
+        document.getElementById('bulk-rename-ok-text').textContent = tpl(FILM_I18N.b_correctly_named_tpl, {COUNT: totalOk});
+      }
+      if (html) {
+        changes.innerHTML = html;
+      }
+      if (!totalChanges) {
+        goBtn.textContent = totalOk === results.length ? FILM_I18N.b_all_correct : FILM_I18N.b_organise;
+      } else {
+        goBtn.disabled = false;
+        goBtn.textContent = tpl(FILM_I18N.b_organise_files_tpl, {COUNT: totalChanges});
+      }
     });
   });
 
   document.getElementById('bulk-rename-go').addEventListener('click', function() {
     if (!renameMovieIds.length) return;
     var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    var ids = renameMovieIds.slice();
     var done = 0;
-    renameMovieIds.forEach(function(mid) {
-      ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + mid + '/rename', {}).then(function() {
-        done++;
-        if (done >= renameMovieIds.length) { btn.disabled = false; btn.innerHTML = FILM_I18N.b_organise; closeBulkModal('modal-bulk-rename'); showPageBanner(tpl(FILM_I18N.w_bulk_rename_ok_tpl, {COUNT: renameMovieIds.length}), 'success'); }
-      }).catch(function() { done++; });
+    var failed = 0;
+    function settle(ok) {
+      done++;
+      if (!ok) failed++;
+      if (done < ids.length) return;
+      btn.disabled = false; btn.innerHTML = FILM_I18N.b_organise; closeBulkModal('modal-bulk-rename');
+      if (failed) showPageBanner(FILM_I18N.w_generic_error, 'danger');
+      else showPageBanner(tpl(FILM_I18N.w_bulk_rename_ok_tpl, {COUNT: ids.length}), 'success');
+    }
+    ids.forEach(function(mid) {
+      ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + mid + '/rename', {})
+        .then(function(d) { settle(!!d && d.ok !== false); }, function() { settle(false); });
     });
   });
 

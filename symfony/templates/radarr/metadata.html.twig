@@ -111,6 +111,7 @@
 <script nonce="{{ csp_nonce() }}">
 (function(){
   var BASE = window.BASE_PATH;
+  var esc = window.escHtml;
   var META_I18N = {
     title_edit_tpl: {{ 'media.arr_admin.metadata.modal_title_edit_tpl'|trans({name: '__NAME__'})|json_encode|raw }},
     fields_title: {{ 'media.arr_admin.metadata.fields_title'|trans|json_encode|raw }},
@@ -144,22 +145,22 @@
       if (field.type === 'checkbox') {
         div.innerHTML = '<div class="form-check form-switch">' +
           '<input class="form-check-input meta-field" type="checkbox" data-idx="' + idx + '" ' + (field.value ? 'checked' : '') + '>' +
-          '<label class="form-check-label">' + (field.label || field.name) + '</label>' +
+          '<label class="form-check-label">' + esc(field.label || field.name) + '</label>' +
           '</div>';
-        if (field.helpText) div.innerHTML += '<small class="text-muted">' + field.helpText + '</small>';
+        if (field.helpText) div.innerHTML += '<small class="text-muted">' + esc(field.helpText) + '</small>';
       } else if (field.type === 'select' && field.selectOptions) {
-        var html = '<label class="form-label fw-medium">' + (field.label || field.name) + '</label>';
+        var html = '<label class="form-label fw-medium">' + esc(field.label || field.name) + '</label>';
         html += '<select class="form-select form-select-sm meta-field" data-idx="' + idx + '">';
         field.selectOptions.forEach(function(opt) {
-          html += '<option value="' + opt.value + '"' + (opt.value == field.value ? ' selected' : '') + '>' + opt.name + '</option>';
+          html += '<option value="' + esc(opt.value) + '"' + (opt.value == field.value ? ' selected' : '') + '>' + esc(opt.name) + '</option>';
         });
         html += '</select>';
-        if (field.helpText) html += '<small class="text-muted">' + field.helpText + '</small>';
+        if (field.helpText) html += '<small class="text-muted">' + esc(field.helpText) + '</small>';
         div.innerHTML = html;
       } else {
-        div.innerHTML = '<label class="form-label fw-medium">' + (field.label || field.name) + '</label>' +
-          '<input type="text" class="form-control form-control-sm meta-field" data-idx="' + idx + '" value="' + (field.value || '') + '">';
-        if (field.helpText) div.innerHTML += '<small class="text-muted">' + field.helpText + '</small>';
+        div.innerHTML = '<label class="form-label fw-medium">' + esc(field.label || field.name) + '</label>' +
+          '<input type="text" class="form-control form-control-sm meta-field" data-idx="' + idx + '" value="' + esc(field.value) + '">' +
+          (field.helpText ? '<small class="text-muted">' + esc(field.helpText) + '</small>' : '');
       }
       container.appendChild(div);
     });

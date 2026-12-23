@@ -320,6 +320,14 @@ decouverte:
   badge_type_film: "Film"
   badge_type_series: "Serie TV"
 media:
+  arr_admin:
+    schema_modal:
+      trigger:
+        on_series_add: "Serie aggiunta"
+        on_series_delete: "Serie eliminata"
+        on_episode_file_delete: "File dell'episodio eliminato"
+        on_episode_file_delete_for_upgrade: "File dell'episodio eliminato (miglioramento)"
+        on_import_complete: "Importazione completata"
   api:
     warning_format: "{message}"
   films:
@@ -343,6 +351,9 @@ prowlarr:
     search_indexer_label: "Indexer"
     search_category_label: "Categoria"
 jellyseerr:
+  settings:
+    services:
+      anime_same_as_standard: "Come le serie standard"
   nav:
     blocklist: "Blocklist"
   index:

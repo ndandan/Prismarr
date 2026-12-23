@@ -201,6 +201,7 @@
         sectionAnime: {{ 'jellyseerr.settings.services.section_anime'|trans|json_encode|raw }},
         animeSeriesType: {{ 'jellyseerr.settings.services.anime_series_type'|trans|json_encode|raw }},
         animeQualityProfile: {{ 'jellyseerr.settings.services.anime_quality_profile'|trans|json_encode|raw }},
+        sameAsStandard: {{ 'jellyseerr.settings.services.anime_same_as_standard'|trans|json_encode|raw }},
         animeRootFolder: {{ 'jellyseerr.settings.services.anime_root_folder'|trans|json_encode|raw }},
         sectionFolders: {{ 'jellyseerr.settings.services.section_folders'|trans|json_encode|raw }},
         autoSeasonFolders: {{ 'jellyseerr.settings.services.auto_season_folders'|trans|json_encode|raw }},
@@ -233,12 +234,32 @@
     function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     var currentType = '';
     var currentId = -1; // -1 = création
+    var currentSrv = {}; // the server as Seerr sent it
+
+    // ── Server payload (tests/js/seerr-services.test.mjs) ──
+    // Seerr replaces the whole server on save, so start from what it sent:
+    // that keeps the options this form doesn't show. A null value means "not
+    // set" and is left out; the id is read-only and goes in the URL.
+    function parseTags(text) {
+        return String(text || '').split(',').map(function(t){ return t.trim(); }).filter(Boolean)
+            .map(function(t){ return isNaN(t) ? t : Number(t); });
+    }
+    function serverPayload(srv, values) {
+        var out = Object.assign({}, srv, values);
+        delete out.id;
+        Object.keys(out).forEach(function(k){ if (out[k] === null || out[k] === undefined) delete out[k]; });
+        return out;
+    }
 
     function makeField(label, id, value, placeholder, type) {
         type = type || 'text';
         return '<div class="col-12 col-sm-6"><label class="form-label small">' + label + '</label><input type="' + type + '" class="form-control form-control-sm" id="' + id + '" value="' + esc(value || '') + '" placeholder="' + esc(placeholder || '') + '"></div>';
     }
-    function makeSelect(label, id, options, selected) {
+    function makeSelect(label, id, options, selected, selectedLabel) {
+        // Keep the current value when the list lacks it (server unreachable, profile removed).
+        if (selected != null && selected !== '' && !options.some(function(o){ return String(o.value) === String(selected); })) {
+            options = options.concat([{ value: selected, label: selectedLabel || selected }]);
+        }
         var h = '<div class="col-12 col-sm-6"><label class="form-label small">' + label + '</label><select class="form-select form-select-sm" id="' + id + '">';
         options.forEach(function(o){ h += '<option value="' + esc(o.value) + '" ' + (String(o.value) === String(selected) ? 'selected' : '') + '>' + esc(o.label) + '</option>'; });
         h += '</select></div>';
@@ -260,6 +281,7 @@
         var folders = isNew ? [] : JSON.parse(trigger.dataset.folders || '[]');
         currentType = trigger.dataset.type;
         currentId = isNew ? -1 : srv.id;
+        currentSrv = srv;
 
         var typeLabel = currentType === 'radarr' ? _I18N.radarrLabel : _I18N.sonarrLabel;
         document.getElementById('js-modal-title').textContent = tpl(isNew ? _I18N.addTitleTpl : _I18N.editTitleTpl, {TYPE: typeLabel});
@@ -306,7 +328,7 @@
 
         // ── Profils ──
         html += sep + sectionTitle(_I18N.sectionProfilesFolders);
-        html += makeSelect(_I18N.qualityProfile, 'js-srv-profile', profOpts, srv.activeProfileId);
+        html += makeSelect(_I18N.qualityProfile, 'js-srv-profile', profOpts, srv.activeProfileId, srv.activeProfileName);
         html += makeSelect(_I18N.rootFolder, 'js-srv-folder', folderOpts, srv.activeDirectory);
 
         if (currentType === 'radarr') {
@@ -322,11 +344,12 @@
             ], srv.seriesType || 'standard');
 
             html += sep + sectionTitle(_I18N.sectionAnime);
+            var sameOpt = [{ value: '', label: _I18N.sameAsStandard }];
             html += makeSelect(_I18N.animeSeriesType, 'js-srv-anime-type', [
                 {value:'standard',label:_I18N.seriesTypeStandard}, {value:'daily',label:_I18N.seriesTypeDaily}, {value:'anime',label:_I18N.seriesTypeAnime}
             ], srv.animeSeriesType || 'anime');
-            html += makeSelect(_I18N.animeQualityProfile, 'js-srv-anime-profile', profOpts, srv.activeAnimeProfileId);
-            html += makeSelect(_I18N.animeRootFolder, 'js-srv-anime-folder', folderOpts, srv.activeAnimeDirectory);
+            html += makeSelect(_I18N.animeQualityProfile, 'js-srv-anime-profile', sameOpt.concat(profOpts), srv.activeAnimeProfileId, srv.activeAnimeProfileName);
+            html += makeSelect(_I18N.animeRootFolder, 'js-srv-anime-folder', sameOpt.concat(folderOpts), srv.activeAnimeDirectory);
         }
 
         // ── Dossiers saison (Sonarr) ──
@@ -364,6 +387,7 @@
     document.getElementById('js-modal-save').addEventListener('click', function(){
         var btn = this;
         var profileSel = document.getElementById('js-srv-profile');
+        if (profileSel.selectedIndex < 0) return; // no profile loaded: nothing valid to save
         var payload = {
             name: document.getElementById('js-srv-name').value,
             hostname: document.getElementById('js-srv-host').value,
@@ -380,7 +404,7 @@
             preventSearch: !document.getElementById('js-srv-search').checked,
             syncEnabled: document.getElementById('js-srv-sync').checked,
             tagRequests: document.getElementById('js-srv-tag-req').checked,
-            tags: document.getElementById('js-srv-tags').value ? document.getElementById('js-srv-tags').value.split(',').map(function(t){return t.trim();}).filter(Boolean) : []
+            tags: parseTags(document.getElementById('js-srv-tags').value)
         };
 
         if (currentType === 'radarr') {
@@ -392,13 +416,14 @@
             var animeProfileSel = document.getElementById('js-srv-anime-profile');
             payload.seriesType = document.getElementById('js-srv-series-type').value;
             payload.animeSeriesType = document.getElementById('js-srv-anime-type').value;
-            payload.activeAnimeProfileId = parseInt(animeProfileSel.value);
-            payload.activeAnimeProfileName = animeProfileSel.options[animeProfileSel.selectedIndex].text;
-            payload.activeAnimeDirectory = document.getElementById('js-srv-anime-folder').value;
+            // Empty = same as the standard series.
+            payload.activeAnimeProfileId = animeProfileSel.value ? parseInt(animeProfileSel.value) : null;
+            payload.activeAnimeProfileName = animeProfileSel.value ? animeProfileSel.options[animeProfileSel.selectedIndex].text : null;
+            payload.activeAnimeDirectory = document.getElementById('js-srv-anime-folder').value || null;
             payload.enableSeasonFolders = document.getElementById('js-srv-season-folders').checked;
-            payload.animeTags = document.getElementById('js-srv-anime-tags').value ? document.getElementById('js-srv-anime-tags').value.split(',').map(function(t){return t.trim();}).filter(Boolean) : [];
-            payload.activeLanguageProfileId = 2;
-            payload.activeAnimeLanguageProfileId = 2;
+            payload.animeTags = parseTags(document.getElementById('js-srv-anime-tags').value);
+            payload.activeLanguageProfileId = currentSrv.activeLanguageProfileId || 2;
+            payload.activeAnimeLanguageProfileId = currentSrv.activeAnimeLanguageProfileId || 2;
         }
 
         btn.disabled = true; btn.innerHTML = '<div class="spinner-border spinner-border-sm" style="width:14px;height:14px;"></div>';
@@ -408,7 +433,7 @@
         fetch(saveUrl, {
             method:'POST', credentials:'same-origin',
             headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
-            body: JSON.stringify(payload)
+            body: JSON.stringify(serverPayload(currentSrv, payload))
         })
         .then(function(r){ return r.json(); })
         .then(function(d){ if (d.ok) window.location.reload(); else { btn.disabled=false; btn.textContent=_I18N.error; } })
@@ -452,12 +477,12 @@
                 var animeFolderSel = document.getElementById('js-srv-anime-folder');
                 if (animeProfileSel && d.data.profiles) {
                     var prev = animeProfileSel.value;
-                    animeProfileSel.innerHTML = '';
+                    animeProfileSel.innerHTML = '<option value="">' + esc(_I18N.sameAsStandard) + '</option>';
                     d.data.profiles.forEach(function(p){ var o = document.createElement('option'); o.value = p.id; o.textContent = p.name; if (String(p.id) === prev) o.selected = true; animeProfileSel.appendChild(o); });
                 }
                 if (animeFolderSel && d.data.rootFolders) {
                     var prev2 = animeFolderSel.value;
-                    animeFolderSel.innerHTML = '';
+                    animeFolderSel.innerHTML = '<option value="">' + esc(_I18N.sameAsStandard) + '</option>';
                     d.data.rootFolders.forEach(function(f){ var o = document.createElement('option'); o.value = f.path; o.textContent = f.path; if (f.path === prev2) o.selected = true; animeFolderSel.appendChild(o); });
                 }
             } else {

@@ -28,6 +28,7 @@
 {% endblock %}
 
 {% block body %}
+{% import 'radarr/_select_macros.html.twig' as sel %}
 <div class="page-header d-print-none">
   <div class="container-xl">
     <div class="row g-2 align-items-center">
@@ -126,6 +127,7 @@
       <div class="setting-label">{{ 'media.arr_admin.settings.security.authentication'|trans }}</div>
       <div class="setting-field">
         <select name="authenticationMethod" class="form-select form-select-sm" style="max-width:300px;">
+          {{ sel.current(hostConfig.authenticationMethod ?? '', ['none', 'basic', 'forms', 'external']) }}
           <option value="none" {{ (hostConfig.authenticationMethod ?? '') == 'none' ? 'selected' }}>{{ 'media.arr_admin.settings.security.auth_none'|trans }}</option>
           <option value="basic" {{ (hostConfig.authenticationMethod ?? '') == 'basic' ? 'selected' }}>{{ 'media.arr_admin.settings.security.auth_basic'|trans }}</option>
           <option value="forms" {{ (hostConfig.authenticationMethod ?? '') == 'forms' ? 'selected' }}>{{ 'media.arr_admin.settings.security.auth_forms'|trans }}</option>
@@ -137,6 +139,7 @@
       <div class="setting-label">{{ 'media.arr_admin.settings.security.auth_required'|trans }}</div>
       <div class="setting-field">
         <select name="authenticationRequired" class="form-select form-select-sm" style="max-width:300px;">
+          {{ sel.current(hostConfig.authenticationRequired ?? '', ['enabled', 'disabledForLocalAddresses']) }}
           <option value="enabled" {{ (hostConfig.authenticationRequired ?? '') == 'enabled' ? 'selected' }}>{{ 'media.arr_admin.settings.security.required_enabled'|trans }}</option>
           <option value="disabledForLocalAddresses" {{ (hostConfig.authenticationRequired ?? '') == 'disabledForLocalAddresses' ? 'selected' }}>{{ 'media.arr_admin.settings.security.required_disabled_local'|trans }}</option>
         </select>
@@ -178,6 +181,7 @@
       <div class="setting-label">{{ 'media.arr_admin.settings.security.certificate_validation'|trans }}</div>
       <div class="setting-field">
         <select name="certificateValidation" class="form-select form-select-sm" style="max-width:300px;">
+          {{ sel.current(hostConfig.certificateValidation ?? '', ['enabled', 'disabledForLocalAddresses', 'disabled']) }}
           <option value="enabled" {{ (hostConfig.certificateValidation ?? '') == 'enabled' ? 'selected' }}>{{ 'media.arr_admin.settings.security.cert_enabled'|trans }}</option>
           <option value="disabledForLocalAddresses" {{ (hostConfig.certificateValidation ?? '') == 'disabledForLocalAddresses' ? 'selected' }}>{{ 'media.arr_admin.settings.security.cert_disabled_local'|trans }}</option>
           <option value="disabled" {{ (hostConfig.certificateValidation ?? '') == 'disabled' ? 'selected' }}>{{ 'media.arr_admin.settings.security.cert_disabled'|trans }}</option>
@@ -203,6 +207,7 @@
       <div class="setting-label">{{ 'media.arr_admin.settings.proxy.type'|trans }}</div>
       <div class="setting-field">
         <select name="proxyType" class="form-select form-select-sm" style="max-width:180px;">
+          {{ sel.current(hostConfig.proxyType ?? '', ['http', 'socks4', 'socks5']) }}
           <option value="http" {{ (hostConfig.proxyType ?? '') == 'http' ? 'selected' }}>HTTP(S)</option>
           <option value="socks4" {{ (hostConfig.proxyType ?? '') == 'socks4' ? 'selected' }}>Socks4</option>
           <option value="socks5" {{ (hostConfig.proxyType ?? '') == 'socks5' ? 'selected' }}>Socks5</option>
@@ -258,6 +263,7 @@
       <div class="setting-label">{{ 'media.arr_admin.settings.logging.level'|trans }}</div>
       <div class="setting-field">
         <select name="logLevel" class="form-select form-select-sm" style="max-width:180px;">
+          {{ sel.current(hostConfig.logLevel ?? '', ['info', 'debug', 'trace']) }}
           <option value="info" {{ (hostConfig.logLevel ?? '') == 'info' ? 'selected' }}>{{ 'media.arr_admin.settings.logging.level_info'|trans }}</option>
           <option value="debug" {{ (hostConfig.logLevel ?? '') == 'debug' ? 'selected' }}>{{ 'media.arr_admin.settings.logging.level_debug'|trans }}</option>
           <option value="trace" {{ (hostConfig.logLevel ?? '') == 'trace' ? 'selected' }}>{{ 'media.arr_admin.settings.logging.level_trace'|trans }}</option>
