@@ -109,6 +109,37 @@ class FalseSuccessTest extends AbstractWebTestCase
         $this->assertSelectorTextContains('.alert-danger', 'password');
     }
 
+    /** @return iterable<string, array{string, string, string}> */
+    public static function origins(): iterable
+    {
+        yield 'other port'         => ['https://bob:pw@h.lan:9696', 'https://h.lan:1234', 'https://h.lan:1234'];
+        yield 'https to http'      => ['https://bob:pw@h.lan', 'http://h.lan', 'http://h.lan'];
+        yield 'other host'         => ['https://bob:pw@h.lan', 'https://evil.lan', 'https://evil.lan'];
+        yield 'default port'       => ['https://bob:pw@h.lan', 'HTTPS://H.lan:443/x', 'HTTPS://bob:pw@H.lan:443/x'];
+        yield 'its own login'      => ['https://bob:pw@h.lan', 'https://amy:x@h.lan', 'https://amy:x@h.lan'];
+        yield 'nothing stored'     => ['https://h.lan', 'https://h.lan/y', 'https://h.lan/y'];
+    }
+
+    /** A stored login only goes back to the exact server it was for. */
+    #[DataProvider('origins')]
+    public function testImportedUrlsGetTheStoredLoginOnlyForTheSameOrigin(string $stored, string $imported, string $expected): void
+    {
+        $m = new \ReflectionMethod(\App\Controller\AdminSettingsController::class, 'withCredentialsOf');
+        $this->assertSame($expected, $m->invoke(null, $imported, $stored));
+    }
+
+    public function testAnImportThatDropsAStoredLoginSaysSo(): void
+    {
+        $this->em()->persist(new Setting('prowlarr_url', 'https://bob:pw@prowlarr.lan'));
+        $this->em()->flush();
+        $token = $this->client->request('GET', '/admin/settings')->filter('form[action$="/settings/import"]')->form()['_csrf_token']->getValue();
+        $tmp = (string) tempnam(sys_get_temp_dir(), 'exp');
+        file_put_contents($tmp, json_encode(['prismarr_export_version' => 2, 'settings' => ['prowlarr_url' => 'http://prowlarr.lan'], 'instances' => []]));
+        $this->client->request('POST', '/admin/settings/import', ['_csrf_token' => $token], ['config' => new UploadedFile($tmp, 'e.json', 'application/json', test: true)]);
+        $this->client->followRedirect();
+        $this->assertSelectorTextContains('.alert-warning', 're-enter it');
+    }
+
     public function testAnExpiredSettingsFormIsReported(): void
     {
         $this->client->request('POST', '/admin/settings', ['_csrf_token' => 'stale']);

@@ -1798,6 +1798,9 @@ class AdminSettingsController extends AbstractController
                     // send it there). The admin re-enters the key.
                     $current = $this->config->get($name);
                     $str = self::withCredentialsOf($str, $current);
+                    if (self::losesLogin($current, $str)) {
+                        $droppedSecrets++;
+                    }
                     if (is_string($current) && $current !== '' && !self::sameHost($current, $str)) {
                         foreach ($this->secretKeysOfServiceUrl($name) as $secretKey) {
                             $toApply[$secretKey] = null;
@@ -1862,6 +1865,9 @@ class AdminSettingsController extends AbstractController
                         // S2: captured BEFORE update() rewrites the URL.
                         $hostChanged = !self::sameHost($existing->getUrl(), $url);
                         $url = self::withCredentialsOf($url, $existing->getUrl());
+                        if (self::losesLogin($existing->getUrl(), $url)) {
+                            $droppedSecrets++;
+                        }
                         $this->instances->update(
                             $existing,
                             $name,
@@ -1980,16 +1986,39 @@ class AdminSettingsController extends AbstractController
 
     /**
      * The export has no credentials in its URLs: importing one for the same
-     * host keeps the stored ones, like the API keys.
+     * server keeps the stored ones. Same scheme, host and port: a login must
+     * not follow the URL to another service, or onto plain http.
      */
     private static function withCredentialsOf(string $url, ?string $stored): string
     {
-        if ($stored === null || !self::sameHost($stored, $url)
+        if ($stored === null || !self::sameOrigin($stored, $url)
             || preg_match(self::URL_CREDENTIALS, $stored, $m) !== 1 || preg_match(self::URL_CREDENTIALS, $url) === 1) {
             return $url;
         }
 
         return (string) preg_replace_callback('~^(\s*[a-z][a-z0-9+.-]*://)~i', static fn (array $x): string => $x[1] . $m[2], $url);
+    }
+
+    /** The stored login was for the same host but didn't go with the new URL: the admin is told. */
+    private static function losesLogin(?string $stored, string $url): bool
+    {
+        return $stored !== null && self::sameHost($stored, $url)
+            && preg_match(self::URL_CREDENTIALS, $stored) === 1 && preg_match(self::URL_CREDENTIALS, $url) !== 1;
+    }
+
+    private static function sameOrigin(string $a, string $b): bool
+    {
+        $origin = static function (string $url): ?array {
+            $p = parse_url(trim($url));
+            if (!is_array($p) || !isset($p['scheme'], $p['host'])) {
+                return null;
+            }
+            $scheme = strtolower($p['scheme']);
+
+            return [$scheme, strtolower($p['host']), $p['port'] ?? ($scheme === 'https' ? 443 : 80)];
+        };
+
+        return $origin($a) !== null && $origin($a) === $origin($b);
     }
 
     /** Case-insensitive host comparison of two service URLs (port and path ignored). */
