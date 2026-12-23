@@ -323,6 +323,10 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
   </div>
   {% endif %}
 
+  {% if history_failed ?? false %}
+  <div class="text-secondary small mt-3" data-usenet-history-error>{{ 'usenet.history.recent_failed'|trans }}</div>
+  {% endif %}
+
   {# ─── Bulk action bar ─────────────────────────────────────────── #}
   <div class="usenet-bulk-bar" data-usenet-bulk-bar>
     <span class="fw-bold" data-usenet-bulk-count></span>

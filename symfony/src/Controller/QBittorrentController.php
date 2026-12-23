@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
 use App\Service\Media\GluetunClient;
 use App\Service\Media\QBittorrentClient;
@@ -22,6 +23,7 @@ use App\Service\HealthService;
 class QBittorrentController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     public function __construct(
         private readonly QBittorrentClient $qbt,
@@ -107,6 +109,7 @@ class QBittorrentController extends AbstractController
                 // Fast initial render: the 50 most recent (default sort).
                 // JS refresh every 2s then replaces it based on user preferences (server-side pagination).
                 $all        = $this->qbt->getTorrents();
+                $error      = $this->readFailed($all, $this->qbt);
                 $torrents   = array_slice($all, 0, 50);
                 $stats      = $this->qbt->getStats($all);
                 $categories = $this->qbt->getCategories();

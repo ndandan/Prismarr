@@ -5,6 +5,7 @@ namespace App\Service\Media\Usenet;
 use App\Service\Http\ConcurrentCurl;
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
+use App\Service\Media\OpenCircuitErrorTrait;
 use App\Service\Media\ServiceHealthCache;
 use Psr\Log\LoggerInterface;
 
@@ -20,6 +21,8 @@ use Psr\Log\LoggerInterface;
  */
 class NzbgetClient implements UsenetClientInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE     = 'NZBGet';
     private const SERVICE_KEY = 'nzbget';
 
@@ -92,7 +95,8 @@ class NzbgetClient implements UsenetClientInterface
     public function getQueue(): UsenetQueueSnapshot
     {
         $groups = $this->rpc('listgroups', [0]);
-        $status = $this->rpc('status');
+        // A status that works would clear the error of a list that failed.
+        $status = is_array($groups) ? $this->rpc('status') : null;
         if (!is_array($groups) || !is_array($status)) {
             return UsenetQueueSnapshot::empty();
         }
@@ -365,7 +369,10 @@ class NzbgetClient implements UsenetClientInterface
      */
     protected function rpc(string $method, array $params = []): mixed
     {
-        if ($this->isBrokenOrDown()) return null;
+        if ($this->isBrokenOrDown()) {
+            $this->recordOpenCircuit('POST', $method);
+            return null;
+        }
         $this->lastError = null;
         $this->ensureConfig();
 

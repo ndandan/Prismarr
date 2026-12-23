@@ -8,6 +8,7 @@ use App\Service\Media\JellyseerrClient;
 use App\Service\Media\ProwlarrClient;
 use App\Service\Media\QBittorrentClient;
 use App\Service\Media\RadarrClient;
+use App\Service\Media\ServiceHealthCache;
 use App\Service\Media\SonarrClient;
 use App\Service\Media\TransmissionClient;
 use App\Service\Media\Usenet\UsenetClientInterface;
@@ -74,6 +75,11 @@ trait ApiClientErrorTrait
                 'path'      => null,
                 'method'    => null,
             ], $statusCode);
+        }
+
+        // An open breaker's message is for logs: the caller's (translated) text says more.
+        if ($fallback !== null && $err['message'] === ServiceHealthCache::OPEN_CIRCUIT) {
+            $err['message'] = $fallback;
         }
 
         return new JsonResponse([

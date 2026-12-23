@@ -10,6 +10,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 class JellyseerrClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE = 'Jellyseerr';
     private const SERVICE_KEY = 'jellyseerr';
 
@@ -626,10 +628,10 @@ class JellyseerrClient implements ResetInterface
     private function get(string $path, array $params = []): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('GET', $path);
             // C1 (review 2026-11-06): record WHY the call was skipped so the
             // controllers can tell "outage" from "genuinely empty".
             $this->serviceUnavailable = true;
-            $this->recordError('GET', $path, 0, '', 'circuit open — Jellyseerr was unreachable moments ago, retrying shortly');
             return null;
         }
         if ($this->serviceUnavailable) {
@@ -674,8 +676,8 @@ class JellyseerrClient implements ResetInterface
     private function delete(string $path, array $params = []): bool
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('DELETE', $path);
             $this->serviceUnavailable = true;
-            $this->recordError('DELETE', $path, 0, '', 'circuit open — Jellyseerr was unreachable moments ago, retrying shortly');
             return false;
         }
         if ($this->serviceUnavailable) {
@@ -718,8 +720,8 @@ class JellyseerrClient implements ResetInterface
     private function request(string $method, string $path, array $params, array $body): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit($method, $path);
             $this->serviceUnavailable = true;
-            $this->recordError($method, $path, 0, '', 'circuit open — Jellyseerr was unreachable moments ago, retrying shortly');
             return null;
         }
         if ($this->serviceUnavailable) {

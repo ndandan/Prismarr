@@ -5,6 +5,7 @@ namespace App\Service\Media\Usenet;
 use App\Service\Http\ConcurrentCurl;
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
+use App\Service\Media\OpenCircuitErrorTrait;
 use App\Service\Media\ServiceHealthCache;
 use Psr\Log\LoggerInterface;
 
@@ -21,6 +22,8 @@ use Psr\Log\LoggerInterface;
  */
 class SabnzbdClient implements UsenetClientInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE     = 'SABnzbd';
     private const SERVICE_KEY = 'sabnzbd';
 
@@ -232,7 +235,10 @@ class SabnzbdClient implements UsenetClientInterface
     public function addNzbFromFiles(array $files, ?string $category = null): bool
     {
         if ($files === []) return false;
-        if ($this->isBrokenOrDown()) return false;
+        if ($this->isBrokenOrDown()) {
+            $this->recordOpenCircuit('POST', 'addfile');
+            return false;
+        }
         $this->ensureConfig();
 
         $ok = true;
@@ -350,7 +356,10 @@ class SabnzbdClient implements UsenetClientInterface
      */
     protected function call(array $params): array
     {
-        if ($this->isBrokenOrDown()) return [];
+        if ($this->isBrokenOrDown()) {
+            $this->recordOpenCircuit('GET', $params['mode'] ?? '');
+            return [];
+        }
         $this->lastError = null;
         $this->ensureConfig();
 

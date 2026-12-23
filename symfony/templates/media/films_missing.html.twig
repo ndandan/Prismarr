@@ -29,6 +29,7 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Radarr', reason: 'unreachable'} %}{% endif %}
 
 {# Bandeau progression #}
 <div id="page-banner" class="alert d-none mb-3"></div>
@@ -118,7 +119,7 @@
         </tr>
       {% else %}
         <tr>
-          <td colspan="7" class="text-center text-muted py-4">{{ 'media.films_missing.empty'|trans }}</td>
+          <td colspan="7" class="text-center text-muted py-4">{% if not (error ?? false) %}{{ 'media.films_missing.empty'|trans }}{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

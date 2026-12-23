@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
 use App\Service\Media\TorrentResolverService;
 use App\Service\Media\TransmissionClient;
@@ -21,6 +22,7 @@ use App\Service\HealthService;
 class TransmissionController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     public function __construct(
         private readonly TransmissionClient $transmission,
@@ -77,6 +79,7 @@ class TransmissionController extends AbstractController
                 $error = true;
             } else {
                 $all      = $this->transmission->getTorrents();
+                $error      = $this->readFailed($all, $this->transmission);
                 $torrents = array_slice($all, 0, 50);
                 $stats    = $this->transmission->getStats($all);
                 // Transmission has no label-listing RPC — derive the category

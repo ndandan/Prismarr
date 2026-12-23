@@ -11,6 +11,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 class ProwlarrClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE = 'Prowlarr';
     private const SERVICE_KEY = 'prowlarr';
 
@@ -642,6 +644,7 @@ class ProwlarrClient implements ResetInterface
     private function get(string $path, array $params = [], string $rawQuery = '', int $timeout = 8): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('GET', $path);
             $this->serviceUnavailable = true;
             return null;
         }
@@ -686,6 +689,7 @@ class ProwlarrClient implements ResetInterface
     private function request(string $method, string $path, array $params = [], array $body = []): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit($method, $path);
             $this->serviceUnavailable = true;
             return null;
         }
@@ -729,6 +733,7 @@ class ProwlarrClient implements ResetInterface
     private function requestWithError(string $method, string $path, array $body): array
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit($method, $path);
             $this->serviceUnavailable = true;
             return ['ok' => false, 'error' => 'Service unavailable (circuit breaker open)', 'code' => 0];
         }
@@ -776,6 +781,7 @@ class ProwlarrClient implements ResetInterface
     private function deleteWithBody(string $path, array $body): bool
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('DELETE', $path);
             $this->serviceUnavailable = true;
             return false;
         }
@@ -815,6 +821,7 @@ class ProwlarrClient implements ResetInterface
     private function delete(string $path): bool
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('DELETE', $path);
             $this->serviceUnavailable = true;
             return false;
         }

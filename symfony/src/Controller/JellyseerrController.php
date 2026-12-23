@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
 use App\Service\Media\JellyseerrClient;
 use App\Twig\SeerrAvatarExtension;
@@ -23,6 +24,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class JellyseerrController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     private const VALID_FILTERS = ['all', 'pending', 'approved', 'processing', 'available', 'partial', 'unavailable', 'failed'];
     private const ISSUE_FILTERS = ['open', 'resolved', 'all'];
@@ -85,6 +87,7 @@ class JellyseerrController extends AbstractController
                 // Filters not supported by the API → load all and filter in PHP
                 $allData = $this->jellyseerr->getRequests(500, 0, $apiFilter, $apiSort);
                 $results = $allData['results'] ?? [];
+                $error   = $this->readFailed($results, $this->jellyseerr);
 
                 // Filter by type (movie/tv)
                 if (in_array($type, ['movie', 'tv'], true)) {
@@ -103,7 +106,8 @@ class JellyseerrController extends AbstractController
                     'results'  => array_slice($filtered, $skip, $take),
                 ];
             } elseif (!$error) {
-                $data = $this->jellyseerr->getRequests($take, $skip, $apiFilter, $apiSort);
+                $data  = $this->jellyseerr->getRequests($take, $skip, $apiFilter, $apiSort);
+                $error = $this->readFailed($data['results'] ?? [], $this->jellyseerr);
             }
 
             if (!$error) {
@@ -197,6 +201,7 @@ class JellyseerrController extends AbstractController
                 if ($pages >= 1 && $page > $pages && ($data['results'] ?? []) === []) {
                     return $this->redirectToRoute('jellyseerr_issues', ['filter' => $filter, 'sort' => $sort, 'page' => $pages]);
                 }
+                $error    = $this->readFailed($data['results'] ?? [], $this->jellyseerr);
                 $counts   = $this->jellyseerr->getIssueCount();
                 // Several issues often point at the same title: look each
                 // one up once per page. Local, not a property — controllers
@@ -395,6 +400,7 @@ class JellyseerrController extends AbstractController
         try {
             $data   = $this->jellyseerr->getUsers(100, 0);
             $users  = $data['results'] ?? [];
+            $error  = $this->readFailed($users, $this->jellyseerr);
             $counts = $this->jellyseerr->getRequestCount();
 
             // Enrich with quotas
@@ -425,6 +431,9 @@ class JellyseerrController extends AbstractController
 
         $user = $this->jellyseerr->getUser($id);
         if (!$user) {
+            if ((int) ($this->jellyseerr->getLastError()['code'] ?? 404) !== 404) {
+                return $this->redirectToRoute('jellyseerr_users'); // an outage: that page says so
+            }
             throw $this->createNotFoundException($this->translator->trans('jellyseerr.api.user_not_found'));
         }
 

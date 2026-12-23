@@ -36,6 +36,8 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class TracearrClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     /** Short slug — circuit-breaker key + HealthService service id. */
     public const SERVICE = 'tracearr';
 
@@ -172,7 +174,9 @@ class TracearrClient implements ResetInterface
             return self::normalizeStats([], []);
         }
         $overview = $this->request('/stats');
-        $today    = $this->request('/stats/today', ['timezone' => self::timezone()]);
+        // Without the first answer the second adds nothing.
+        $today    = $overview !== null && $overview['ok']
+            ? $this->optional(fn (): ?array => $this->request('/stats/today', ['timezone' => self::timezone()])) : null;
 
         return self::normalizeStats(
             $overview !== null && $overview['ok'] ? $overview['data'] : [],
@@ -260,7 +264,7 @@ class TracearrClient implements ResetInterface
         }
 
         $fetch = function () use ($mediaId): ?int {
-            $resp = $this->request('/media/' . $mediaId, [], self::API_BASE_V2);
+            $resp = $this->optional(fn (): ?array => $this->request('/media/' . $mediaId, [], self::API_BASE_V2));
             if ($resp === null || $resp['ok'] !== true || ($resp['data']['media_type'] ?? null) !== 'show') {
                 return null;
             }
@@ -299,7 +303,7 @@ class TracearrClient implements ResetInterface
         $lastSeen = [];
         foreach (self::rows($resp['data']['data'] ?? null) as $u) {
             if (self::str($u['lastActivityAt'] ?? null) === null) {
-                $history  = $this->request('/history', ['page' => '1', 'pageSize' => '100']);
+                $history  = $this->optional(fn (): ?array => $this->request('/history', ['page' => '1', 'pageSize' => '100']));
                 $lastSeen = $history !== null && $history['ok'] ? self::lastSeenByUser($history['data']) : [];
                 break;
             }
@@ -931,6 +935,7 @@ class TracearrClient implements ResetInterface
     private function request(string $path, array $query = [], string $apiBase = self::API_BASE): ?array
     {
         if ($this->health?->isDown(self::SERVICE)) {
+            $this->recordOpenCircuit('GET', $path);
             return null;
         }
 
@@ -1020,6 +1025,21 @@ class TracearrClient implements ResetInterface
         if ($resp !== null) {
             $this->v2 = true;
         }
+        return $resp;
+    }
+
+    /**
+     * A detail the caller can do without: getLastError() keeps describing the main read.
+     *
+     * @param callable(): (array{ok: bool, data: array<string, mixed>}|null) $call
+     * @return array{ok: bool, data: array<string, mixed>}|null
+     */
+    private function optional(callable $call): ?array
+    {
+        $before = $this->lastError;
+        $resp = $call();
+        $this->lastError = $before;
+
         return $resp;
     }
 

@@ -24,6 +24,8 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class BazarrClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     /** Short slug — circuit-breaker key + HealthService service id. */
     public const SERVICE = 'bazarr';
 
@@ -478,20 +480,11 @@ class BazarrClient implements ResetInterface
         // Circuit breaker: skip the call entirely if Bazarr was just seen
         // down — a widget poll would otherwise stack connect timeouts.
         if ($this->health?->isDown(self::SERVICE)) {
-            // Record a structured error so callers can tell "skipped, the host
-            // was just down" apart from "never called" (getLastError() === null
-            // is what jsonClientError() and BazarrSubtitleIndex's cache-on-
-            // success check both key on). Deliberately NOT logged: badge
-            // rendering can enter this branch dozens of times per page during
-            // a down window, and the failure that opened the breaker was
-            // already logged once by recordError().
+            $this->recordOpenCircuit($method, $path);
+            // Lets callers tell "skipped, the host was just down" apart from
+            // "never called" (getLastError() === null is what jsonClientError()
+            // and BazarrSubtitleIndex's cache-on-success check both key on).
             $this->lastErrorTimedOut = false;
-            $this->lastError = [
-                'code'    => 0,
-                'method'  => $method,
-                'path'    => $path,
-                'message' => 'circuit open — Bazarr was unreachable moments ago, retrying shortly',
-            ];
             return null;
         }
 

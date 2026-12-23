@@ -23,6 +23,7 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Sonarr', reason: 'unreachable'} %}{% endif %}
 
 {% set records = blocklist.records ?? [] %}
 
@@ -58,7 +59,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="text-center text-muted py-4">{{ 'media.series_blocklist.empty'|trans }}</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">{% if not (error ?? false) %}{{ 'media.series_blocklist.empty'|trans }}{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

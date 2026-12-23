@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
 use App\Service\HealthService;
 use App\Service\Media\GluetunClient;
@@ -58,6 +59,8 @@ class UsenetController extends AbstractController
     {
         return 'usenet.recent_history.' . $client;
     }
+
+    use OutageTrait;
 
     public function __construct(
         private readonly SabnzbdClient $sabnzbd,
@@ -180,6 +183,7 @@ class UsenetController extends AbstractController
         // window.
         $recentHistory = [];
         $historyTotal  = 0;
+        $historyFailed = false;
         if ($reason === null) {
             try {
                 $hist = $this->cache->get(
@@ -191,6 +195,8 @@ class UsenetController extends AbstractController
                     },
                 );
                 $recentHistory = $hist['items'];
+                // Not the page's banner: the queue above may work fine.
+                $historyFailed = $this->readFailed($recentHistory, $this->client($client));
                 $historyTotal  = $hist['total'];
             } catch (\Throwable $e) {
                 $this->logger->warning('Usenet recent history failed', [
@@ -220,6 +226,7 @@ class UsenetController extends AbstractController
             'categories'     => $categories,
             'recent_history' => $recentHistory,
             'history_total'  => $historyTotal,
+            'history_failed' => $historyFailed,
         ]);
     }
 
@@ -246,6 +253,7 @@ class UsenetController extends AbstractController
             $usenet = $this->client($client);
             $result = $usenet->getHistoryPage(($page - 1) * $perPage, $perPage);
             $total  = $result['total'];
+            $error  = $this->readFailed($result['items'], $usenet);
             // Clamp a past-the-end page back to the last real page so the UI
             // doesn't show "Page 99999 of 3" with an empty list.
             $lastPage = max(1, (int) ceil($total / $perPage));

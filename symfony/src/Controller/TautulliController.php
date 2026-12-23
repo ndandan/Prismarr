@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Controller\Concerns\OutageTrait;
 use App\Service\Media\TautulliClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -30,6 +31,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/tautulli', name: 'app_tautulli_')]
 class TautulliController extends AbstractController
 {
+    use OutageTrait;
+
     public function __construct(
         private readonly TautulliClient $tautulli,
     ) {}
@@ -187,6 +190,9 @@ class TautulliController extends AbstractController
         } catch (\Throwable) {
             $stats = TautulliClient::normalizeHomeStats([]);
         }
+        if (($reason = $this->panelError($this->tautulli)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tautulli', 'reason' => $reason]);
+        }
         return $this->render('tautulli/_stats.html.twig', ['stats' => $stats, 'metric' => $metric]);
     }
 
@@ -202,7 +208,7 @@ class TautulliController extends AbstractController
             $data = $mode === 'stream'
                 ? $this->tautulli->getPlaysByStreamType($range, $metric, $user)
                 : $this->tautulli->getPlaysByDate($range, $metric, $user);
-            return $this->json($data);
+            return $this->chart($data);
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
         }
@@ -213,7 +219,7 @@ class TautulliController extends AbstractController
     public function apiActivityHour(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getPlaysByHourOfDay(
+            return $this->chart($this->tautulli->getPlaysByHourOfDay(
                 (int) $request->query->get('range', 30), self::metric($request), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -225,7 +231,7 @@ class TautulliController extends AbstractController
     public function apiActivityDow(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getPlaysByDayOfWeek(
+            return $this->chart($this->tautulli->getPlaysByDayOfWeek(
                 (int) $request->query->get('range', 30), self::metric($request), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -237,7 +243,7 @@ class TautulliController extends AbstractController
     public function apiClientsStreamType(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getStreamTypeByPlatform(
+            return $this->chart($this->tautulli->getStreamTypeByPlatform(
                 (int) $request->query->get('range', 30), self::metric($request), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -249,7 +255,7 @@ class TautulliController extends AbstractController
     public function apiPlaysSourceRes(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getPlaysBySourceResolution(
+            return $this->chart($this->tautulli->getPlaysBySourceResolution(
                 (int) $request->query->get('range', 30), self::metric($request), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -261,7 +267,7 @@ class TautulliController extends AbstractController
     public function apiPlaysStreamRes(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getPlaysByStreamResolution(
+            return $this->chart($this->tautulli->getPlaysByStreamResolution(
                 (int) $request->query->get('range', 30), self::metric($request), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -273,7 +279,7 @@ class TautulliController extends AbstractController
     public function apiUsersStreamType(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getStreamTypeByUser(
+            return $this->chart($this->tautulli->getStreamTypeByUser(
                 (int) $request->query->get('range', 30), self::metric($request), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -285,7 +291,7 @@ class TautulliController extends AbstractController
     public function apiConcurrent(Request $request): JsonResponse
     {
         try {
-            return $this->json($this->tautulli->getConcurrentStreams(
+            return $this->chart($this->tautulli->getConcurrentStreams(
                 (int) $request->query->get('range', 30), self::userId($request)));
         } catch (\Throwable) {
             return $this->json(['categories' => [], 'series' => []]);
@@ -305,6 +311,9 @@ class TautulliController extends AbstractController
         } catch (\Throwable) {
             $rows = [];
         }
+        if (($reason = $this->panelError($this->tautulli)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tautulli', 'reason' => $reason]);
+        }
         return $this->render('tautulli/_history_rows.html.twig', ['plex_history' => $rows]);
     }
 
@@ -317,6 +326,9 @@ class TautulliController extends AbstractController
         } catch (\Throwable) {
             $libraries = [];
         }
+        if (($reason = $this->panelError($this->tautulli)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tautulli', 'reason' => $reason]);
+        }
         return $this->render('tautulli/_libraries.html.twig', ['libraries' => $libraries]);
     }
 
@@ -328,6 +340,9 @@ class TautulliController extends AbstractController
             $users = $this->tautulli->getUsersTable();
         } catch (\Throwable) {
             $users = [];
+        }
+        if (($reason = $this->panelError($this->tautulli)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tautulli', 'reason' => $reason]);
         }
         return $this->render('tautulli/_users.html.twig', ['users' => $users]);
     }
@@ -343,4 +358,16 @@ class TautulliController extends AbstractController
         }
     }
 
+
+    /**
+     * Chart data, plus `error` when it is empty because Tautulli failed.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function chart(array $data): JsonResponse
+    {
+        $error = ($data['series'] ?? []) === [] ? $this->panelError($this->tautulli) : null;
+
+        return $this->json($error === null ? $data : $data + ['error' => $error]);
+    }
 }

@@ -242,11 +242,17 @@ class CalendrierController extends AbstractController
         // events under new UIDs once. Documented in CHANGELOG.
         $movieSeen   = [];
         $episodeSeen = [];
+        $failed      = [];
 
         foreach ($this->instances->getEnabled(ServiceInstance::TYPE_RADARR) as $inst) {
+            $client = $this->radarr->withInstance($inst);
             try {
-                $movies = $this->radarr->withInstance($inst)->getCalendar(self::ICAL_DAYS_AHEAD, self::ICAL_DAYS_BEFORE);
+                $movies = $client->getCalendar(self::ICAL_DAYS_AHEAD, self::ICAL_DAYS_BEFORE);
+                if ($movies === [] && $client->getLastError() !== null) {
+                    $failed[] = $inst->getName();
+                }
             } catch (\Throwable $e) {
+                $failed[] = $inst->getName();
                 $this->logger->warning('iCal Radarr export failed', [
                     'instance'  => $inst->getSlug(),
                     'exception' => $e::class,
@@ -276,9 +282,14 @@ class CalendrierController extends AbstractController
         }
 
         foreach ($this->instances->getEnabled(ServiceInstance::TYPE_SONARR) as $inst) {
+            $client = $this->sonarr->withInstance($inst);
             try {
-                $episodes = $this->sonarr->withInstance($inst)->getCalendar(self::ICAL_DAYS_AHEAD, self::ICAL_DAYS_BEFORE);
+                $episodes = $client->getCalendar(self::ICAL_DAYS_AHEAD, self::ICAL_DAYS_BEFORE);
+                if ($episodes === [] && $client->getLastError() !== null) {
+                    $failed[] = $inst->getName();
+                }
             } catch (\Throwable $e) {
+                $failed[] = $inst->getName();
                 $this->logger->warning('iCal Sonarr export failed', [
                     'instance'  => $inst->getSlug(),
                     'exception' => $e::class,
@@ -293,6 +304,16 @@ class CalendrierController extends AbstractController
                 $episodeSeen[$key] = true;
                 $lines = array_merge($lines, $this->episodeEventLines($e, $now));
             }
+        }
+
+        // A calendar app removes the events a file no longer lists: after an
+        // outage it must keep what it has, so don't serve an incomplete one.
+        if ($failed !== []) {
+            return new Response(
+                $this->translator->trans('error.service_banner.title_unreachable', ['service' => implode(', ', $failed)]) . "\n",
+                Response::HTTP_SERVICE_UNAVAILABLE,
+                ['Content-Type' => 'text/plain; charset=utf-8', 'Retry-After' => '60'],
+            );
         }
 
         $lines[] = 'END:VCALENDAR';

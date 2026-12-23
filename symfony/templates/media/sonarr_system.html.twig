@@ -14,6 +14,7 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Sonarr', reason: 'unreachable'} %}{% endif %}
 
 <div class="row g-3">
 

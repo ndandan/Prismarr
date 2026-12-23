@@ -309,6 +309,7 @@ dashboard:
   upcoming:
     title: 'Prochaines sorties · 7 jours'
     empty: Aucune sortie prévue cette semaine.
+    partial: "Un service n'a pas répondu : cette liste est peut-être incomplète."
     more: '{count, plural, one {+ # autre} other {+ # autres}}'
     calendar_cta: 'Calendrier →'
   requests:
@@ -4655,6 +4656,7 @@ usenet:
     next: Suivant
     page_of: 'Page {current} / {total}'
     recent_title: 'Historique récent'
+    recent_failed: "L'historique n'a pas pu être chargé."
     view_all: 'Tout voir ({count})'
     retry: Réessayer
     retry_title: 'Retélécharger les parties manquantes'

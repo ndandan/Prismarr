@@ -48,7 +48,7 @@
             </thead>
             <tbody id="tags-tbody">
                 {% if tags is empty %}
-                    <tr><td colspan="5" class="text-center text-secondary py-3">{{ 'prowlarr.tags.empty'|trans }}</td></tr>
+                    <tr><td colspan="5" class="text-center text-secondary py-3">{% if not error %}{{ 'prowlarr.tags.empty'|trans }}{% endif %}</td></tr>
                 {% else %}
                     {% for tag in tags %}
                     {% set detail = tagsDetail[tag.id] ?? null %}

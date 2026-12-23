@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Entity\ServiceInstance;
 use App\Service\ConfigService;
 use App\Service\DisplayPreferencesService;
@@ -35,6 +36,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class MediaController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     /** Ctrl+K search index lifetime when every enabled instance answered with rows. */
     private const SEARCH_INDEX_TTL = 60;
@@ -133,13 +135,14 @@ class MediaController extends AbstractController
                 $error = true;
             } else {
                 $movies = $this->libraryCache->movies($slug, fn() => $this->radarr->getMovies(RadarrClient::LIBRARY_TIMEOUT));
+                $error  = $this->readFailed($movies, $this->radarr);
 
                 $queue = $this->radarr->normalizeQueueRecords($batch['queue']['records'] ?? []);
 
                 $indexers = $batch['indexers'] ?? [];
                 $activeIndexers = array_filter($indexers, fn($i) => ($i['enableAutomaticSearch'] ?? false) || ($i['enableInteractiveSearch'] ?? false));
                 $indexerCount = count($activeIndexers);
-                if ($indexerCount === 0) {
+                if ($indexerCount === 0 && $batch['indexers'] !== null) {
                     $warnings[] = $this->translator->trans('media.api.no_indexer');
                 }
 
@@ -244,6 +247,7 @@ class MediaController extends AbstractController
                 $error = true;
             } else {
                 $series   = $this->libraryCache->series($slug, fn() => $this->sonarr->getSeries(SonarrClient::LIBRARY_TIMEOUT));
+                $error    = $this->readFailed($series, $this->sonarr);
                 $queue    = $this->sonarr->normalizeQueueRecords($batch['queue']['records'] ?? []);
                 $calendar = $this->sonarr->normalizeCalendarEntries($batch['calendar'] ?? []);
             }
@@ -312,8 +316,9 @@ class MediaController extends AbstractController
         $warnings = [];
         try {
             $indexers = $this->radarr->getRadarrIndexers();
+            $unread   = $this->readFailed($indexers, $this->radarr);
             $active = count(array_filter($indexers, fn($i) => ($i['enableAutomaticSearch'] ?? false) || ($i['enableInteractiveSearch'] ?? false)));
-            if ($active === 0) {
+            if ($active === 0 && !$unread) {
                 $warnings[] = $this->translator->trans('media.api.no_indexer');
             }
 
@@ -493,6 +498,9 @@ class MediaController extends AbstractController
     {
         $term   = $request->query->get('term', '');
         $movies = $this->radarr->lookupMovies($term);
+        if ($this->readFailed($movies, $this->radarr)) {
+            return $this->jsonClientError('Radarr', $this->radarr, $this->translator->trans('media.api.network_error'), 502);
+        }
         return $this->json($movies);
     }
 
@@ -540,6 +548,7 @@ class MediaController extends AbstractController
         $error           = false;
         try {
             $missing         = $this->radarr->getMissing($page, 50);
+            $error           = $this->readFailed($missing, $this->radarr);
             $qualityProfiles = $this->radarr->getQualityProfiles();
         } catch (\Throwable $e) {
             $this->logger->warning('Media filmsMissing failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -562,6 +571,7 @@ class MediaController extends AbstractController
         $error  = false;
         try {
             $cutoff = $this->radarr->getCutoff($page, 50);
+            $error  = $this->readFailed($cutoff, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Media filmsCutoff failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -585,6 +595,7 @@ class MediaController extends AbstractController
         $error     = false;
         try {
             $history = $this->radarr->getHistory($page, 50, $eventType);
+            $error   = $this->readFailed($history, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Media filmsHistory failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -851,6 +862,7 @@ class MediaController extends AbstractController
         return $this->render('media/series_missing.html.twig', [
             'missing' => $missing,
             'page' => $page,
+            'error' => $this->readFailed($missing, $this->sonarr),
         ]);
     }
 
@@ -862,6 +874,7 @@ class MediaController extends AbstractController
         return $this->render('media/series_cutoff.html.twig', [
             'cutoff' => $cutoff,
             'page' => $page,
+            'error' => $this->readFailed($cutoff, $this->sonarr),
         ]);
     }
 
@@ -873,6 +886,7 @@ class MediaController extends AbstractController
         return $this->render('media/series_history.html.twig', [
             'history' => $history,
             'page' => $page,
+            'error' => $this->readFailed($history, $this->sonarr),
         ]);
     }
 
@@ -884,6 +898,7 @@ class MediaController extends AbstractController
         return $this->render('media/series_blocklist.html.twig', [
             'blocklist' => $blocklist,
             'page' => $page,
+            'error' => $this->readFailed($blocklist, $this->sonarr),
         ]);
     }
 
@@ -907,6 +922,7 @@ class MediaController extends AbstractController
     public function sonarrSystem(): Response
     {
         $status = $this->sonarr->getSystemStatus();
+        $error  = $this->readFailed($status, $this->sonarr);
         $health = $this->sonarr->getHealth();
         $diskSpace = $this->sonarr->getDiskSpace();
         $downloadClients = $this->sonarr->getDownloadClients();
@@ -915,6 +931,7 @@ class MediaController extends AbstractController
         $logs = $logsData['records'] ?? $logsData;
 
         return $this->render('media/sonarr_system.html.twig', [
+            'error' => $error,
             'status' => $status,
             'health' => $health,
             'diskSpace' => $diskSpace,
@@ -949,6 +966,9 @@ class MediaController extends AbstractController
     {
         $term = $request->query->get('term', '');
         $series = $this->sonarr->lookupSeries($term);
+        if ($this->readFailed($series, $this->sonarr)) {
+            return $this->jsonClientError('Sonarr', $this->sonarr, $this->translator->trans('media.api.network_error'), 502);
+        }
         return $this->json($series);
     }
 
@@ -1340,6 +1360,7 @@ class MediaController extends AbstractController
     public function filmsCollections(): Response
     {
         $collections = $this->radarr->getCollections();
+        $error       = $this->readFailed($collections, $this->radarr);
         // Build tmdbId → hasFile lookup from library
         $movies = $this->cachedMovies();
         $movieIndex = [];
@@ -1362,6 +1383,7 @@ class MediaController extends AbstractController
         unset($col);
 
         return $this->render('media/films_collections.html.twig', [
+            'error'       => $error,
             'collections' => $collections,
         ]);
     }
@@ -1374,6 +1396,7 @@ class MediaController extends AbstractController
         $page      = $request->query->getInt('page', 1);
         $blocklist = $this->radarr->getBlocklist($page, 50);
         return $this->render('media/films_blocklist.html.twig', [
+            'error'     => $this->readFailed($blocklist, $this->radarr),
             'blocklist' => $blocklist,
             'page'      => $page,
         ]);
@@ -1425,6 +1448,7 @@ class MediaController extends AbstractController
     public function radarrSystem(): Response
     {
         $status          = $this->radarr->getSystemStatus();
+        $error           = $this->readFailed($status, $this->radarr);
         $health          = $this->radarr->getSystemHealth();
         $diskSpace       = $this->radarr->getDiskSpace();
         $downloadClients = $this->radarr->getDownloadClients();
@@ -1433,6 +1457,7 @@ class MediaController extends AbstractController
         $logs            = $logsData['records'] ?? $logsData;
 
         return $this->render('media/radarr_system.html.twig', [
+            'error'           => $error,
             'status'          => $status,
             'health'          => $health,
             'diskSpace'       => $diskSpace,

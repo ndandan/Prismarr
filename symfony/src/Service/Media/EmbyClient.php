@@ -31,6 +31,8 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class EmbyClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     /** Short slug — circuit-breaker key + HealthService service id. */
     public const SERVICE = 'emby';
 
@@ -340,6 +342,7 @@ class EmbyClient implements ResetInterface
     private function request(string $path, array $query = []): ?array
     {
         if ($this->health?->isDown(self::SERVICE)) {
+            $this->recordOpenCircuit('GET', $path);
             return null;
         }
 

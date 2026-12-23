@@ -31,6 +31,9 @@ class ServiceHealthCache
     /** @internal Exposed only for tests. */
     public const TTL_DOWN = 10; // seconds — short window so recovery is detected quickly
 
+    /** getLastError() message of a call skipped because of an open breaker. */
+    public const OPEN_CIRCUIT = 'circuit open — the service did not answer moments ago, try again in a few seconds';
+
     private const KEY_PREFIX = 'service_down.';
 
     public function __construct(private readonly CacheItemPoolInterface $cacheApp) {}

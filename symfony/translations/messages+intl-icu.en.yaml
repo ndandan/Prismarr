@@ -310,6 +310,7 @@ dashboard:
   upcoming:
     title: 'Upcoming releases · 7 days'
     empty: No releases planned this week.
+    partial: "A service didn't answer: this list may be incomplete."
     more: '{count, plural, one {+ # more} other {+ # more}}'
     calendar_cta: 'Calendar →'
   requests:
@@ -4662,6 +4663,7 @@ usenet:
     next: Next
     page_of: 'Page {current} / {total}'
     recent_title: 'Recent history'
+    recent_failed: "History could not be loaded."
     view_all: 'View all ({count})'
     retry: Retry
     retry_title: 'Download the missing parts again'

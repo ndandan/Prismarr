@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\Media\SonarrClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,6 +19,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class SonarrController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     public function __construct(
         private readonly SonarrClient $sonarr,
@@ -35,6 +37,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $updates = $this->sonarr->getUpdates();
+            $error = $this->readFailed($updates, $this->sonarr);
             $status = $this->sonarr->getSystemStatus();
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr updates failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -64,6 +67,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $backups = $this->sonarr->getBackups();
+            $error = $this->readFailed($backups, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr backups failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -116,6 +120,7 @@ class SonarrController extends AbstractController
         $error         = false;
         try {
             $notifications = $this->sonarr->getNotifications();
+            $error = $this->readFailed($notifications, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr notifications failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -204,6 +209,7 @@ class SonarrController extends AbstractController
         $error      = false;
         try {
             $exclusions = $this->sonarr->getImportListExclusionsPaged($page, 50);
+            $error = $this->readFailed($exclusions, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr exclusions failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -264,6 +270,7 @@ class SonarrController extends AbstractController
         $error = false;
         try {
             $rootFolders = $this->sonarr->getRootFolders();
+            $error = $this->readFailed($rootFolders, $this->sonarr);
             $qualityProfiles = $this->sonarr->getQualityProfiles();
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr libraryImport failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -321,6 +328,7 @@ class SonarrController extends AbstractController
         $limits = null;
         try {
             $profiles      = $this->sonarr->getQualityProfiles();
+            $error         = $this->readFailed($profiles, $this->sonarr);
             $definitions   = $this->sonarr->getQualityDefinitions();
             $customFormats = $this->sonarr->getCustomFormats();
             $languages     = $this->sonarr->getLanguages();
@@ -404,6 +412,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $profiles = $this->sonarr->getDelayProfiles();
+            $error = $this->readFailed($profiles, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr delayProfiles failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -456,6 +465,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $formats = $this->sonarr->getCustomFormats();
+            $error = $this->readFailed($formats, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr customFormats failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -519,6 +529,7 @@ class SonarrController extends AbstractController
         $error = false;
         try {
             $tags = $this->sonarr->getAutoTags();
+            $error = $this->readFailed($tags, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr autoTags failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -571,6 +582,7 @@ class SonarrController extends AbstractController
         $error = false;
         try {
             $tags = $this->sonarr->getTags();
+            $error = $this->readFailed($tags, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr tags failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -631,6 +643,7 @@ class SonarrController extends AbstractController
         $error                = false;
         try {
             $hostConfig           = $this->sonarr->getHostConfig();
+            $error = $this->readFailed($hostConfig, $this->sonarr);
             $indexerConfig        = $this->sonarr->getIndexerConfig();
             $downloadClientConfig = $this->sonarr->getDownloadClientConfig();
             $importListConfig     = $this->sonarr->getImportListConfig();
@@ -674,6 +687,7 @@ class SonarrController extends AbstractController
         $error     = false;
         try {
             $uiConfig  = $this->sonarr->getUiConfig();
+            $error = $this->readFailed($uiConfig, $this->sonarr);
             $languages = $this->sonarr->getLanguages();
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr ui failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -712,6 +726,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $indexers = $this->sonarr->getIndexers();
+            $error = $this->readFailed($indexers, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr indexers failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -787,6 +802,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $clients = $this->sonarr->getDownloadClients();
+            $error = $this->readFailed($clients, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr downloadClients failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -862,6 +878,7 @@ class SonarrController extends AbstractController
         $error = false;
         try {
             $lists = $this->sonarr->getImportLists();
+            $error = $this->readFailed($lists, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr importLists failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -925,6 +942,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $commands = $this->sonarr->getCommands();
+            $error = $this->readFailed($commands, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr commands failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -964,6 +982,7 @@ class SonarrController extends AbstractController
         $error = false;
         try {
             $tasks = $this->sonarr->getTasks();
+            $error = $this->readFailed($tasks, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr tasks failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1000,6 +1019,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $files    = $this->sonarr->getLogFiles();
+            $error = $this->readFailed($files, $this->sonarr);
             $logsData = $this->sonarr->getLogs($page, $pageSize);
             $logs     = $logsData['records'] ?? $logsData;
             $total    = $logsData['totalRecords'] ?? count($logs);
@@ -1026,6 +1046,7 @@ class SonarrController extends AbstractController
         $stats = [];
         try {
             $series  = $this->sonarr->getSeries(SonarrClient::LIBRARY_TIMEOUT);
+            $error   = $this->readFailed($series, $this->sonarr);
             $disk    = $this->sonarr->getDiskSpace();
 
             $total      = count($series);
@@ -1097,6 +1118,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $folders = $this->sonarr->getRootFolders();
+            $error = $this->readFailed($folders, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr rootFolders failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1138,6 +1160,7 @@ class SonarrController extends AbstractController
         $error        = false;
         try {
             $namingConfig = $this->sonarr->getNamingConfig();
+            $error = $this->readFailed($namingConfig, $this->sonarr);
             $mmConfig     = $this->sonarr->getMediaManagementConfig();
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr mediaManagement failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -1200,6 +1223,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $mappings = $this->sonarr->getRemotePathMappings();
+            $error = $this->readFailed($mappings, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr remotePathMappings failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1252,6 +1276,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $metadata = $this->sonarr->getMetadata();
+            $error = $this->readFailed($metadata, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr metadata failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1292,6 +1317,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $filters = $this->sonarr->getCustomFilters();
+            $error = $this->readFailed($filters, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr customFilters failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1346,6 +1372,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $data    = $this->sonarr->getHistory($page, 50);
+            $error = $this->readFailed($data, $this->sonarr);
             $history = $data['records'] ?? $data;
             $total   = $data['totalRecords'] ?? count($history);
         } catch (\Throwable $e) {
@@ -1367,6 +1394,7 @@ class SonarrController extends AbstractController
         $error     = false;
         try {
             $data      = $this->sonarr->getBlocklist($page, 50);
+            $error = $this->readFailed($data, $this->sonarr);
             $blocklist = $data['records'] ?? $data;
             $total     = $data['totalRecords'] ?? count($blocklist);
         } catch (\Throwable $e) {
@@ -1390,6 +1418,7 @@ class SonarrController extends AbstractController
         $error   = false;
         try {
             $data    = $this->sonarr->getMissing($page, 50);
+            $error = $this->readFailed($data, $this->sonarr);
             $missing = $data['records'] ?? $data;
             $total   = $data['totalRecords'] ?? count($missing);
         } catch (\Throwable $e) {
@@ -1411,6 +1440,7 @@ class SonarrController extends AbstractController
         $error  = false;
         try {
             $data   = $this->sonarr->getCutoff($page, 50);
+            $error = $this->readFailed($data, $this->sonarr);
             $cutoff = $data['records'] ?? $data;
             $total  = $data['totalRecords'] ?? count($cutoff);
         } catch (\Throwable $e) {
@@ -1432,6 +1462,7 @@ class SonarrController extends AbstractController
         $error    = false;
         try {
             $calendar = $this->sonarr->getCalendar(30);
+            $error = $this->readFailed($calendar, $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr calendar failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
