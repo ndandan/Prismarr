@@ -1,7 +1,9 @@
 {# Live stream cards for the Tracearr page. `activity` is the
    TracearrClient::getActivity() envelope. Session cards reuse the shared
    Plex summary strip + card (both handle Tracearr's shape). #}
-{% if activity.error or not activity.connected or activity.sessions is empty %}
+{% if activity.error or not activity.connected %}
+  {% include 'error/_panel.html.twig' with {service: 'tracearr', reason: activity.error ?: 'unreachable'} only %}
+{% elseif activity.sessions is empty %}
   <div class="text-center text-secondary py-4">{{ 'tracearr.now_playing.empty'|trans }}</div>
 {% else %}
   {% include 'dashboard/_plex_summary.html.twig' with {plex: activity} only %}

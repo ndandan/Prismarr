@@ -1540,6 +1540,27 @@ M10–M13, M32, M33, M35, M36, and two leftovers of batch 1.
   `AdminSettingsLanguageTimezoneTest`, `SeerrSettingsPagesTest`,
   `tests/js/seerr-settings-save.test.mjs`, `smoke/tests/services/seerr-settings.spec.ts`.
 
+### Review 2026-12-22, batch 3: outages shown as outages — branch `fix/review-2026-12-22-batch3`
+
+M20–M24 and lib-4.
+
+- **`OpenCircuitErrorTrait`** (all 13 media clients with a breaker): a call skipped
+  because the breaker is open records an error, so `getLastError() === null` means
+  "the last call worked" again. An earlier connection error in the same request is
+  kept, because it says more.
+- **`OutageTrait::readFailed($result, $client)`** in controllers: call it right after
+  the page's main read. The next successful call clears the error.
+- **An optional detail must not hide the list it belongs to:** `TracearrClient::optional()`
+  keeps the main read's error state around follow-up calls, and a failed Usenet
+  history preview leaves the queue page up.
+- **The open-breaker message is for logs.** `jsonClientError()` shows the caller's
+  translated text instead when it gets one.
+- **`multiGet()`** drains `curl_multi_info_read()`; without that `curl_errno()` stays
+  0 and a timeout looks like a refused connection. It records failures too.
+- **Tests use real clients against dead hosts** (`ClientOpenCircuitErrorTest`,
+  `OutagePagesTest`): mocks that returned an error no client ever recorded are how
+  this stayed hidden.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)

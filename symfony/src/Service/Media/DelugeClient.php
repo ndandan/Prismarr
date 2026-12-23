@@ -22,6 +22,8 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class DelugeClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE = 'Deluge';
     private const SERVICE_KEY = 'deluge';
 
@@ -575,6 +577,7 @@ class DelugeClient implements ResetInterface
     {
         $failure = ['ok' => false, 'result' => null];
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('POST', $method);
             $this->serviceUnavailable = true;
             return $failure;
         }

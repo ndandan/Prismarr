@@ -22,6 +22,7 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Radarr', reason: 'unreachable'} %}{% endif %}
 
 {% set records = cutoff.records ?? [] %}
 {% set total = cutoff.totalRecords ?? records|length %}
@@ -82,7 +83,7 @@
         </tr>
       {% else %}
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">{{ 'media.films_cutoff.empty'|trans }}</td>
+          <td colspan="6" class="text-center text-muted py-4">{% if not (error ?? false) %}{{ 'media.films_cutoff.empty'|trans }}{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

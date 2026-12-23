@@ -10,8 +10,9 @@ import { runSlice } from './support/template-script.mjs';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-function load({ chartLoaded }) {
+function load({ chartLoaded, answer = { categories: ['Mon'], series: [{ name: 'TV', data: [3] }] } }) {
   const built = [];
+  const reasons = [];
   function FakeChart(canvas, config) {
     this.canvas = canvas;
     this.config = config;
@@ -31,15 +32,16 @@ function load({ chartLoaded }) {
     window: win,
     fetch: () => Promise.resolve({
       ok: true,
-      json: () => Promise.resolve({ categories: ['Mon'], series: [{ name: 'TV', data: [3] }] }),
+      json: () => Promise.resolve(answer),
     }),
+    chartEmptyText: (el, error) => reasons.push(error),
     frag: (sel) => els[sel] || null,
     charts: {},
     state: { metric: 'plays' },
     fmtDuration: String,
   });
   const finishChartLoad = () => { win.Chart = FakeChart; release(); };
-  return { ctx, built, finishChartLoad };
+  return { ctx, built, reasons, finishChartLoad };
 }
 
 const OPTS = { id: 'tautulli-plays', url: '/tautulli/api/plays', wrap: '#plays-wrap', empty: '[data-plays-empty]' };
@@ -62,5 +64,13 @@ describe('drawStackedBar (tautulli/index.html.twig)', () => {
     ctx.drawStackedBar(OPTS);
     await flush();
     assert.equal(built.length, 1);
+  });
+
+  it('says why a chart is empty when Tautulli failed', async () => {
+    const { ctx, built, reasons } = load({ chartLoaded: true, answer: { categories: [], series: [], error: 'auth' } });
+    ctx.drawStackedBar(OPTS);
+    await flush();
+    assert.equal(built.length, 0);
+    assert.deepEqual(reasons, ['auth']);
   });
 });

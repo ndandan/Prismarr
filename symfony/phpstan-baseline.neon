@@ -657,13 +657,6 @@ parameters:
 			path: src/Service/Media/RadarrClient.php
 
 		-
-			message: '#^Parameter \#2 \$options of function curl_setopt_array expects array\{10002\: non\-empty\-string, 19913\: bool, 181\: int, 182\: int, 13\: int, 78\: int, 99\: bool, 10023\: array\<int, string\>\}, array\{10002\: string, 19913\: true, 181\: 3, 182\: 3, 13\: 8, 78\: 4, 99\: 1, 10023\: array\{non\-falsy\-string, ''Accept\: application…''\}\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Service/Media/RadarrClient.php
-
-
-		-
 			message: '#^Parameter \#2 \$options of function curl_setopt_array expects array\{10002\: non\-empty\-string, 19913\: bool, 181\: int, 182\: int, 78\: int, 13\: int, 99\: bool, 10023\: array\<int, string\>\}, array\{10002\: non\-falsy\-string, 19913\: true, 181\: 3, 182\: 3, 78\: 4, 13\: 90, 99\: 1, 10023\: array\{non\-falsy\-string, ''Accept\: application…''\}\} given\.$#'
 			identifier: argument.type
 			count: 1
@@ -732,17 +725,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: src/Service/Media/SonarrClient.php
-
-
-
-
-		-
-			message: '#^Parameter \#2 \$options of function curl_setopt_array expects array\{10002\: non\-empty\-string, 19913\: bool, 181\: int, 182\: int, 13\: int, 78\: int, 99\: bool, 10023\: array\<int, string\>\}, array\{10002\: string, 19913\: true, 181\: 3, 182\: 3, 13\: 8, 78\: 4, 99\: 1, 10023\: array\{non\-falsy\-string, ''Accept\: application…''\}\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Service/Media/SonarrClient.php
-
-
 
 
 

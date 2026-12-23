@@ -29,6 +29,8 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class TransmissionClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE = 'Transmission';
     private const SERVICE_KEY = 'transmission';
 
@@ -581,6 +583,7 @@ class TransmissionClient implements ResetInterface
     {
         $failure = ['ok' => false, 'result' => null];
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('POST', $method);
             $this->serviceUnavailable = true;
             return $failure;
         }

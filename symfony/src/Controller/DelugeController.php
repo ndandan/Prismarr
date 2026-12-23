@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
 use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
@@ -23,6 +24,7 @@ use App\Service\HealthService;
 class DelugeController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     public function __construct(
         private readonly DelugeClient $deluge,
@@ -135,6 +137,7 @@ class DelugeController extends AbstractController
                 $error = true;
             } else {
                 $all      = $this->deluge->getTorrents();
+                $error      = $this->readFailed($all, $this->deluge);
                 $torrents = array_slice($all, 0, 50);
                 $stats    = $this->deluge->getStats($all);
                 // Labels shaped like qBit categories (name => {savePath}) so the

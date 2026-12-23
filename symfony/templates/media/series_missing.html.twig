@@ -22,6 +22,7 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Sonarr', reason: 'unreachable'} %}{% endif %}
 
 {% set records = missing.records ?? [] %}
 
@@ -62,7 +63,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="5" class="text-center text-muted py-4">{{ 'media.series_missing.empty'|trans }}</td></tr>
+        <tr><td colspan="5" class="text-center text-muted py-4">{% if not (error ?? false) %}{{ 'media.series_missing.empty'|trans }}{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

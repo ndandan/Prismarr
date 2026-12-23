@@ -1079,7 +1079,8 @@ class DashboardControllerTest extends TestCase
         self::assertTrue($params['upcoming_unreachable'] ?? null);
     }
 
-    public function testOneLibraryAnsweringIsNotAnOutage(): void
+    /** Review 2026-12-22, M20: the other library may have releases we could not read. */
+    public function testAnEmptyWeekWithOneLibraryDownIsAnOutage(): void
     {
         $radarrInst = $this->instance('radarr-1', 'Radarr');
         $sonarrInst = new ServiceInstance(ServiceInstance::TYPE_SONARR, 'sonarr-1', 'Sonarr', 'http://s:8989', 'k');
@@ -1094,7 +1095,7 @@ class DashboardControllerTest extends TestCase
             cache: new \Symfony\Component\Cache\Adapter\ArrayAdapter(),
         );
 
-        self::assertFalse($this->upcomingFlag($controller));
+        self::assertTrue($this->upcomingFlag($controller));
     }
 
     public function testAnEmptyWeekFromAHealthyLibraryIsNotAnOutage(): void

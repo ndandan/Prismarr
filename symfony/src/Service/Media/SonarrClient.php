@@ -11,6 +11,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 class SonarrClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE = 'Sonarr';
     private const SERVICE_KEY = 'sonarr';
 
@@ -1634,6 +1636,7 @@ class SonarrClient implements ResetInterface
     private function request(string $method, string $path, array $params, array $body): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY, $this->instance?->getSlug())) {
+            $this->recordOpenCircuit($method, $path);
             $this->serviceUnavailable = true;
             return null;
         }
@@ -1691,6 +1694,7 @@ class SonarrClient implements ResetInterface
     private function requestWithError(string $method, string $path, array $body): array
     {
         if ($this->health->isDown(self::SERVICE_KEY, $this->instance?->getSlug())) {
+            $this->recordOpenCircuit($method, $path);
             $this->serviceUnavailable = true;
             return ['ok' => false, 'error' => 'Service unavailable (circuit breaker open)'];
         }
@@ -1752,6 +1756,7 @@ class SonarrClient implements ResetInterface
     private function get(string $path, array $params = [], int $timeout = 4): ?array
     {
         if ($this->health->isDown(self::SERVICE_KEY, $this->instance?->getSlug())) {
+            $this->recordOpenCircuit('GET', $path);
             $this->serviceUnavailable = true;
             return null;
         }
@@ -1809,13 +1814,14 @@ class SonarrClient implements ResetInterface
      * @param array<string, array{path: string, params?: array}> $requests
      * @return array<string, ?array>
      */
-    public function multiGet(array $requests): array
+    public function multiGet(array $requests, int $timeout = 8): array
     {
         $out = array_fill_keys(array_keys($requests), null);
         if ($requests === []) {
             return $out;
         }
         if ($this->health->isDown(self::SERVICE_KEY, $this->instance?->getSlug()) || $this->serviceUnavailable) {
+            $this->recordOpenCircuit('GET', array_values($requests)[0]['path']);
             $this->serviceUnavailable = true;
             return $out;
         }
@@ -1829,15 +1835,16 @@ class SonarrClient implements ResetInterface
             if (!empty($spec['params'])) {
                 $url .= '?' . http_build_query($spec['params']);
             }
+            /** @var non-empty-string $url */
             $ch = curl_init();
             curl_setopt_array($ch, [
                 CURLOPT_URL            => $url,
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS, // SSRF guard
                 CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-                CURLOPT_TIMEOUT        => 8,
+                CURLOPT_TIMEOUT        => $timeout,
                 CURLOPT_CONNECTTIMEOUT => 4,
-                CURLOPT_NOSIGNAL       => 1,
+                CURLOPT_NOSIGNAL       => true,
                 CURLOPT_HTTPHEADER     => ["X-Api-Key: {$this->apiKey}", 'Accept: application/json'],
             ]);
             curl_multi_add_handle($mh, $ch);
@@ -1850,6 +1857,11 @@ class SonarrClient implements ResetInterface
                 curl_multi_select($mh, 1.0);
             }
         } while ($running && $status === CURLM_OK);
+        // Reading the results is what gives each handle its curl_errno() and
+        // curl_error(): without it a timeout looked like a refused connection
+        // and opened the breaker for a service that was only slow (M24).
+        while (curl_multi_info_read($mh) !== false) {
+        }
 
         $connectFailure = false;
         $networkError   = false;
@@ -1871,10 +1883,12 @@ class SonarrClient implements ResetInterface
                     $connectFailure = true;
                 }
                 $this->logger->warning("SonarrClient multiGet {$name} → HTTP {$code} {$err}");
+                $this->recordError('GET', $requests[$name]['path'], (int) $code, '', $err !== '' ? $err : 'connection failed');
                 continue;
             }
             if ((int) $code !== 200) {
                 $this->logger->warning("SonarrClient multiGet {$name} → HTTP {$code}");
+                $this->recordError('GET', $requests[$name]['path'], (int) $code, (string) $body, '');
                 continue;
             }
             $decoded = json_decode((string) $body, true);
@@ -1902,6 +1916,7 @@ class SonarrClient implements ResetInterface
     private function delete(string $path, array $params = []): bool
     {
         if ($this->health->isDown(self::SERVICE_KEY, $this->instance?->getSlug())) {
+            $this->recordOpenCircuit('DELETE', $path);
             $this->serviceUnavailable = true;
             return false;
         }
@@ -1946,6 +1961,7 @@ class SonarrClient implements ResetInterface
     protected function deleteWithBody(string $path, array $body): bool
     {
         if ($this->health->isDown(self::SERVICE_KEY, $this->instance?->getSlug())) {
+            $this->recordOpenCircuit('DELETE', $path);
             $this->serviceUnavailable = true;
             return false;
         }

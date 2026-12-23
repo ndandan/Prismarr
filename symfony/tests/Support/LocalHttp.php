@@ -25,6 +25,24 @@ final class LocalHttp
     private static $serverProc = null;
     private static ?string $serverUrl = null;
 
+    /** @var array<string, array{string, string, int, string}> */
+    private static array $routes = [];
+
+    /**
+     * Answer $path with $code and $body, whatever the query. $needle: only when
+     * the request body contains it. Later calls for the same pair win.
+     */
+    public static function route(string $path, int $code, string $body, string $needle = ''): void
+    {
+        self::$routes[$path . "\n" . $needle] = [$path, $needle, $code, $body];
+        file_put_contents(self::dir() . '/routes.json', (string) json_encode(array_values(self::$routes)));
+    }
+
+    private static function dir(): string
+    {
+        return sys_get_temp_dir() . '/prismarr-localhttp-' . getmypid();
+    }
+
     public static function blackholeUrl(): string
     {
         if (self::$blackholeUrl === null) {
@@ -61,10 +79,17 @@ final class LocalHttp
         if (!function_exists('proc_open')) {
             return null;
         }
-        $dir = sys_get_temp_dir() . '/prismarr-localhttp-' . getmypid();
+        $dir = self::dir();
         @mkdir($dir);
         file_put_contents($dir . '/router.php', <<<'PHP'
             <?php
+            foreach (json_decode((string) @file_get_contents(__DIR__ . '/routes.json'), true) ?: [] as [$path, $needle, $code, $body]) {
+                if (parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === $path && ($needle === '' || str_contains((string) file_get_contents('php://input'), $needle))) {
+                    http_response_code($code);
+                    echo $body;
+                    return;
+                }
+            }
             // Delay from ?ms= or from a /d<ms> path prefix (for clients that
             // append their own API path to a configured base URL).
             $ms = $_GET['ms'] ?? (preg_match('#^/d(\d+)#', $_SERVER['REQUEST_URI'], $m) ? $m[1] : 0);
@@ -107,6 +132,12 @@ final class LocalHttp
                 }
                 $uri = explode(' ', $headers)[1] ?? '/';
                 parse_str((string) parse_url($uri, PHP_URL_QUERY), $q);
+                foreach (json_decode((string) @file_get_contents(__DIR__ . '/routes.json'), true) ?: [] as [$path, $needle, $code, $answer]) {
+                    if (parse_url($uri, PHP_URL_PATH) === $path && ($needle === '' || str_contains($body, $needle))) {
+                        $q = ['code' => $code, 'body' => $answer];
+                        break;
+                    }
+                }
                 $ms = $q['ms'] ?? (preg_match('#^/d(\d+)#', $uri, $mm) ? $mm[1] : 0);
                 usleep(max(0, (int) $ms) * 1000);
                 $out = (string) ($q['body'] ?? '{}');
@@ -149,6 +180,7 @@ final class LocalHttp
                     if (is_resource(self::$serverProc)) {
                         proc_terminate(self::$serverProc);
                     }
+                    @unlink($dir . '/routes.json');
                     @unlink($dir . '/router.php');
                     @unlink($dir . '/server.php');
                     @rmdir($dir);

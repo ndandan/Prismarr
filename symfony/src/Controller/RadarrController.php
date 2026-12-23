@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\Media\RadarrClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,6 +19,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class RadarrController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     public function __construct(
         private readonly RadarrClient $radarr,
@@ -35,6 +37,7 @@ class RadarrController extends AbstractController
         $error   = false;
         try {
             $updates = $this->radarr->getUpdates();
+            $error = $this->readFailed($updates, $this->radarr);
             $status = $this->radarr->getSystemStatus();
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr updates failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -64,6 +67,7 @@ class RadarrController extends AbstractController
         $error   = false;
         try {
             $backups = $this->radarr->getBackups();
+            $error = $this->readFailed($backups, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr backups failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -116,6 +120,7 @@ class RadarrController extends AbstractController
         $error         = false;
         try {
             $notifications = $this->radarr->getNotifications();
+            $error = $this->readFailed($notifications, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr notifications failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -204,6 +209,7 @@ class RadarrController extends AbstractController
         $error      = false;
         try {
             $exclusions = $this->radarr->getImportListExclusions($page, 50);
+            $error = $this->readFailed($exclusions, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr exclusions failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -268,6 +274,7 @@ class RadarrController extends AbstractController
         $error           = false;
         try {
             $movies          = $this->radarr->getImportListMoviesWithRecommendations();
+            $error = $this->readFailed($movies, $this->radarr);
             $qualityProfiles = $this->radarr->getQualityProfiles();
             $rootFolders     = $this->radarr->getRootFolders();
         } catch (\Throwable $e) {
@@ -292,6 +299,7 @@ class RadarrController extends AbstractController
         $error           = false;
         try {
             $rootFolders     = $this->radarr->getRootFolders();
+            $error = $this->readFailed($rootFolders, $this->radarr);
             $qualityProfiles = $this->radarr->getQualityProfiles();
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr libraryImport failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -350,6 +358,7 @@ class RadarrController extends AbstractController
         $error  = false;
         try {
             $allMovies = $this->radarr->getMovies(RadarrClient::LIBRARY_TIMEOUT);
+            $error = $this->readFailed($allMovies, $this->radarr);
             // Just title + id for the select
             $movies = array_map(fn($m) => ['id' => $m['id'], 'title' => $m['title'], 'year' => $m['year']], $allMovies);
             usort($movies, fn($a, $b) => strcmp($a['title'] ?? '', $b['title'] ?? ''));
@@ -396,6 +405,7 @@ class RadarrController extends AbstractController
         $error         = false;
         try {
             $profiles      = $this->radarr->getQualityProfiles();
+            $error = $this->readFailed($profiles, $this->radarr);
             $definitions   = $this->radarr->getQualityDefinitions();
             $customFormats = $this->radarr->getCustomFormats();
             $languages     = $this->radarr->getLanguages();
@@ -479,6 +489,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $profiles = $this->radarr->getDelayProfiles();
+            $error = $this->readFailed($profiles, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr delayProfiles failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -531,6 +542,7 @@ class RadarrController extends AbstractController
         $error   = false;
         try {
             $formats = $this->radarr->getCustomFormats();
+            $error = $this->readFailed($formats, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr customFormats failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -594,6 +606,7 @@ class RadarrController extends AbstractController
         $error = false;
         try {
             $tags = $this->radarr->getAutoTags();
+            $error = $this->readFailed($tags, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr autoTags failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -646,6 +659,7 @@ class RadarrController extends AbstractController
         $error = false;
         try {
             $tags = $this->radarr->getTags();
+            $error = $this->readFailed($tags, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr tags failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -713,6 +727,7 @@ class RadarrController extends AbstractController
         $error               = false;
         try {
             $hostConfig           = $this->radarr->getHostConfig();
+            $error = $this->readFailed($hostConfig, $this->radarr);
             $indexerConfig        = $this->radarr->getIndexerConfig();
             $downloadClientConfig = $this->radarr->getDownloadClientConfig();
             $importListConfig     = $this->radarr->getImportListConfig();
@@ -755,6 +770,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $uiConfig  = $this->radarr->getUiConfig();
+            $error = $this->readFailed($uiConfig, $this->radarr);
             $languages = $this->radarr->getLanguages();
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr ui failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -793,6 +809,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $indexers = $this->radarr->getRadarrIndexers();
+            $error = $this->readFailed($indexers, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr indexers failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -868,6 +885,7 @@ class RadarrController extends AbstractController
         $error   = false;
         try {
             $clients = $this->radarr->getDownloadClients();
+            $error = $this->readFailed($clients, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr downloadClients failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -943,6 +961,7 @@ class RadarrController extends AbstractController
         $error = false;
         try {
             $lists = $this->radarr->getImportLists();
+            $error = $this->readFailed($lists, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr importLists failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1006,6 +1025,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $commands = $this->radarr->getAllCommands();
+            $error = $this->readFailed($commands, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr commands failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1045,6 +1065,7 @@ class RadarrController extends AbstractController
         $error = false;
         try {
             $tasks = $this->radarr->getSystemTasks();
+            $error = $this->readFailed($tasks, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr tasks failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1081,6 +1102,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $files    = $this->radarr->getLogFiles();
+            $error = $this->readFailed($files, $this->radarr);
             $logsData = $this->radarr->getLogs($page, $pageSize);
             $logs     = $logsData['records'] ?? $logsData;
             $total    = $logsData['totalRecords'] ?? count($logs);
@@ -1107,6 +1129,7 @@ class RadarrController extends AbstractController
         $stats = [];
         try {
             $movies   = $this->radarr->getMovies(RadarrClient::LIBRARY_TIMEOUT);
+            $error    = $this->readFailed($movies, $this->radarr);
             $disk     = $this->radarr->getDiskSpace();
             $missing  = $this->radarr->getMissing(1, 1);
 
@@ -1196,6 +1219,7 @@ class RadarrController extends AbstractController
         $error   = false;
         try {
             $folders = $this->radarr->getRootFolders();
+            $error = $this->readFailed($folders, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr rootFolders failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1237,6 +1261,7 @@ class RadarrController extends AbstractController
         $error        = false;
         try {
             $namingConfig = $this->radarr->getNamingConfig();
+            $error = $this->readFailed($namingConfig, $this->radarr);
             $mmConfig     = $this->radarr->getMediaManagementConfig();
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr mediaManagement failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -1316,6 +1341,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $mappings = $this->radarr->getRemotePathMappings();
+            $error = $this->readFailed($mappings, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr remotePathMappings failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1369,6 +1395,7 @@ class RadarrController extends AbstractController
         $error    = false;
         try {
             $metadata = $this->radarr->getMetadata();
+            $error = $this->readFailed($metadata, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr metadata failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -1435,6 +1462,7 @@ class RadarrController extends AbstractController
         $error   = false;
         try {
             $filters = $this->radarr->getCustomFilters();
+            $error = $this->readFailed($filters, $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr customFilters failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;

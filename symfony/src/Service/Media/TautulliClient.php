@@ -28,6 +28,8 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class TautulliClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     /** Short slug — circuit-breaker key + HealthService service id. */
     public const SERVICE = 'tautulli';
 
@@ -918,6 +920,7 @@ class TautulliClient implements ResetInterface
         // Circuit breaker: skip the call entirely if Tautulli was just seen
         // down — the 10 s widget poll would otherwise stack connect timeouts.
         if ($this->health?->isDown(self::SERVICE)) {
+            $this->recordOpenCircuit('GET', $cmd);
             return null;
         }
 

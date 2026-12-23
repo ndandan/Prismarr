@@ -186,6 +186,17 @@
     loadFragment(URLS.now, frag('[data-tracearr-now]'));
   }
 
+  // Why a chart is empty, when it isn't for lack of plays.
+  var CHART_ERRORS = {
+    unreachable: {{ 'dashboard.plex.error_tracearr.unreachable'|trans|json_encode|raw }},
+    auth: {{ 'dashboard.plex.error_tracearr.auth'|trans|json_encode|raw }}
+  };
+  function chartEmptyText(el, error) {
+    if (!el) return;
+    if (el.dataset.emptyText === undefined) el.dataset.emptyText = el.textContent;
+    el.textContent = CHART_ERRORS[error] || el.dataset.emptyText;
+  }
+
   function drawChart(id, block, opts) {
     opts = opts || {};
     var wrap = frag('#tracearr-' + id + '-wrap');
@@ -253,7 +264,10 @@
       // Turbo visit: the chart JSON can arrive before Chart.js has loaded.
       .then(function (d) { return window.prismarrWhenChart().then(function () { return d; }); })
       .then(function (d) {
-        d = d || {};
+        d = d || { error: 'unreachable' };
+        ['plays', 'hour', 'dow', 'platforms', 'concurrent', 'quality'].forEach(function (id) {
+          chartEmptyText(frag('[data-tracearr-' + id + '-empty]'), d.error);
+        });
         drawChart('plays', d.plays);
         drawChart('hour', d.hour);
         drawChart('dow', d.dow);

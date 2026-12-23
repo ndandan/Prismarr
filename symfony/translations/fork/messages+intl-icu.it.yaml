@@ -9,6 +9,8 @@ common:
   labels:
     new_badge: "Nuovo"
 dashboard:
+  upcoming:
+    partial: "Un servizio non ha risposto: l'elenco potrebbe essere incompleto."
   widget_error:
     unreachable: "Impossibile caricare questa sezione"
   plex:
@@ -341,6 +343,7 @@ qbittorrent:
     missing_url: "Inserisci un URL o un link magnet"
 usenet:
   history:
+    recent_failed: "Impossibile caricare la cronologia."
     retry: "Riprova"
     retry_title: "Scarica di nuovo le parti mancanti"
     retry_ok: "Rimesso in coda."

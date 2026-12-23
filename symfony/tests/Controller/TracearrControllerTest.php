@@ -49,7 +49,7 @@ class TracearrControllerTest extends AbstractWebTestCase
     {
         $this->client->request('GET', '/tracearr/api/now-playing');
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('Nothing is playing', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('Tracearr is not configured', (string) $this->client->getResponse()->getContent());
 
         $this->client->request('GET', '/tracearr/api/stats');
         self::assertResponseIsSuccessful();

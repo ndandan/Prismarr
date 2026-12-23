@@ -86,13 +86,16 @@ describe('tracearr refreshCharts (tracearr/index.html.twig)', () => {
     let release;
     const ready = new Promise((resolve) => { release = resolve; });
     const drawn = [];
+    const reasons = [];
     const ctx = runSlice('tracearr/index.html.twig', 'function refreshCharts(', 'refreshCharts', {
       window: { prismarrWhenChart: () => ready },
-      get: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ plays: {}, quality: {} }) }),
+      get: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ plays: {}, quality: {}, error: 'unreachable' }) }),
       URLS: { charts: '/tracearr/api/charts' },
       period: 'month',
       drawChart: (id) => drawn.push(id),
       drawQuality: () => drawn.push('quality'),
+      frag: (sel) => sel,
+      chartEmptyText: (el, error) => reasons.push([el, error]),
     });
     ctx.refreshCharts();
     await flush();
@@ -100,6 +103,8 @@ describe('tracearr refreshCharts (tracearr/index.html.twig)', () => {
     release();
     await flush();
     assert.deepEqual(drawn, ['plays', 'hour', 'dow', 'platforms', 'concurrent', 'quality']);
+    assert.deepEqual(reasons[0], ['[data-tracearr-plays-empty]', 'unreachable']);
+    assert.equal(reasons.length, 6, 'every chart says why it is empty');
   });
 });
 

@@ -928,6 +928,7 @@
             .then(function (r) { return r.json(); })
             .then(function (items) {
                 searchLoading.style.display = 'none'; searchBtn.disabled = false;
+                if (!Array.isArray(items)) { searchResults.innerHTML = '<div class="text-center text-danger small py-2">' + esc((items && items.error) || _I18N.commonError) + '</div>'; return; }
                 if (!items.length) { searchResults.innerHTML = '<div class="text-center text-secondary small py-2">' + esc(_I18N.searchNoResults) + '</div>'; return; }
                 var countLabel = (items.length <= 1 ? _I18N.searchResultsCountOne : _I18N.searchResultsCountOther).replace('1', items.length).replace('2', items.length);
                 // Replace '#' fallback for non-ICU placeholders

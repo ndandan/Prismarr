@@ -377,7 +377,7 @@
                 <button type="button" class="cal-view-btn" data-view="week" role="tab" aria-selected="false">{{ 'calendar.view.week'|trans }}</button>
                 <button type="button" class="cal-view-btn" data-view="day" role="tab" aria-selected="false">{{ 'calendar.view.day'|trans }}</button>
             </div>
-            <a href="{{ path('app_calendrier_ical') }}" class="btn btn-sm btn-ghost-secondary" title="{{ 'calendar.nav.ical_title'|trans }}" download>
+            <a href="{{ path('app_calendrier_ical') }}" class="btn btn-sm btn-ghost-secondary" title="{{ 'calendar.nav.ical_title'|trans }}" data-turbo="false">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:.3rem;"><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/><polyline points="7 11 12 16 17 11"/><line x1="12" y1="4" x2="12" y2="16"/></svg>
                 {{ 'calendar.nav.ical'|trans }}
             </a>

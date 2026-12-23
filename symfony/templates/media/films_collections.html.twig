@@ -52,13 +52,14 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Radarr', reason: 'unreachable'} %}{% endif %}
 
 {% if collections is empty %}
   {% import '_icons.html.twig' as ico %}
   <div class="card">
     <div class="empty">
       <div class="empty-icon">{{ ico.icon('movie', '', 36) }}</div>
-      <p class="empty-title mb-0">{{ 'media.films_collections.empty'|trans }}</p>
+      <p class="empty-title mb-0">{% if not (error ?? false) %}{{ 'media.films_collections.empty'|trans }}{% endif %}</p>
     </div>
   </div>
 {% else %}

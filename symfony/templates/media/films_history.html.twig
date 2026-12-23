@@ -18,6 +18,7 @@
 
 <div class="page-body">
 <div class="container-xl">
+{% if error ?? false %}{% include 'error/_service_banner.html.twig' with {service: 'Radarr', reason: 'unreachable'} %}{% endif %}
 
 {# Filters by event type #}
 <div class="card mb-3">
@@ -117,7 +118,7 @@
         </tr>
       {% else %}
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">{{ 'media.films_history.empty'|trans }}</td>
+          <td colspan="6" class="text-center text-muted py-4">{% if not (error ?? false) %}{{ 'media.films_history.empty'|trans }}{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

@@ -48,7 +48,7 @@
             </thead>
             <tbody>
                 {% if records is empty %}
-                    <tr><td colspan="8" class="text-center text-secondary py-3">{{ 'prowlarr.history.empty'|trans }}</td></tr>
+                    <tr><td colspan="8" class="text-center text-secondary py-3">{% if not error %}{{ 'prowlarr.history.empty'|trans }}{% endif %}</td></tr>
                 {% else %}
                     {% for r in records %}
                     {% set data = r.data ?? {} %}

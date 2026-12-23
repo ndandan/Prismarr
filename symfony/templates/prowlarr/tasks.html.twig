@@ -41,7 +41,7 @@
             {% import '_icons.html.twig' as ico %}
             <div class="empty py-5">
                 <div class="empty-icon">{{ ico.icon('clock', '', 36) }}</div>
-                <p class="empty-title mb-0">{{ 'prowlarr.tasks.empty'|trans }}</p>
+                <p class="empty-title mb-0">{% if not error %}{{ 'prowlarr.tasks.empty'|trans }}{% endif %}</p>
             </div>
         {% else %}
             <div class="table-responsive">

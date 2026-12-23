@@ -75,7 +75,7 @@
             {% import '_icons.html.twig' as ico %}
             <div class="empty py-5">
                 <div class="empty-icon">{{ ico.icon('check', 'text-success', 36) }}</div>
-                <p class="empty-title mb-0">{{ 'prowlarr.updates.empty'|trans }}</p>
+                <p class="empty-title mb-0">{% if not error %}{{ 'prowlarr.updates.empty'|trans }}{% endif %}</p>
             </div>
         {% else %}
             <div id="install-progress" class="alert alert-info d-none m-3">

@@ -255,7 +255,7 @@
         else if (trimmed) box.insertAdjacentHTML('beforeend', trimmed);
         // MS-12: count rows only — plex-hist-cell-main/-title/-meta share the prefix.
         var rowCount = (trimmed.match(/class="plex-hist-cell(?:\s|")/g) || []).length;
-        if (!append && !rowCount) box.innerHTML = '<div class="col-12 text-center text-secondary py-4">—</div>';
+        if (!append && !rowCount && !trimmed) box.innerHTML = '<div class="col-12 text-center text-secondary py-4">—</div>';
         historyStart += HISTORY_PAGE;
         if (more) more.style.display = rowCount >= HISTORY_PAGE ? '' : 'none';
         historyLoading = false;
@@ -269,6 +269,17 @@
           if (more) more.style.display = 'none';
         }
       });
+  }
+
+  // Why a chart is empty, when it isn't for lack of plays.
+  var CHART_ERRORS = {
+    unreachable: {{ 'dashboard.plex.error.unreachable'|trans|json_encode|raw }},
+    auth: {{ 'dashboard.plex.error.auth'|trans|json_encode|raw }}
+  };
+  function chartEmptyText(el, error) {
+    if (!el) return;
+    if (el.dataset.emptyText === undefined) el.dataset.emptyText = el.textContent;
+    el.textContent = CHART_ERRORS[error] || el.dataset.emptyText;
   }
 
   var SERIES_COLORS = {
@@ -288,6 +299,7 @@
         var empty = frag(opts.empty);
         var hasData = d && d.series && d.series.length && d.categories && d.categories.length;
         if (wrap) wrap.style.display = hasData ? '' : 'none';
+        chartEmptyText(empty, d ? d.error : 'unreachable');
         if (empty) empty.style.display = hasData ? 'none' : '';
         if (!hasData) { if (charts[opts.id]) { charts[opts.id].destroy(); charts[opts.id] = null; } return; }
         var datasets = d.series.map(function (s) {

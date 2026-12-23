@@ -390,6 +390,7 @@ class DashboardController extends AbstractController implements ResetInterface
         return $this->render('dashboard/_upcoming.html.twig', [
             'upcoming'      => $upcoming,
             'upcoming_days' => $this->upcomingByDay($upcoming),
+            'partial'       => $this->isUpcomingUnreachable(),
         ]);
     }
 
@@ -905,7 +906,7 @@ class DashboardController extends AbstractController implements ResetInterface
         }
 
         usort($items, fn($a, $b) => $a['date'] <=> $b['date']);
-        $this->upcomingUnreachable = $asked > 0 && $failed === $asked;
+        $this->upcomingUnreachable = $failed > 0;
 
         return $items;
         });

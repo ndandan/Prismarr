@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Controller\Concerns\ApiClientErrorTrait;
+use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
 use App\Service\Media\ProwlarrClient;
 use Psr\Log\LoggerInterface;
@@ -19,6 +20,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class ProwlarrController extends AbstractController
 {
     use ApiClientErrorTrait;
+    use OutageTrait;
 
     /** Most category ids one search forwards; Prowlarr's own pickers never need more (review 2026-11-21 L17). */
     public const MAX_SEARCH_CATEGORIES = 50;
@@ -48,6 +50,7 @@ class ProwlarrController extends AbstractController
                 $error = true;
             } else {
                 $indexers = $this->prowlarr->getIndexers();
+                $error    = $this->readFailed($indexers, $this->prowlarr);
                 $status   = $this->prowlarr->getIndexerStatus();
                 $stats    = $this->prowlarr->getStats();
                 $health   = $this->prowlarr->getHealth();
@@ -166,6 +169,10 @@ class ProwlarrController extends AbstractController
             }
         }
         $results = $this->prowlarr->search($query, $indexerId, 'search', 100, $categories);
+        if ($this->readFailed($results, $this->prowlarr)) {
+            // Not "no results": Prowlarr refused the search or didn't answer.
+            return $this->jsonClientError('Prowlarr', $this->prowlarr, $this->translator->trans('prowlarr.common.error_unreachable'), 502);
+        }
         return $this->json($results);
     }
 
@@ -207,6 +214,7 @@ class ProwlarrController extends AbstractController
         $error = false;
         try {
             $apps = $this->prowlarr->getApplications();
+            $error = $this->readFailed($apps, $this->prowlarr);
             $schema = $this->prowlarr->getApplicationSchema();
         } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr appsPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -356,9 +364,11 @@ class ProwlarrController extends AbstractController
                 $raw = $this->prowlarr->getHistorySince($since);
                 // getHistorySince returns a flat array of objects
                 $records = is_array($raw) && !isset($raw['records']) ? $raw : ($raw['records'] ?? []);
+                $error = $this->readFailed($records, $this->prowlarr);
                 $total = count($records);
             } else {
                 $history = $this->prowlarr->getHistory(1, 100);
+                $error = $this->readFailed($history['records'] ?? [], $this->prowlarr);
                 $records = $history['records'] ?? [];
                 $total = $history['totalRecords'] ?? 0;
             }
@@ -384,6 +394,7 @@ class ProwlarrController extends AbstractController
         $error = false;
         try {
             $status = $this->prowlarr->getSystemStatus();
+            $error = $this->readFailed($status, $this->prowlarr);
             $health = $this->prowlarr->getHealth();
         } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr systemPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -407,6 +418,7 @@ class ProwlarrController extends AbstractController
         $error = false;
         try {
             $logs = $this->prowlarr->getLogs($page, 100);
+            $error = $this->readFailed($logs['records'] ?? [], $this->prowlarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr logsPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
@@ -430,6 +442,7 @@ class ProwlarrController extends AbstractController
         $error = false;
         try {
             $clients = $this->prowlarr->getDownloadClients();
+            $error = $this->readFailed($clients, $this->prowlarr);
             $dlConfig = $this->prowlarr->getDownloadClientConfig();
         } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr downloadClientsPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
@@ -445,7 +458,7 @@ class ProwlarrController extends AbstractController
     {
         $notifs = [];
         $error = false;
-        try { $notifs = $this->prowlarr->getNotifications(); } catch (\Throwable $e) {
+        try { $notifs = $this->prowlarr->getNotifications(); $error = $this->readFailed($notifs, $this->prowlarr); } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr notificationsPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
@@ -462,6 +475,7 @@ class ProwlarrController extends AbstractController
         $error = false;
         try {
             $tags = $this->prowlarr->getTags();
+            $error = $this->readFailed($tags, $this->prowlarr);
             $detail = $this->prowlarr->getTagsDetail();
             foreach ($detail as $d) {
                 $tagsDetail[$d['id']] = $d;
@@ -480,7 +494,7 @@ class ProwlarrController extends AbstractController
     {
         $config = null;
         $error = false;
-        try { $config = $this->prowlarr->getGeneralConfig(); } catch (\Throwable $e) {
+        try { $config = $this->prowlarr->getGeneralConfig(); $error = $this->readFailed($config, $this->prowlarr); } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr generalPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
@@ -502,7 +516,7 @@ class ProwlarrController extends AbstractController
     {
         $config = null;
         $error = false;
-        try { $config = $this->prowlarr->getUiConfig(); } catch (\Throwable $e) {
+        try { $config = $this->prowlarr->getUiConfig(); $error = $this->readFailed($config, $this->prowlarr); } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr uiPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
@@ -523,7 +537,7 @@ class ProwlarrController extends AbstractController
     {
         $tasks = [];
         $error = false;
-        try { $tasks = $this->prowlarr->getTasks(); } catch (\Throwable $e) {
+        try { $tasks = $this->prowlarr->getTasks(); $error = $this->readFailed($tasks, $this->prowlarr); } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr tasksPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
@@ -537,7 +551,7 @@ class ProwlarrController extends AbstractController
     {
         $backups = [];
         $error = false;
-        try { $backups = $this->prowlarr->getBackups(); } catch (\Throwable $e) {
+        try { $backups = $this->prowlarr->getBackups(); $error = $this->readFailed($backups, $this->prowlarr); } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr backupsPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
@@ -552,7 +566,7 @@ class ProwlarrController extends AbstractController
         $updates = [];
         $status = null;
         $error = false;
-        try { $updates = $this->prowlarr->getUpdates(); $status = $this->prowlarr->getSystemStatus(); } catch (\Throwable $e) {
+        try { $updates = $this->prowlarr->getUpdates(); $error = $this->readFailed($updates, $this->prowlarr); $status = $this->prowlarr->getSystemStatus(); } catch (\Throwable $e) {
             $this->logger->warning('Prowlarr updatesPage failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }

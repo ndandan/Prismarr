@@ -10,6 +10,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 class QBittorrentClient implements ResetInterface
 {
+    use OpenCircuitErrorTrait;
+
     private const SERVICE = 'qBittorrent';
     private const SERVICE_KEY = 'qbittorrent';
 
@@ -387,6 +389,7 @@ class QBittorrentClient implements ResetInterface
     {
         if (empty($files)) return false;
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('POST', '/api/v2/torrents/add');
             $this->serviceUnavailable = true;
             return false;
         }
@@ -736,6 +739,7 @@ class QBittorrentClient implements ResetInterface
         if ($this->sid !== null) return $this->sid;
 
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('POST', '/api/v2/auth/login');
             $this->serviceUnavailable = true;
             return null;
         }
@@ -781,6 +785,7 @@ class QBittorrentClient implements ResetInterface
         $err      = curl_error($ch);
         if ($response === false) {
             $this->logger->warning('QBittorrentClient login error', ['error' => $err]);
+            $this->recordError('POST', '/api/v2/auth/login', 0, '', $err !== '' ? $err : 'connection failed');
             curl_close($ch);
             // Network failure → arm circuit breaker (in-process + cross-request)
             // so subsequent get/postAction calls bail out fast.
@@ -792,6 +797,7 @@ class QBittorrentClient implements ResetInterface
 
         // Empty/zero HTTP code also means we never reached the host.
         if ((int) $code === 0) {
+            $this->recordError('POST', '/api/v2/auth/login', 0, '', 'connection failed');
             $this->serviceUnavailable = true;
             $this->health->markDown(self::SERVICE_KEY);
         }
@@ -853,6 +859,7 @@ class QBittorrentClient implements ResetInterface
     private function getRaw(string $path, array $params = [], ?string $sid = null): ?string
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('GET', $path);
             $this->serviceUnavailable = true;
             return null;
         }
@@ -912,6 +919,7 @@ class QBittorrentClient implements ResetInterface
     private function postAction(string $path, array $params = [], bool $retried = false): bool
     {
         if ($this->health->isDown(self::SERVICE_KEY)) {
+            $this->recordOpenCircuit('POST', $path);
             $this->serviceUnavailable = true;
             return false;
         }

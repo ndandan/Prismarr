@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Controller\Concerns\OutageTrait;
 use App\Service\Media\TracearrClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,6 +24,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/tracearr', name: 'app_tracearr_')]
 class TracearrController extends AbstractController
 {
+    use OutageTrait;
+
     private const HISTORY_PAGE = 24;
 
     public function __construct(
@@ -77,6 +80,9 @@ class TracearrController extends AbstractController
         } catch (\Throwable) {
             $stats = TracearrClient::normalizeStats([], []);
         }
+        if (($reason = $this->panelError($this->tracearr)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tracearr', 'reason' => $reason]);
+        }
         return $this->render('tracearr/_stats.html.twig', ['stats' => $stats]);
     }
 
@@ -86,7 +92,10 @@ class TracearrController extends AbstractController
     {
         $period = TracearrClient::clampPeriod((string) $request->query->get('period', 'month'));
         try {
-            return $this->json($this->tracearr->getActivityCharts($period));
+            $data  = $this->tracearr->getActivityCharts($period);
+            $error = $this->panelError($this->tracearr);
+
+            return $this->json($error === null ? $data : $data + ['error' => $error]);
         } catch (\Throwable) {
             return $this->json(TracearrClient::normalizeActivityCharts([]));
         }
@@ -106,6 +115,9 @@ class TracearrController extends AbstractController
         } catch (\Throwable) {
             $page = ['rows' => [], 'nextCursor' => null];
         }
+        if (($reason = $this->panelError($this->tracearr)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tracearr', 'reason' => $reason]);
+        }
         return $this->render('tracearr/_history_rows.html.twig', [
             'history'     => $page['rows'],
             'next_cursor' => $page['nextCursor'],
@@ -120,6 +132,9 @@ class TracearrController extends AbstractController
             $users = $this->tracearr->getUsers();
         } catch (\Throwable) {
             $users = [];
+        }
+        if (($reason = $this->panelError($this->tracearr)) !== null) {
+            return $this->render('error/_panel.html.twig', ['service' => 'tracearr', 'reason' => $reason]);
         }
         return $this->render('tracearr/_users.html.twig', ['users' => $users]);
     }
