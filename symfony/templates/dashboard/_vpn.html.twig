@@ -13,7 +13,7 @@
     <div class="vpn-tile-main">
       <span class="vpn-tile-dot {{ dot }}" aria-hidden="true"></span>
       <div class="vpn-tile-id">
-        <div class="vpn-tile-ip">{{ vpn.public_ip ?? '—' }}</div>
+        <div class="vpn-tile-ip">{{ (vpn.public_ip ?? null) ?: '—' }}</div>
         <div class="vpn-tile-sub">
           {%- if vpn.country ?? null %}{{ vpn.country }}{% if vpn.city ?? null %} · {{ vpn.city }}{% endif %}{% endif -%}
           {%- if (vpn.country ?? null) and (vpn.organization ?? null) %} · {% endif -%}
@@ -47,19 +47,22 @@
 
     {# Leak check: the home IP (UniFi) vs every outside view we can get. #}
     {% if v.leak is same as(true) %}
-      <div class="vpn-tile-leak is-leak" role="alert">
-        {% if v.reason == 'leak_deluge' %}{{ 'vpn_card.leak_detail_deluge'|trans({'{ip}': v.wan_ip}) }}
-        {% elseif v.reason == 'leak_sabnzbd' %}{{ 'vpn_card.leak_detail_sabnzbd'|trans({'{ip}': v.wan_ip}) }}
-        {% else %}{{ 'vpn_card.leak_detail_gluetun'|trans({'{ip}': v.wan_ip}) }}{% endif %}
-      </div>
+      {% for who in v.leaks %}
+        <div class="vpn-tile-leak is-leak" role="alert">
+          {% if who == 'deluge' %}{{ 'vpn_card.leak_detail_deluge'|trans({'{ip}': v.wan_ip}) }}
+          {% elseif who == 'sabnzbd' %}{{ 'vpn_card.leak_detail_sabnzbd'|trans({'{ip}': v.wan_ip}) }}
+          {% else %}{{ 'vpn_card.leak_detail_gluetun'|trans({'{ip}': v.wan_ip}) }}{% endif %}
+        </div>
+      {% endfor %}
     {% elseif v.leak is same as(false) %}
-      {% set checked = [] %}
-      {% if vpn.public_ip ?? null %}{% set checked = checked|merge(['Gluetun']) %}{% endif %}
-      {% if v.deluge_ip %}{% set checked = checked|merge(['Deluge']) %}{% endif %}
-      {% if v.sabnzbd_ip %}{% set checked = checked|merge(['SABnzbd']) %}{% endif %}
-      <div class="vpn-tile-leak is-ok">
-        {{ 'vpn_card.leak_ok'|trans({'{who}': checked|join(', '), '{ip}': v.wan_ip}) }}
+      {% set names = {gluetun: 'Gluetun', deluge: 'Deluge', sabnzbd: 'SABnzbd'} %}
+      {# Green only when everyone was compared. #}
+      <div class="vpn-tile-leak {{ v.unchecked is empty ? 'is-ok' : 'is-unknown' }}">
+        {{ 'vpn_card.leak_ok'|trans({'{who}': v.checked|map(w => names[w])|join(', '), '{ip}': v.wan_ip}) }}
+        {% if v.unchecked is not empty %}{{ 'vpn_card.leak_unchecked'|trans({'{who}': v.unchecked|map(w => names[w])|join(', ')}) }}{% endif %}
       </div>
+    {% elseif v.wan_ip is not null and not v.wan_public %}
+      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_wan_private'|trans({'{ip}': v.wan_ip}) }}</div>
     {% elseif v.wan_ip is null %}
       <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_unifi'|trans }}</div>
     {% else %}

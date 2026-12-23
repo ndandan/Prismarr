@@ -59,6 +59,24 @@ describe('vpnAlerts', () => {
     assert.deepEqual(toasts, [{ msg: 'VPN leak: Leak: Deluge is not using the VPN', type: 'danger' }]);
   });
 
+  it('announces a second client that starts leaking, not one that stops', () => {
+    const { ctx, toasts } = load();
+    const leak = (note) => ctx.vpnAlerts([chip({ status: 'down', leak: true, note })]);
+    ctx.vpnAlerts([chip()]);
+    leak('Deluge leaks');
+    leak('Deluge leaks · SABnzbd leaks');
+    leak('SABnzbd leaks');
+    assert.deepEqual(toasts.map((t) => t.msg), ['VPN leak: Deluge leaks', 'VPN leak: Deluge leaks · SABnzbd leaks']);
+  });
+
+  it('does not repeat a leak stored by an earlier version', () => {
+    const storage = memoryStorage();
+    storage.setItem('prismarr.vpn.last', JSON.stringify({ up: false, leak: true, port: null }));
+    const { ctx, toasts } = load(storage);
+    ctx.vpnAlerts([chip({ status: 'down', leak: true, note: 'Deluge leaks', forwardedPort: null })]);
+    assert.deepEqual(toasts, []);
+  });
+
   it('announces the VPN coming back', () => {
     const { ctx, toasts } = load();
     ctx.vpnAlerts([chip({ status: 'down', note: 'Gluetun unreachable' })]);

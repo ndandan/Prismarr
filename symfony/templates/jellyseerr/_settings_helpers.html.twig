@@ -1,0 +1,55 @@
+{# JavaScript shared by the Seerr settings and user pages. Include it inside
+   their own script block. #}
+    // ── Seerr settings forms (tests/js/seerr-settings-save.test.mjs) ──
+    // Save only what the user changed: a field that failed to load, or whose
+    // value this page can't show, must not go back to Seerr as empty.
+    function changedValues(before, now) {
+        var out = {};
+        Object.keys(now).forEach(function(k){
+            if (JSON.stringify(before[k]) !== JSON.stringify(now[k])) out[k] = now[k];
+        });
+        return out;
+    }
+    // A field's value now, or as the server rendered it (loaded = true).
+    function fieldValue(el, loaded) {
+        if (el.type === 'checkbox') return loaded ? el.defaultChecked : el.checked;
+        if (!loaded) return el.value;
+        if (!el.options) return el.defaultValue;
+        var first = el.options.length ? el.options[0].value : '';
+        for (var i = 0; i < el.options.length; i++) {
+            if (el.options[i].defaultSelected) return el.options[i].value;
+        }
+        return first;
+    }
+    // The ticked languages as Seerr stores them: "en|pt". "server" and "all"
+    // are its words for no choice: they give way to a real language.
+    function languageValue(boxes, loaded) {
+        var ticked = Array.prototype.filter.call(boxes, function(cb){ return fieldValue(cb, loaded); }).map(function(cb){ return cb.value; });
+        var languages = ticked.filter(function(v){ return v !== 'server' && v !== 'all'; });
+        return (languages.length ? languages : ticked.slice(0, 1)).join('|');
+    }
+    // A user's settings: the stored ones plus the changes. Seerr adds the
+    // server-wide quotas (global*) for display; an empty e-mail is not accepted.
+    function settingsPayload(stored, changes) {
+        var out = Object.assign({}, stored, changes);
+        Object.keys(out).forEach(function(k){ if (k.indexOf('global') === 0) delete out[k]; });
+        if (out.email === null || out.email === undefined) delete out.email;
+        return out;
+    }
+    // rows: [{ bit, checked, disabled, locked }], locked = can't be edited here
+    // (no 4K server). Bits that are locked or not listed keep their stored value.
+    function permissionBits(rows, original) {
+        var known = 0, out = 0;
+        rows.forEach(function(r){
+            known |= r.bit;
+            if (r.locked) out |= original & r.bit;
+            else if (r.checked && !r.disabled) out |= r.bit;
+        });
+        return out | (original & ~known);
+    }
+    function permissionRows() {
+        return Array.prototype.map.call(document.querySelectorAll('.js-perm-row'), function(row){
+            var cb = row.querySelector('.js-perm-cb');
+            return { bit: parseInt(cb.value), checked: cb.checked, disabled: cb.disabled, locked: row.dataset.disabled4k === '1' };
+        });
+    }

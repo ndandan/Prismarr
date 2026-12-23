@@ -3453,7 +3453,8 @@
         var port = (c.forwardedPort === null || c.forwardedPort === undefined) ? null : c.forwardedPort;
         var now = {
           up:   c.status === 'up' || c.status === 'slow' || c.status === 'very_slow',
-          leak: !!c.leak,
+          // Which clients leak (the note names them): a second one is news too.
+          leak: c.leak ? (c.note || '-') : '',
           // A port going unknown (Gluetun down) is not a change: keep the last one.
           port: port !== null ? port : (prev && prev.port !== undefined ? prev.port : null)
         };
@@ -3469,7 +3470,9 @@
           return s;
         }
 
-        if (now.leak && !prev.leak) {
+        var known = String(prev.leak || '').split(' · ');
+        var newLeak = now.leak && prev.leak !== true && now.leak.split(' · ').some(function (n) { return known.indexOf(n) < 0; });
+        if (newLeak) {
           toast(t('vpn.alert.leak', { NOTE: c.note || '' }), 'danger');
         } else if (!now.up && prev.up && !now.leak) {
           toast(c.note ? t('vpn.alert.down', { NOTE: c.note }) : t('vpn.alert.down_plain', {}), c.status === 'degraded' ? 'warning' : 'danger');

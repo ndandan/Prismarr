@@ -4,9 +4,11 @@ namespace App\Tests\Service\Media;
 
 use App\Service\ConfigService;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\ServiceHealthCache;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
  * Regression suite for the Gluetun control-server integration:
@@ -120,20 +122,24 @@ class GluetunClientTest extends TestCase
      *
      * @param array<string, array{0: string|false, 1: int}> $answers
      */
-    private function clientAnswering(array $answers): GluetunClient
+    private function clientAnswering(array $answers, ?ServiceHealthCache $health = null): GluetunClient
     {
         $config = $this->createMock(ConfigService::class);
         $config->method('get')->willReturnMap([['gluetun_url', 'http://gluetun:8000']]);
 
-        return new class($config, $this->createMock(LoggerInterface::class), $answers) extends GluetunClient {
+        return new class($config, $this->createMock(LoggerInterface::class), $answers, $health) extends GluetunClient {
+            /** @var list<string> */
+            public array $asked = [];
+
             /** @param array<string, array{0: string|false, 1: int}> $answers */
-            public function __construct(ConfigService $c, LoggerInterface $l, private array $answers)
+            public function __construct(ConfigService $c, LoggerInterface $l, private array $answers, ?ServiceHealthCache $h)
             {
-                parent::__construct($c, $l);
+                parent::__construct($c, $l, $h);
             }
 
             protected function request(string $path): array
             {
+                $this->asked[] = $path;
                 [$body, $code] = $this->answers[$path] ?? ['404 page not found', 404];
                 return ['body' => $body, 'code' => $code];
             }
@@ -194,6 +200,47 @@ class GluetunClientTest extends TestCase
         $this->assertFalse($s['ok']);
         $this->assertSame('unreachable', $s['error']);
         $this->assertNull($s['http']);
+    }
+
+    /**
+     * Review 2026-12-22, M36: each of the five calls waited for its own
+     * timeout, on every page and health poll.
+     */
+    public function testAnUnresponsiveGluetunIsAskedOnce(): void
+    {
+        $health = new ServiceHealthCache(new ArrayAdapter());
+        $first  = $this->clientAnswering(['/v1/publicip/ip' => [false, 0]], $health);
+
+        $this->assertSame('unreachable', $first->getSummary()['error']);
+        $this->assertSame('unreachable', $first->getSummary()['port_error']);
+        $this->assertSame(['/v1/publicip/ip'], $first->asked);
+
+        $next = $this->clientAnswering(['/v1/publicip/ip' => [self::IP_JSON, 200]], $health);
+        $this->assertSame('unreachable', $next->getSummary()['error'], 'the next request knows');
+        $this->assertSame([], $next->asked);
+
+        $this->assertTrue($next->withOverrides(['gluetun_url' => 'http://gluetun:8000'])->getSummary()['ok'], '"Test connection" always asks');
+    }
+
+    /** The IP route answered: a slow port route must not report the VPN as down. */
+    public function testASlowPortRouteDoesNotCountAsUnresponsive(): void
+    {
+        $health = new ServiceHealthCache(new ArrayAdapter());
+        $client = $this->clientAnswering(['/v1/publicip/ip' => [self::IP_JSON, 200], '/v1/vpn/status' => ['{"status":"running"}', 200], '/v1/portforward' => [false, 0]], $health);
+
+        $s = $client->getSummary();
+        $this->assertTrue($s['ok']);
+        $this->assertSame('unreachable', $s['port_error']);
+        $this->assertSame(['/v1/publicip/ip', '/v1/vpn/status', '/v1/portforward'], $client->asked);
+        $this->assertFalse($health->isDown('gluetun'));
+    }
+
+    public function testARefusedLoginDoesNotCountAsUnresponsive(): void
+    {
+        $health = new ServiceHealthCache(new ArrayAdapter());
+        $this->clientAnswering(['/v1/publicip/ip' => ['Unauthorized', 401]], $health)->getSummary();
+
+        $this->assertFalse($health->isDown('gluetun'));
     }
 
     public function testOtherHttpErrorsKeepTheirCode(): void

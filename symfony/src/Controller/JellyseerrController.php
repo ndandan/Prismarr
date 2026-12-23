@@ -606,6 +606,10 @@ class JellyseerrController extends AbstractController
     public function settingsSave(Request $request): JsonResponse
     {
         $data = json_decode($request->getContent(), true) ?? [];
+        if ($data === []) {
+            // Nothing changed, and Seerr refuses an empty body.
+            return $this->json(['ok' => true]);
+        }
         $result = $this->jellyseerr->updateMainSettings($data);
         return $this->json(['ok' => $result !== null]);
     }

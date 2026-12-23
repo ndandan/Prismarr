@@ -30,6 +30,9 @@
 {% endblock %}
 
 {% block body %}
+{% import 'radarr/_select_macros.html.twig' as sel %}
+{% set langCodes = languages|map(l => l.iso_639_1 ?? '') %}
+{% set regionCodes = regions|map(r => r.iso_3166_1 ?? '') %}
 <div class="container-xl py-2">
     <div class="d-flex align-items-center justify-content-end">
         {% include 'jellyseerr/_nav.html.twig' %}
@@ -112,6 +115,7 @@
                                 <label class="form-label small">{{ 'jellyseerr.user_detail.field_display_language'|trans }}</label>
                                 <select class="form-select form-select-sm" id="js-set-lang">
                                     <option value="">{{ 'jellyseerr.user_detail.default_language_french'|trans }}</option>
+                                    {{ sel.current(settings.locale ?? '', langCodes) }}
                                     {% for lang in languages %}
                                         <option value="{{ lang.iso_639_1 ?? '' }}" {{ (settings.locale ?? '') == (lang.iso_639_1 ?? '') ? 'selected' }}>{{ lang.english_name ?? lang.iso_639_1 ?? '?' }}</option>
                                     {% endfor %}
@@ -134,6 +138,7 @@
                                 <label class="form-label small">{{ 'jellyseerr.user_detail.discover_country'|trans }}</label>
                                 <select class="form-select form-select-sm" id="js-set-discover">
                                     <option value="">{{ 'jellyseerr.user_detail.server_setting'|trans }}</option>
+                                    {{ sel.current(settings.discoverRegion ?? '', regionCodes) }}
                                     {% for region in regions %}
                                         <option value="{{ region.iso_3166_1 ?? '' }}" {{ (settings.discoverRegion ?? '') == (region.iso_3166_1 ?? '') ? 'selected' }}>{{ region.english_name ?? region.iso_3166_1 ?? '?' }}</option>
                                     {% endfor %}
@@ -143,10 +148,11 @@
                             <div class="col-12 col-sm-6">
                                 <label class="form-label small">{{ 'jellyseerr.user_detail.discover_language'|trans }}</label>
                                 {% set selectedLangs = (settings.originalLanguage ?? '')|split('|') %}
+                                {% set extraLangs = selectedLangs|filter(c => c != '' and c not in langCodes)|map(c => {iso_639_1: c, english_name: c == 'server' ? 'jellyseerr.user_detail.server_setting'|trans : (c == 'all' ? 'jellyseerr.user_detail.all_languages'|trans : c)}) %}
                                 <div id="js-lang-picker" style="position:relative;">
                                     <div id="js-lang-toggle" class="form-control form-control-sm d-flex align-items-center justify-content-between" style="cursor:pointer;min-height:31px;">
                                         <span id="js-lang-display" class="text-truncate" style="font-size:.82rem;">
-                                            {% if selectedLangs|first == '' %}{{ 'jellyseerr.user_detail.all_languages'|trans }}{% else %}{{ 'jellyseerr.user_detail.languages_count_tpl'|trans({count: selectedLangs|length}) }}{% endif %}
+                                            {% if selectedLangs|first in ['', 'all'] %}{{ 'jellyseerr.user_detail.all_languages'|trans }}{% elseif selectedLangs|first == 'server' %}{{ 'jellyseerr.user_detail.server_setting'|trans }}{% else %}{{ 'jellyseerr.user_detail.languages_count_tpl'|trans({count: selectedLangs|length}) }}{% endif %}
                                         </span>
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6l6 -6"/></svg>
                                     </div>
@@ -154,7 +160,7 @@
                                         <div style="padding:.25rem .5rem;position:sticky;top:0;background:var(--tblr-card-bg);z-index:1;">
                                             <input type="text" class="form-control form-control-sm" id="js-lang-search" placeholder="{{ 'jellyseerr.user_detail.search_language'|trans }}">
                                         </div>
-                                        {% for lang in languages %}
+                                        {% for lang in extraLangs|merge(languages) %}
                                             <div class="js-lang-option" data-name="{{ ((lang.english_name ?? '') ~ ' ' ~ (lang.name ?? '') ~ ' ' ~ (lang.iso_639_1 ?? ''))|lower }}">
                                                 <label class="d-flex align-items-center gap-2 px-3 py-1" style="cursor:pointer;font-size:.82rem;">
                                                     <input type="checkbox" class="form-check-input js-lang-cb" value="{{ lang.iso_639_1 ?? '' }}" {{ (lang.iso_639_1 ?? '') in selectedLangs ? 'checked' }} style="margin:0;">
@@ -170,6 +176,7 @@
                                 <label class="form-label small">{{ 'jellyseerr.user_detail.streaming_country'|trans }}</label>
                                 <select class="form-select form-select-sm" id="js-set-streaming">
                                     <option value="">{{ 'jellyseerr.user_detail.server_setting'|trans }}</option>
+                                    {{ sel.current(settings.streamingRegion ?? '', regionCodes) }}
                                     {% for region in regions %}
                                         <option value="{{ region.iso_3166_1 ?? '' }}" {{ (settings.streamingRegion ?? '') == (region.iso_3166_1 ?? '') ? 'selected' }}>{{ region.english_name ?? region.iso_3166_1 ?? '?' }}</option>
                                     {% endfor %}
@@ -642,28 +649,33 @@
     var tqFields = document.getElementById('js-tq-fields');
     if (tqEnabled) tqEnabled.addEventListener('change', function(){ tqFields.style.display = this.checked ? '' : 'none'; });
 
+{% include 'jellyseerr/_settings_helpers.html.twig' %}
+    // Seerr writes every field of this form, so the ones that did not change
+    // go back exactly as it sent them. Null: they could not be loaded.
+    var storedSettings = {{ (settings is empty ? null : {email: user.email ?? null}|merge(settings))|json_encode(constant('JSON_HEX_TAG'))|raw }};
+    function readSettings(loaded) {
+        var val = function(id) { return fieldValue(document.getElementById(id), loaded); };
+        var quota = function(prefix, field, fallback) { return val(prefix + '-enabled') ? (parseInt(val(prefix + field)) || fallback) : null; };
+        return {
+            username: val('js-set-username').trim() || null,
+            email: val('js-set-email').trim(),
+            locale: val('js-set-lang'),
+            discoverRegion: val('js-set-discover'),
+            originalLanguage: languageValue(document.querySelectorAll('.js-lang-cb'), loaded),
+            streamingRegion: val('js-set-streaming'),
+            discordId: val('js-set-discord').trim() || null,
+            movieQuotaLimit: quota('js-mq', '-limit', 0),
+            movieQuotaDays: quota('js-mq', '-days', 7),
+            tvQuotaLimit: quota('js-tq', '-limit', 0),
+            tvQuotaDays: quota('js-tq', '-days', 7)
+        };
+    }
+
     var saveSettingsBtn = document.getElementById('js-save-settings');
     if (saveSettingsBtn) saveSettingsBtn.addEventListener('click', function(){
-        var langVal = document.getElementById('js-set-lang').value;
-        var discoverVal = document.getElementById('js-set-discover').value;
-        var streamingVal = document.getElementById('js-set-streaming').value;
-        // Selected languages: join with |
-        var discoverLangs = [];
-        document.querySelectorAll('.js-lang-cb:checked').forEach(function(cb){ discoverLangs.push(cb.value); });
-        var discoverLangVal = discoverLangs.join('|');
-        postJSON(BASE + '/jellyseerr/utilisateurs/' + userId + '/settings', {
-            username: document.getElementById('js-set-username').value.trim() || null,
-            email: document.getElementById('js-set-email').value.trim(),
-            locale: langVal === '' ? '' : langVal,
-            discoverRegion: discoverVal === '' ? '' : discoverVal,
-            originalLanguage: discoverLangVal === '' ? '' : discoverLangVal,
-            streamingRegion: streamingVal === '' ? '' : streamingVal,
-            discordId: document.getElementById('js-set-discord').value.trim() || null,
-            movieQuotaLimit: document.getElementById('js-mq-enabled').checked ? (parseInt(document.getElementById('js-mq-limit').value) || 0) : null,
-            movieQuotaDays: document.getElementById('js-mq-enabled').checked ? (parseInt(document.getElementById('js-mq-days').value) || 7) : null,
-            tvQuotaLimit: document.getElementById('js-tq-enabled').checked ? (parseInt(document.getElementById('js-tq-limit').value) || 0) : null,
-            tvQuotaDays: document.getElementById('js-tq-enabled').checked ? (parseInt(document.getElementById('js-tq-days').value) || 7) : null
-        }, this, document.getElementById('js-settings-status'));
+        var status = document.getElementById('js-settings-status');
+        if (!storedSettings) { feedback(status, false, {{ 'jellyseerr.common.error_load'|trans|json_encode|raw }}); return; }
+        postJSON(BASE + '/jellyseerr/utilisateurs/' + userId + '/settings', settingsPayload(storedSettings, changedValues(readSettings(true), readSettings(false))), this, status);
     });
 
     // ── Save password ──
@@ -760,19 +772,11 @@
     // Initial state
     updatePermStates();
 
-    // ── Save: explicitly checked bits + preserve existing 4K bits ──
+    // ── Save ──
     var originalPerms = {{ perms }};
-    var fourKBits = [1024, 2048, 4096, 32768, 65536, 131072];
     var savePermsBtn = document.getElementById('js-save-perms');
     if (savePermsBtn) savePermsBtn.addEventListener('click', function(){
-        var newPerms = 0;
-        document.querySelectorAll('.js-perm-cb').forEach(function(cb) {
-            if (cb.checked && !cb.disabled) newPerms |= parseInt(cb.value);
-        });
-        // Preserve existing 4K bits (disabled because no server, but valid)
-        fourKBits.forEach(function(bit) {
-            if (originalPerms & bit) newPerms |= bit;
-        });
+        var newPerms = permissionBits(permissionRows(), originalPerms);
         postJSON(BASE + '/jellyseerr/utilisateurs/' + userId + '/permissions', {permissions: newPerms}, this, document.getElementById('js-perms-status'));
     });
 

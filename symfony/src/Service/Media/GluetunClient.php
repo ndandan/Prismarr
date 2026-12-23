@@ -50,9 +50,19 @@ class GluetunClient implements ResetInterface
     /** Off for "Test connection" copies (withOverrides), like every other service's Test probe. */
     private bool $followRedirects = true;
 
+    /**
+     * No HTTP answer: don't wait for the same timeout on every route of the
+     * summary, nor on the next page or health poll (ServiceHealthCache, 10 s).
+     * "Test connection" copies ask afresh and leave the shared state alone.
+     */
+    private const SERVICE_KEY = 'gluetun';
+    private bool $unresponsive = false;
+    private bool $isProbe = false;
+
     public function __construct(
         private readonly ConfigService $config,
         private readonly LoggerInterface $logger,
+        private readonly ?ServiceHealthCache $health = null,
     ) {}
 
     private function ensureConfig(): void
@@ -85,6 +95,8 @@ class GluetunClient implements ResetInterface
         $copy->portCache     = null;
         $copy->lastFailure = $copy->publicIpFailure = $copy->portFailure = null;
         $copy->followRedirects = false;
+        $copy->isProbe = true;
+        $copy->unresponsive = false;
 
         $typed = static fn (string $key): ?string => ($overrides[$key] ?? '') !== '' ? (string) $overrides[$key] : null;
         $copy->baseUrl = $typed('gluetun_url') ?? $this->baseUrl;
@@ -124,6 +136,7 @@ class GluetunClient implements ResetInterface
         $this->lastFailure     = null;
         $this->publicIpFailure = null;
         $this->portFailure     = null;
+        $this->unresponsive    = false;
     }
 
     /**
@@ -282,9 +295,22 @@ class GluetunClient implements ResetInterface
         if ($this->baseUrl === null || $this->baseUrl === '') {
             return null;
         }
+        if ($this->unresponsive || (!$this->isProbe && $this->health?->isDown(self::SERVICE_KEY) === true)) {
+            $this->unresponsive = true;
+            $this->lastFailure  = self::classifyFailure(true, 0);
+            return null;
+        }
         $res  = $this->request($path);
         $body = $res['body'];
         $code = $res['code'];
+        if ($body === false) {
+            $this->unresponsive = true;
+            // Shared only when the first and essential route fails: a slow
+            // port route must not report the whole VPN as down.
+            if (!$this->isProbe && $path === '/v1/publicip/ip') {
+                $this->health?->markDown(self::SERVICE_KEY);
+            }
+        }
 
         if ($body === false || $code !== 200) {
             $this->lastFailure = self::classifyFailure($body === false, $code);
@@ -306,7 +332,7 @@ class GluetunClient implements ResetInterface
         $url = rtrim((string) $this->baseUrl, '/') . $path;
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 8,
+            CURLOPT_TIMEOUT        => 5,
             CURLOPT_CONNECTTIMEOUT => 3,
             // /v1/openvpn/portforwarded redirects to /v1/portforward. Off for Test copies.
             CURLOPT_FOLLOWLOCATION => $this->followRedirects,

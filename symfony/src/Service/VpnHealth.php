@@ -21,20 +21,31 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *            the one SABnzbd looks up from its own network. Gluetun's kill
  *            switch makes "Gluetun reports the home IP" rare; the common leak
  *            is a download client that isn't routed through Gluetun at all,
- *            which only the clients' own view reveals. null = can't tell (no
- *            UniFi, or no IP to compare).
+ *            which only the clients' own view reveals. null = can't tell: no
+ *            UniFi, no IP to compare, or a home address the outside never sees
+ *            (private or CGNAT: a router behind another router). `checked` and
+ *            `unchecked` say who was really compared.
  *
  * The verdict is cached briefly (topbar + dashboard poll it); the clients'
  * IPs longer, since SABnzbd looks its address up from an outside server.
  *
  * @phpstan-type Verdict array{state: string, reason: ?string, http: ?int, latencyMs: ?int, vpn: array<mixed>,
  *                              wan_ip: ?string, leak: ?bool, deluge_ip: ?string, sabnzbd_ip: ?string,
- *                              deluge_port: ?int, port_sync: ?bool}
+ *                              deluge_port: ?int, port_sync: ?bool, wan_public: bool,
+ *                              leaks: list<string>, checked: list<string>, unchecked: list<string>}
  */
 class VpnHealth
 {
     private const VERDICT_TTL   = 10;
     private const CLIENT_IP_TTL = 300;
+    /** A lookup that failed is tried again soon, not after CLIENT_IP_TTL. */
+    private const CLIENT_IP_RETRY_TTL = 30;
+    /** How long a client that stops answering is still taken to be where it was last seen. */
+    private const LAST_IP_TTL = 600;
+    /** SABnzbd looks its address up online: ask less often when that fails. */
+    private const SAB_IP_RETRY_TTL = 120;
+    /** How long the last home address can still prove a leak while UniFi is silent. */
+    private const LAST_WAN_TTL = 86400;
 
     /** Chip colour: the VPN cards' teal. */
     private const COLOR = '#14b8a6';
@@ -110,11 +121,19 @@ class VpnHealth
     public function leakFor(string $client): ?array
     {
         $v = $this->check();
-        if ($v === null || $v['leak'] !== true || !in_array($v['reason'], ['leak_' . $client, 'leak_gluetun'], true)) {
+        if ($v === null) {
+            return null;
+        }
+        $reason = match (true) {
+            in_array('gluetun', $v['leaks'], true) => 'leak_gluetun',
+            in_array($client, $v['leaks'], true)   => 'leak_' . $client,
+            default                                => null,
+        };
+        if ($reason === null) {
             return null;
         }
         $ip = ['{ip}' => (string) $v['wan_ip']];
-        return match ($v['reason']) {
+        return match ($reason) {
             'leak_deluge'  => ['reason' => 'leak_deluge', 'text' => $this->translator->trans('vpn_card.leak_note_deluge'),
                                'hint' => $this->translator->trans('vpn_card.leak_detail_deluge', $ip)],
             'leak_sabnzbd' => ['reason' => 'leak_sabnzbd', 'text' => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
@@ -173,10 +192,15 @@ class VpnHealth
     /**
      * Short reason for the chip (null when all is well).
      *
-     * @param array{reason: ?string, http: ?int, vpn: array<mixed>} $v
+     * @param array{reason: ?string, http: ?int, vpn: array<mixed>, leaks?: list<string>} $v
      */
     public function note(array $v): ?string
     {
+        // Every client that leaks, not just the first one found.
+        $leaks = $v['leaks'] ?? [];
+        if (count($leaks) > 1) {
+            return implode(' · ', array_map(fn (string $who): string => (string) $this->note(['reason' => 'leak_' . $who, 'http' => null, 'vpn' => []]), $leaks));
+        }
         return match ($v['reason']) {
             null                => null,
             'auth'              => $this->translator->trans('vpn_card.error_auth'),
@@ -205,30 +229,37 @@ class VpnHealth
         }
         $latencyMs = (int) round((hrtime(true) - $start) / 1e6);
 
-        $wan      = $this->wanIp();
-        $clients  = $this->clientIps();
-        $vpnIp    = is_string($vpn['public_ip'] ?? null) ? $vpn['public_ip'] : null;
+        $wan       = $this->wanIp();
+        // UniFi silent: its last address can still show a leak, but no longer
+        // that there is none (it may have changed since).
+        $known     = $wan ?? $this->lastWanIp();
+        $wanPublic = $known !== null && self::isPublicIp($known);
+        $seen      = ['gluetun' => self::validIp($vpn['public_ip'] ?? null)] + $this->clientIps($known);
 
         // Leak: any outside view of us that equals the home connection.
-        $leakBy = null;
-        $leak   = null;
-        if ($wan !== null) {
-            $seen = array_filter(['gluetun' => $vpnIp, 'deluge' => $clients['deluge'], 'sabnzbd' => $clients['sabnzbd']], static fn (?string $ip): bool => $ip !== null);
-            if ($seen !== []) {
-                $leak = false;
-                foreach ($seen as $who => $ip) {
-                    if ($ip === $wan) {
-                        $leak   = true;
-                        $leakBy = $who;
-                        break;
-                    }
+        $leaks = $checked = $unchecked = [];
+        if ($known !== null && $wanPublic) {
+            foreach ($seen as $who => $ip) {
+                $same = $ip === null ? null : self::sameConnection($ip, $known);
+                if ($same === null || ($wan === null && !$same)) {
+                    $unchecked[] = $who;
+                    continue;
+                }
+                $checked[] = $who;
+                if ($same) {
+                    $leaks[] = $who;
                 }
             }
         }
+        // Gluetun on the home IP takes every client behind it along: one cause.
+        if (in_array('gluetun', $leaks, true)) {
+            $leaks = ['gluetun'];
+        }
+        $leak = $leaks !== [] ? true : ($checked !== [] ? false : null);
 
         $status = $vpn['status'] ?? null;
         [$state, $reason] = match (true) {
-            $leak === true                              => ['leak', 'leak_' . $leakBy],
+            $leak === true                              => ['leak', 'leak_' . $leaks[0]],
             !($vpn['ok'] ?? false)                       => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
             is_string($status) && $status !== 'running'  => ['degraded', 'vpn_stopped'],
             default                                      => ['up', null],
@@ -249,10 +280,14 @@ class VpnHealth
             'http'        => is_int($vpn['http'] ?? null) ? $vpn['http'] : null,
             'latencyMs'   => $latencyMs,
             'vpn'         => $vpn,
-            'wan_ip'      => $wan,
+            'wan_ip'      => $leak === true ? $known : $wan,
             'leak'        => $leak,
-            'deluge_ip'   => $clients['deluge'],
-            'sabnzbd_ip'  => $clients['sabnzbd'],
+            'wan_public'  => $wanPublic && ($wan !== null || $leak === true),
+            'leaks'       => $leaks,
+            'checked'     => $checked,
+            'unchecked'   => $unchecked,
+            'deluge_ip'   => $seen['deluge'] ?? null,
+            'sabnzbd_ip'  => $seen['sabnzbd'] ?? null,
             'deluge_port' => $delugePort,
             'port_sync'   => $forwarded !== null && $delugePort !== null ? $forwarded === $delugePort : null,
         ];
@@ -266,31 +301,110 @@ class VpnHealth
         } catch (\Throwable) {
             return null;
         }
+        $ip = self::validIp($ip);
+        if ($ip !== null) {
+            $this->remember('vpn_health.last_wan', $ip, self::LAST_WAN_TTL);
+        }
+        return $ip;
+    }
+
+    private function lastWanIp(): ?string
+    {
+        return $this->serviceConfigured('unifi') ? $this->remembered('vpn_health.last_wan') : null;
+    }
+
+    private function remember(string $key, string $value, int $ttl): void
+    {
+        // INF: always recompute, i.e. overwrite what was stored.
+        $this->cache->get($key, static function (ItemInterface $item) use ($value, $ttl): string {
+            $item->expiresAfter($ttl);
+            return $value;
+        }, \INF);
+    }
+
+    private function remembered(string $key): ?string
+    {
+        /** @var ?string $value stored by remember(), maybe in an earlier request */
+        $value = $this->cache->get($key, static function (ItemInterface $item, bool &$save): ?string {
+            $save = false;
+            return null;
+        });
+        return $value;
+    }
+
+    private static function validIp(mixed $ip): ?string
+    {
         return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null;
     }
 
-    /** @return array{deluge: ?string, sabnzbd: ?string} */
-    private function clientIps(): array
+    /** False for addresses the internet never sees: private, reserved and CGNAT (100.64.0.0/10). */
+    private static function isPublicIp(string $ip): bool
     {
-        $deluge  = $this->delugeConfigured();
-        $sabnzbd = $this->serviceConfigured('sabnzbd') && $this->sabnzbd !== null;
-        if (!$deluge && !$sabnzbd) {
-            return ['deluge' => null, 'sabnzbd' => null];
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
         }
-        $key = 'vpn_health.client_ips.' . ($deluge ? 'd' : '') . ($sabnzbd ? 's' : '');
-        return $this->cache->get($key, function (ItemInterface $item) use ($deluge, $sabnzbd): array {
-            $item->expiresAfter(self::CLIENT_IP_TTL);
-            $ips = ['deluge' => null, 'sabnzbd' => null];
+        $long = ip2long($ip);
+        return $long === false || ($long & 0xFFC00000) !== 0x64400000;
+    }
+
+    /**
+     * Is this the home connection? Null when the two can't be compared: IPv4
+     * against IPv6, or two different IPv6 addresses (every device at home has
+     * its own, so a different one is no proof of a VPN).
+     */
+    private static function sameConnection(string $ip, string $wan): ?bool
+    {
+        $a = (string) inet_pton($ip);
+        $b = (string) inet_pton($wan);
+        if ($a === $b) {
+            return true;
+        }
+        return strlen($a) === 4 && strlen($b) === 4 ? false : null;
+    }
+
+    /**
+     * What each configured download client sees as its own address, null when
+     * it didn't say.
+     *
+     * @return array<'deluge'|'sabnzbd', ?string>
+     */
+    private function clientIps(?string $wan): array
+    {
+        $ips = [];
+        if ($this->delugeConfigured()) {
+            $ips['deluge'] = $this->clientIp('deluge', fn (): ?string => $this->deluge?->getExternalIp(), $wan);
+        }
+        if ($this->sabnzbd !== null && $this->serviceConfigured('sabnzbd')) {
+            $ips['sabnzbd'] = $this->clientIp('sabnzbd', fn (): ?string => $this->sabnzbd->getPublicIp(), $wan);
+        }
+        return $ips;
+    }
+
+    /** @param callable(): ?string $lookup */
+    private function clientIp(string $who, callable $lookup, ?string $wan): ?string
+    {
+        $lastKey = 'vpn_health.last_ip.' . $who;
+        // Per home address: after a change, an older answer proves nothing.
+        $key = 'vpn_health.client_ip.' . $who . '.' . hash('xxh128', (string) $wan);
+        $retry = $who === 'sabnzbd' ? self::SAB_IP_RETRY_TTL : self::CLIENT_IP_RETRY_TTL;
+        $ip = $this->cache->get($key, function (ItemInterface $item) use ($lookup, $lastKey, $retry): ?string {
             try {
-                $ips['deluge'] = $deluge ? $this->deluge?->getExternalIp() : null;
+                $ip = $lookup();
             } catch (\Throwable) {
+                $ip = null;
             }
-            try {
-                $ips['sabnzbd'] = $sabnzbd ? $this->sabnzbd?->getPublicIp() : null;
-            } catch (\Throwable) {
+            $item->expiresAfter($ip === null ? $retry : self::CLIENT_IP_TTL);
+            if ($ip !== null) {
+                $this->remember($lastKey, $ip, self::LAST_IP_TTL);
             }
-            return $ips;
+            return $ip;
         });
+        if ($ip !== null || $wan === null) {
+            return $ip;
+        }
+        // One lookup that failed is no proof that a leak is over.
+        $last = $this->remembered($lastKey);
+        return $last === $wan ? $last : null;
     }
 
     private function delugeConfigured(): bool

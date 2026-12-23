@@ -1,0 +1,14 @@
+{
+  "username": "smoke",
+  "email": "user@example.test",
+  "locale": "pt-BR",
+  "discoverRegion": null,
+  "streamingRegion": null,
+  "originalLanguage": null,
+  "movieQuotaLimit": null,
+  "movieQuotaDays": null,
+  "tvQuotaLimit": null,
+  "tvQuotaDays": null,
+  "globalMovieQuotaLimit": 0,
+  "watchlistSyncTv": true
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "id": 0,
+    "name": "Radarr 4K",
+    "isDefault": true,
+    "is4k": true,
+    "activeProfileId": 1,
+    "activeDirectory": "/films"
+  }
+]

@@ -321,6 +321,9 @@ decouverte:
   badge_type_series: "Serie TV"
 media:
   arr_admin:
+    media_management:
+      naming:
+        colon_delete: "Elimina"
     schema_modal:
       trigger:
         on_series_add: "Serie aggiunta"
@@ -425,6 +428,8 @@ vpn_card:
   leak_ok: "Nessuna fuga: {who} usano un IP diverso dalla tua connessione di casa ({ip})."
   leak_no_unifi: "Il controllo delle fughe ha bisogno del tuo IP di casa: configura UniFi nelle Impostazioni per confrontarlo con la VPN."
   leak_no_ip: "Controllo delle fughe: ancora nessun IP della VPN o dei client da confrontare."
+  leak_unchecked: "Non verificato: {who}."
+  leak_wan_private: "Controllo delle fughe impossibile: UniFi indica {ip} per la tua connessione, che non è un indirizzo pubblico (il tuo router è dietro un altro router, o il provider condivide gli indirizzi)."
   alert_down: "VPN inattiva: {note}"
   alert_down_plain: "VPN inattiva"
   alert_leak: "Avviso VPN: {note}"

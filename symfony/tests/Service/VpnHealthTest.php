@@ -40,13 +40,15 @@ class VpnHealthTest extends TestCase
      * @param string|null|false         $delugeIp false = Deluge not configured
      * @param string|null|false         $sabIp    false = SABnzbd not configured
      */
-    private function make(?array $summary, string|null|false $wanIp = false, string|null|false $delugeIp = false, ?int $delugePort = null, string|null|false $sabIp = false): VpnHealth
+    private function make(?array $summary, string|null|false $wanIp = false, string|null|false $delugeIp = false, ?int $delugePort = null, string|null|false $sabIp = false, ?ArrayAdapter $cache = null): VpnHealth
     {
         $config = $this->createMock(ConfigService::class);
         $config->method('get')->willReturnCallback(fn (string $k): ?string => match ($k) {
             'gluetun_url' => $summary === null ? null : 'http://gluetun:8000',
             'deluge_url'  => $delugeIp === false ? null : 'http://deluge:8112',
             'sabnzbd_url' => $sabIp === false ? null : 'http://sab:8080',
+            'unifi_url'   => $wanIp === false ? null : 'https://unifi',
+            'unifi_api_key' => $wanIp === false ? null : 'k',
             default       => null,
         });
 
@@ -85,7 +87,7 @@ class VpnHealthTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(fn (string $id, array $p = []): string => $id . ($p !== [] ? json_encode($p) : ''));
 
-        return new VpnHealth($gluetun, $config, $translator, new ArrayAdapter(), $unifi, $deluge, $sab);
+        return new VpnHealth($gluetun, $config, $translator, $cache ?? new ArrayAdapter(), $unifi, $deluge, $sab);
     }
 
     public function testNotConfiguredMeansNoVerdictAndNoChip(): void
@@ -203,6 +205,144 @@ class VpnHealthTest extends TestCase
 
         $this->assertSame('up', $v['state']);
         $this->assertFalse($v['leak']);
+    }
+
+    // ── Review 2026-12-22: "No leak" only when it was really compared ───────
+
+    /** @return iterable<string, array{string}> */
+    public static function nonPublicWanIps(): iterable
+    {
+        yield 'private (router behind a router)' => ['192.168.1.20'];
+        yield 'CGNAT'                            => ['100.72.10.4'];
+        yield 'link-local'                       => ['169.254.3.3'];
+        yield 'private IPv6'                     => ['fd12:3456::1'];
+    }
+
+    /** M32: such an address never equals what the outside sees, leak or not. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('nonPublicWanIps')]
+    public function testANonPublicWanAddressMeansLeakNotChecked(string $wan): void
+    {
+        $v = $this->make(self::UP, $wan, '192.208.14.180')->check();
+
+        $this->assertNull($v['leak']);
+        $this->assertSame('up', $v['state']);
+        $this->assertFalse($v['wan_public']);
+    }
+
+    /** M32: an IPv6 address says nothing about the home IPv4. */
+    public function testAddressesOfAnotherFamilyAreNotCompared(): void
+    {
+        $v = $this->make(['public_ip' => ''] + self::UP, self::HOME_IP, '2001:db8:1::7')->check();
+
+        $this->assertNull($v['leak']);
+        $this->assertSame([], $v['checked']);
+        $this->assertSame(['gluetun', 'deluge'], $v['unchecked']);
+    }
+
+    /** Devices at home each have their own IPv6 address: a different one proves nothing. */
+    public function testDifferentIpv6AddressesAreNotCalledClean(): void
+    {
+        $this->assertNull($this->make(['public_ip' => '2001:db8:2::1'] + self::UP, '2001:db8:1::1')->check()['leak']);
+        $this->assertTrue($this->make(['public_ip' => '2001:db8:1:0::1'] + self::UP, '2001:db8:1::1')->check()['leak'], 'same address, other spelling');
+    }
+
+    public function testAClientThatCouldNotBeCheckedIsNamed(): void
+    {
+        $v = $this->make(self::UP, self::HOME_IP, null, null, '192.208.14.180')->check();
+
+        $this->assertFalse($v['leak']);
+        $this->assertSame(['gluetun', 'sabnzbd'], $v['checked']);
+        $this->assertSame(['deluge'], $v['unchecked']);
+    }
+
+    /** M35: both leaking clients are named, and each page shows its own. */
+    public function testEveryLeakingClientIsReported(): void
+    {
+        $vpn = $this->make(self::UP, self::HOME_IP, self::HOME_IP, null, self::HOME_IP);
+
+        $this->assertSame(['deluge', 'sabnzbd'], $vpn->check()['leaks']);
+        $this->assertSame('leak_deluge', $vpn->leakFor('deluge')['reason']);
+        $this->assertSame('leak_sabnzbd', $vpn->leakFor('sabnzbd')['reason']);
+        $this->assertNull($vpn->leakFor('nzbget'));
+        $this->assertStringContainsString('leak_note_deluge', (string) $vpn->chip()['note']);
+        $this->assertStringContainsString('leak_note_sabnzbd', (string) $vpn->chip()['note']);
+    }
+
+    /**
+     * M33: one failed lookup is no proof the leak is over, and the failure
+     * must not be remembered as long as an answer.
+     */
+    public function testAFailedLookupDoesNotEndALeak(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->assertTrue($this->make(self::UP, self::HOME_IP, self::HOME_IP, cache: $cache)->check()['leak']);
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $this->expire($cache, 'vpn_health.client_ip.');
+        $v = $this->make(self::UP, self::HOME_IP, null, cache: $cache)->check();
+        $this->assertTrue($v['leak'], 'Deluge did not answer: still the last thing we know');
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $this->expire($cache, 'vpn_health.client_ip.');
+        $v = $this->make(self::UP, self::HOME_IP, '192.208.14.180', cache: $cache)->check();
+        $this->assertFalse($v['leak'], 'Deluge answered with the VPN address');
+    }
+
+    /** UniFi restarting, or its key expired: the leak did not stop. */
+    public function testALeakOutlivesAUnifiThatStopsAnswering(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->assertTrue($this->make(self::UP, self::HOME_IP, self::HOME_IP, cache: $cache)->check()['leak']);
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $v = $this->make(self::UP, null, self::HOME_IP, cache: $cache)->check();
+        $this->assertSame('leak', $v['state']);
+        $this->assertSame(self::HOME_IP, $v['wan_ip']);
+    }
+
+    /** The remembered home address can prove a leak, never its absence: it may have changed. */
+    public function testARememberedHomeIpNeverSaysNoLeak(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->assertFalse($this->make(self::UP, self::HOME_IP, cache: $cache)->check()['leak']);
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $v = $this->make(self::UP, null, cache: $cache)->check();
+        $this->assertNull($v['leak']);
+        $this->assertNull($v['wan_ip']);
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $this->assertNull($this->make(['public_ip' => self::HOME_IP] + self::UP, false, cache: $cache)->check()['leak'], 'UniFi removed: not used any more');
+    }
+
+    /** A new home address must not be compared with what the client answered before the change. */
+    public function testANewHomeIpAsksTheClientsAgain(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->make(self::UP, self::HOME_IP, self::HOME_IP, cache: $cache)->check();
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $this->assertTrue($this->make(self::UP, '203.0.113.99', '203.0.113.99', cache: $cache)->check()['leak']);
+    }
+
+    public function testAFailedLookupIsRetriedSoon(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->make(self::UP, self::HOME_IP, null, cache: $cache)->check();
+
+        $expiries = (new \ReflectionProperty(ArrayAdapter::class, 'expiries'))->getValue($cache);
+        $keys = array_values(array_filter(array_keys($expiries), static fn ($k): bool => str_starts_with((string) $k, 'vpn_health.client_ip.deluge')));
+        $this->assertCount(1, $keys);
+        $this->assertLessThanOrEqual(30, $expiries[$keys[0]] - microtime(true));
+    }
+
+    private function expire(ArrayAdapter $cache, string $prefix): void
+    {
+        foreach (array_keys($cache->getValues()) as $key) {
+            if (str_starts_with((string) $key, $prefix)) {
+                $cache->deleteItem($key);
+            }
+        }
     }
 
     public function testNoUnifiMeansLeakNotChecked(): void

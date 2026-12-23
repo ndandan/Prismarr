@@ -1,0 +1,20 @@
+{
+  "applicationTitle": "Seerr",
+  "applicationUrl": "",
+  "defaultPermissions": 32,
+  "locale": "pt-BR",
+  "localLogin": true,
+  "mediaServerLogin": true,
+  "newPlexLogin": true,
+  "originalLanguage": "xx",
+  "defaultQuotas": {
+    "movie": {
+      "quotaLimit": 0,
+      "quotaDays": 7
+    },
+    "tv": {
+      "quotaLimit": 0,
+      "quotaDays": 7
+    }
+  }
+}
