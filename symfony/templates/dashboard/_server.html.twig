@@ -101,12 +101,13 @@
           {{ 'dashboard.server.last_check'|trans }}{% if server.parity.last.dateEpoch is not null %} · {{ server.parity.last.dateEpoch|relative_date }}{% endif %}
         </div>
         <div class="server-tile-sub">
-          {% if server.parity.last.duration is not null %}{{ _self.dur(server.parity.last.duration) }} · {% endif %}{{ server.parity.last.errors ?? 0 }} {{ 'dashboard.server.errors'|trans }}
+          {% if server.parity.last.duration is not null %}{{ _self.dur(server.parity.last.duration) }} · {% endif %}{% if server.parity.last.errors is not null %}{{ server.parity.last.errors }} {{ 'dashboard.server.errors'|trans }}{% endif %}
+          {% if (server.parity.last.status ?? '')|upper in ['CANCELLED', 'FAILED'] %}<span class="server-state-badge is-ko">{{ ('dashboard.server.parity_' ~ server.parity.last.status|lower)|trans }}</span>{% endif %}
         </div>
       {% endif %}
       {% if server.array is not null and server.array.parities is not empty %}
         <div class="server-tile-sub">
-          {% for p in server.array.parities %}{{ p.status|default('—') }}{% if p.temp is not null %} · {{ p.temp }}°C{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+          {% for p in server.array.parities %}{{ p.status|default('—') }}{% if p.status and p.status not in ['DISK_OK', 'DISK_NP'] %} <span class="server-state-badge is-ko">{{ 'dashboard.server.disk_problem'|trans }}</span>{% endif %}{% if p.temp is not null %} · {{ p.temp }}°C{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
         </div>
       {% endif %}
     </div>
@@ -145,7 +146,7 @@
     </div>
   {% endif %}
 
-  {% if server.array is not null and server.array.disks is not empty %}
+  {% if server.array is not null and (server.array.disks is not empty or server.array.caches is not empty) %}
     <div class="server-tile server-tile--wide">
       <div class="server-tile-head">
         <span class="server-tile-label">{{ 'dashboard.server.disks'|trans }}</span>
@@ -155,6 +156,7 @@
           <div class="server-disk">
             <div class="server-disk-name">
               {{ disk.name|default('—') }}
+              {% if disk.status and disk.status not in ['DISK_OK', 'DISK_NP'] %}<span class="server-state-badge is-ko" title="{{ disk.status }}">{{ 'dashboard.server.disk_problem'|trans }}</span>{% endif %}
               {% if disk.temp is not null %}<span class="server-disk-temp {{ disk.temp > 45 ? 'is-hot' : '' }}">{{ disk.temp }}°C</span>{% endif %}
             </div>
             {% if disk.size %}

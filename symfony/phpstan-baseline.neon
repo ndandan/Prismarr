@@ -669,12 +669,6 @@ parameters:
 			count: 1
 			path: src/Service/Media/RadarrClient.php
 
-		-
-			message: '#^Parameter \#2 \$options of function curl_setopt_array expects array\{19913\: bool, 181\: int, 182\: int, 13\: int, 10036\: non\-empty\-string\|null, 10015\: array\|string, 10023\: array\<int, string\>\}, array\{19913\: true, 181\: 3, 182\: 3, 13\: 30, 10036\: ''POST'', 10015\: non\-empty\-string\|false, 10023\: array\{non\-falsy\-string, ''Content\-Type\:…''\}\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Service/Media/RadarrClient.php
-
 
 
 

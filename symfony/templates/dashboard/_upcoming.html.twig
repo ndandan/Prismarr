@@ -22,8 +22,8 @@
             {% set max_shown = 3 %}
             {% for item in day.items|slice(0, max_shown) %}
               {% set item_href = item.id ? (item.type == 'movie'
-                  ? instance_path('app_media_films')  ~ '?open=' ~ item.id
-                  : instance_path('app_media_series') ~ '?open=' ~ item.id) : '#' %}
+                  ? instance_path('app_media_films', (item.slug ?? null) ? {slug: item.slug} : {})  ~ '?open=' ~ item.id
+                  : instance_path('app_media_series', (item.slug ?? null) ? {slug: item.slug} : {}) ~ '?open=' ~ item.id) : '#' %}
               <a href="{{ item_href }}" class="mini-cal-item"
                  data-ql-trigger
                  data-ql-source="library"

@@ -70,6 +70,7 @@ class BazarrClient implements ResetInterface
         $this->baseUrl      = '';
         $this->apiKey       = '';
         $this->lastError    = null;
+        $this->lastErrorTimedOut = false;
     }
 
     /** @return array{code:int, method:string, path:string, message:string}|null */

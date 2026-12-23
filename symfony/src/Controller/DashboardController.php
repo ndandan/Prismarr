@@ -179,6 +179,9 @@ class DashboardController extends AbstractController implements ResetInterface
     {
         $this->moviesCache = null;
         $this->seriesCache = null;
+        $this->partialResult = false;
+        $this->upcomingUnreachable = false;
+        $this->requestsUnreachable = false;
     }
 
     /**
@@ -1208,19 +1211,11 @@ class DashboardController extends AbstractController implements ResetInterface
     private function findLibraryRow(string $type, string $slug, int $id): ?array
     {
         $rows = $type === 'series' ? $this->series() : $this->movies();
-        $match = null;
         foreach ($rows as $row) {
-            if ((int) ($row['id'] ?? 0) !== $id) {
-                continue;
-            }
-            // Prefer the row from the requested instance; otherwise keep the first hit.
-            if (($row['_instanceSlug'] ?? null) === $slug) {
+            // The same id on another instance is another title.
+            if ((int) ($row['id'] ?? 0) === $id && ($row['_instanceSlug'] ?? null) === $slug) {
                 return $row;
             }
-            $match ??= $row;
-        }
-        if ($match !== null) {
-            return $match;
         }
 
         // Cache miss / not loaded — fetch directly from the requested instance.

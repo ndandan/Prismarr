@@ -86,8 +86,12 @@
         <div class="mb-3">
           <label class="form-label fw-medium">{{ 'media.arr_admin.custom_filters.type'|trans }} <span class="text-danger">*</span></label>
           <select id="cf-type" class="form-select form-select-sm">
-            <option value="movie">movie</option>
-            <option value="customFilter">customFilter</option>
+            <option value="series">series</option>
+            <option value="calendar">calendar</option>
+            <option value="queue">queue</option>
+            <option value="history">history</option>
+            <option value="blocklist">blocklist</option>
+            <option value="releases">releases</option>
           </select>
         </div>
         <div class="mb-3">
@@ -136,6 +140,14 @@
     mfb.classList.remove('d-none');
   }
 
+  // The app hides a filter whose type it does not know, so one that is not in
+  // the list is kept as it is instead of being saved empty.
+  function setFilterType(type) {
+    var sel = document.getElementById('cf-type');
+    if (!Array.prototype.some.call(sel.options, function(o) { return o.value === type; })) sel.add(new Option(type, type));
+    sel.value = type;
+  }
+
   modalEl.onshow = null;
   modalEl.addEventListener('show.bs.modal', function(e) {
     var btn = e.relatedTarget;
@@ -144,7 +156,7 @@
       document.getElementById('cf-modal-title').textContent = CF_I18N.title_add;
       document.getElementById('cf-edit-id').value = '';
       document.getElementById('cf-label').value = '';
-      document.getElementById('cf-type').value = 'movie';
+      setFilterType('series');
       document.getElementById('cf-filters').value = '[]';
     } else {
       var data = {};
@@ -152,7 +164,7 @@
       document.getElementById('cf-modal-title').textContent = CF_I18N.title_edit;
       document.getElementById('cf-edit-id').value = data.id || '';
       document.getElementById('cf-label').value = data.label || data.name || '';
-      document.getElementById('cf-type').value = data.type || 'movie';
+      setFilterType(data.type || 'series');
       document.getElementById('cf-filters').value = JSON.stringify(data.filters || [], null, 2);
     }
   });

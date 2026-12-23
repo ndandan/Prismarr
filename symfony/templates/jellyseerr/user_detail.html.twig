@@ -107,10 +107,13 @@
                                 {% set emailVal = settings.email ?? user.email ?? '' %}
                                 <input type="email" class="form-control form-control-sm" id="js-set-email" value="{{ '@' in emailVal ? emailVal : '' }}" placeholder="email@example.com">
                             </div>
+                            {# Seerr 3.3 moved it to the notifications tab below. #}
+                            {% if settings.discordId is defined %}
                             <div class="col-12 col-sm-6">
                                 <label class="form-label small">{{ 'jellyseerr.user_detail.field_discord_id'|trans }}</label>
                                 <input type="text" class="form-control form-control-sm" id="js-set-discord" value="{{ settings.discordId ?? '' }}" placeholder="{{ 'jellyseerr.common.optional'|trans }}">
                             </div>
+                            {% endif %}
                             <div class="col-12 col-sm-6">
                                 <label class="form-label small">{{ 'jellyseerr.user_detail.field_display_language'|trans }}</label>
                                 <select class="form-select form-select-sm" id="js-set-lang">
@@ -656,19 +659,20 @@
     function readSettings(loaded) {
         var val = function(id) { return fieldValue(document.getElementById(id), loaded); };
         var quota = function(prefix, field, fallback) { return val(prefix + '-enabled') ? (parseInt(val(prefix + field)) || fallback) : null; };
-        return {
+        var form = {
             username: val('js-set-username').trim() || null,
             email: val('js-set-email').trim(),
             locale: val('js-set-lang'),
             discoverRegion: val('js-set-discover'),
             originalLanguage: languageValue(document.querySelectorAll('.js-lang-cb'), loaded),
             streamingRegion: val('js-set-streaming'),
-            discordId: val('js-set-discord').trim() || null,
             movieQuotaLimit: quota('js-mq', '-limit', 0),
             movieQuotaDays: quota('js-mq', '-days', 7),
             tvQuotaLimit: quota('js-tq', '-limit', 0),
             tvQuotaDays: quota('js-tq', '-days', 7)
         };
+        if (document.getElementById('js-set-discord')) form.discordId = val('js-set-discord').trim() || null;
+        return form;
     }
 
     var saveSettingsBtn = document.getElementById('js-save-settings');
@@ -812,7 +816,7 @@
             var html = '';
             if (channel === 'discord') {
                 html += '<label class="form-label small">' + _I18N.notifDiscordIdLabel + '</label>';
-                html += '<input type="text" class="form-control form-control-sm" id="js-notif-discord-id" value="{{ notifs.discordId ?? '' }}" placeholder="' + _I18N.notifDiscordIdPlaceholder + '">';
+                html += '<input type="text" class="form-control form-control-sm" id="js-notif-discord-id" value="{{ (notifs.discordIds ?? [notifs.discordId ?? ''])|join(', ') }}" placeholder="' + _I18N.notifDiscordIdPlaceholder + '">';
             } else if (channel === 'telegram') {
                 html += '<label class="form-label small">' + _I18N.notifTelegramIdLabel + '</label>';
                 html += '<input type="text" class="form-control form-control-sm mb-2" id="js-notif-telegram-id" value="{{ notifs.telegramChatId ?? '' }}" placeholder="' + _I18N.notifTelegramIdPlaceholder + '">';
@@ -848,7 +852,13 @@
         // Retrieve channel tokens/IDs (if the fields exist in the DOM)
         var el;
         el = document.getElementById('js-notif-discord-id');
-        if (el) payload.discordId = el.value.trim() || null;
+        if (el) {
+            {% if notifs.discordIds is defined %}
+            payload.discordIds = el.value.split(',').map(function(v){ return v.trim(); }).filter(Boolean); // Seerr 3.3+
+            {% else %}
+            payload.discordId = el.value.trim() || null;
+            {% endif %}
+        }
 
         el = document.getElementById('js-notif-telegram-id');
         if (el) payload.telegramChatId = el.value.trim() || null;

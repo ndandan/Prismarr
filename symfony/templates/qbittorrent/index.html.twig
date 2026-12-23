@@ -841,7 +841,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
     <div class="qbt-compact-pct">{{ t.progress }}%</div>
 
     <div class="qbt-row-actions">
-        {% if t.state == 'paused' %}
+        {% if t.state in ['paused', 'error'] %}
         <button class="btn btn-sm btn-ghost-success qbt-act" data-action="resume" data-hash="{{ t.hash }}" title="{{ 'qbittorrent.row.resume_title'|trans }}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16l13-8z"/></svg></button>
         {% else %}
         <button class="btn btn-sm btn-ghost-warning qbt-act" data-action="pause" data-hash="{{ t.hash }}" title="{{ 'qbittorrent.row.pause_title'|trans }}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h4v16H6z"/><path d="M14 4h4v16h-4z"/></svg></button>
@@ -1074,9 +1074,12 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
     var SONARR_CATS = ['tv', 'tv-sonarr', 'series', 'sonarr'];
 
     /** Source unique pour le bouton Pause ou Reprendre d'une row (createRow + updateRow). */
+    /** Stopped, by hand or by an error: what it needs is Resume. */
+    function canResume(state) { return state === 'paused' || state === 'error'; }
+
     function buildPauseResumeBtn(hash, state) {
         var open = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">';
-        if (state === 'paused') {
+        if (canResume(state)) {
             return '<button class="btn btn-sm btn-ghost-success qbt-act" data-action="resume" data-hash="'+hash+'" title="'+escapeHtml(QBT_I18N.row.resume_title)+'">'+open+'<path d="M7 4v16l13-8z"/></svg></button>';
         }
         return '<button class="btn btn-sm btn-ghost-warning qbt-act" data-action="pause" data-hash="'+hash+'" title="'+escapeHtml(QBT_I18N.row.pause_title)+'">'+open+'<path d="M6 4h4v16H6z"/><path d="M14 4h4v16h-4z"/></svg></button>';
@@ -1444,6 +1447,17 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         links.innerHTML = html;
     }
 
+    /** The category can change after the row was drawn (bulk bar, Radarr/Sonarr). */
+    function syncCatTag(row, t) {
+        var cat = (t.category || '').toLowerCase();
+        if (row.dataset.cat === cat) return;
+        row.dataset.cat = cat;
+        var old = row.querySelector('.qbt-name-row .qbt-tag');
+        if (old) old.remove();
+        var nameRow = row.querySelector('.qbt-name-row');
+        if (cat && nameRow) nameRow.insertAdjacentHTML('beforeend', buildCatTag(t.category, t.name, t.hash));
+    }
+
     function updateRow(row, t) {
         row.dataset.state = t.state;
         row.dataset.name = (t.name || '').toLowerCase();
@@ -1454,6 +1468,8 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         row.dataset.seeds = t.num_seeds;
         row.dataset.ratio = t.ratio || 0;
         row.dataset.added = t.added_on || 0;
+
+        syncCatTag(row, t);
 
         // icône de statut
         var ico = row.querySelector('.qbt-ico');
@@ -1490,7 +1506,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         if (actions) {
             var firstBtn = actions.querySelector('.qbt-act');
             var currentAction = firstBtn ? firstBtn.dataset.action : null;
-            var expectedAction = t.state === 'paused' ? 'resume' : 'pause';
+            var expectedAction = canResume(t.state) ? 'resume' : 'pause';
             if (firstBtn && currentAction !== expectedAction) {
                 firstBtn.outerHTML = buildPauseResumeBtn(t.hash, t.state);
             }
@@ -1856,7 +1872,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         // ── Actions — boutons conditionnés selon l'état du torrent ──
         var row = document.querySelector('.qbt-torrent[data-hash="'+hash+'"]');
         var state = row ? row.dataset.state : '';
-        var pauseResumeBtn = state === 'paused'
+        var pauseResumeBtn = canResume(state)
             ? '<button class="btn btn-sm btn-outline-success qbt-detail-act" data-action="resume" data-hash="'+hash+'"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16l13-8z"/></svg> '+escapeHtml(QBT_I18N.modal_detail.actions.resume)+'</button>'
             : '<button class="btn btn-sm btn-outline-warning qbt-detail-act" data-action="pause" data-hash="'+hash+'"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h4v16H6z"/><path d="M14 4h4v16h-4z"/></svg> '+escapeHtml(QBT_I18N.modal_detail.actions.pause)+'</button>';
         document.getElementById('qbt-detail-actions').innerHTML = ''
@@ -1885,13 +1901,23 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
     });
 
     // ── Priorité fichier ────────────────────────────────────────────────────
+    function saveFilePrio(sel) {
+        var wanted = sel.value;
+        qbtAction(null, BASE + '/api/torrent/' + sel.dataset.hash + '/files/priority', {
+            fileIds: [parseInt(sel.dataset.id)],
+            priority: parseInt(wanted)
+        }).then(function(d) {
+            var ok = d && d.ok !== false && !d.error;
+            // The options' own "selected" is the last value qBittorrent has.
+            Array.prototype.forEach.call(sel.options, function(o) {
+                if (ok) o.defaultSelected = o.value === wanted;
+            });
+            if (!ok) Array.prototype.forEach.call(sel.options, function(o) { if (o.defaultSelected) sel.value = o.value; });
+        });
+    }
     bindDoc('change', 'filePrio', function(e) {
         if (!e.target.classList.contains('qbt-file-prio')) return;
-        var sel = e.target;
-        qbtPost(BASE + '/api/torrent/' + sel.dataset.hash + '/files/priority', {
-            fileIds: [parseInt(sel.dataset.id)],
-            priority: parseInt(sel.value)
-        });
+        saveFilePrio(e.target);
     });
 
     // ── Sélection multiple ──────────────────────────────────────────────────
@@ -1951,7 +1977,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
     var bulkCat = document.getElementById('qbt-bulk-cat');
     if (bulkCat) bulkCat.onchange = function() {
         if (!this.value) return;
-        qbtPost(BASE + '/api/bulk/category', { hashes: getSelectedHashes(), category: this.value }).then(refreshData);
+        qbtAction(null, BASE + '/api/bulk/category', { hashes: getSelectedHashes(), category: this.value }).then(refreshData);
         this.value = '';
     };
 

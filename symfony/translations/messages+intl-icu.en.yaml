@@ -5,6 +5,7 @@
 # key in en.yaml leaks the raw translation key into the UI.
 
 common:
+  torrent_error: 'Error on: {name}'
   action:
     save: Save
     cancel: Cancel
@@ -148,6 +149,8 @@ footer:
   version: 'Version {version}'
 
 quickadd:
+  default_suffix: '(default)'
+  view: 'View'
   close: Close
   already_in_library: Already in library
   field:
@@ -403,6 +406,9 @@ dashboard:
       studio: 'Studio:'
       tech: Stream
   server:
+    parity_failed: 'Failed'
+    parity_cancelled: 'Cancelled'
+    disk_problem: 'Needs attention'
     title: Server
     settings_cta: Settings
     unreachable: Unraid is unreachable
@@ -1781,6 +1787,7 @@ media:
       add_error_duplicate: "Error — the movie may already exist."
       network_error: "Network error"
     detail:
+      del_film_only_confirm: 'Remove «{title}» from Radarr? The file stays on disk.'
       follow: Monitor
       unfollow: Unmonitor
       close: Close
@@ -4585,6 +4592,7 @@ transmission:
     uptime_minutes_tpl: '__M__ min'
     uptime_seconds_tpl: '__S__s'
   upload:
+    duplicate: 'Transmission already has this torrent: it was not added again.'
     invalid_url: 'Only http(s) and magnet: links are accepted'
     forbidden_host: 'This URL points to a forbidden host (cloud metadata)'
     no_file: 'No file received'
@@ -4687,6 +4695,7 @@ usenet:
     speed_limit_placeholder: 'MB/s (0 = unlimited)'
     add_nzb: 'Add NZB'
   actions:
+    bulk_delete_confirm: '{count, plural, one {Delete this download?} other {Delete # downloads?}} Partial files are removed too.'
     pause: Pause
     resume: Resume
     delete: Delete
@@ -5915,6 +5924,9 @@ jellyseerr:
     email_password_required: Email and password required
   status:
     request:
+      unknown: 'Unknown'
+      completed: 'Completed'
+      failed: 'Failed'
       pending: Pending
       approved: Approved
       declined: Declined

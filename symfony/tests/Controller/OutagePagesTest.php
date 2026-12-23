@@ -55,7 +55,7 @@ class OutagePagesTest extends AbstractWebTestCase
         foreach (['/mises-a-jour', '/sauvegardes', '/notifications', '/exclusions', '/suggestions', '/import-bibliotheque', '/renommer', '/qualite', '/profils-delai', '/formats', '/auto-tags', '/tags', '/parametres', '/ui', '/indexeurs', '/clients-telechargement', '/listes-import', '/commandes', '/taches', '/logs', '/stats', '/dossiers-racine', '/gestion-medias', '/chemins-distants', '/metadata', '/filtres-personnalises'] as $p) {
             yield 'radarr' . $p => ['/medias/radarr-1/radarr' . $p];
         }
-        foreach (['/mises-a-jour', '/sauvegardes', '/notifications', '/exclusions', '/import-bibliotheque', '/qualite', '/profils-delai', '/formats', '/auto-tags', '/tags', '/parametres', '/ui', '/indexeurs', '/clients-telechargement', '/listes-import', '/commandes', '/taches', '/logs', '/stats', '/dossiers-racine', '/gestion-medias', '/chemins-distants', '/metadata', '/filtres-personnalises', '/historique', '/blocklist', '/manquants', '/cutoff', '/calendrier'] as $p) {
+        foreach (['/mises-a-jour', '/sauvegardes', '/notifications', '/exclusions', '/import-bibliotheque', '/qualite', '/profils-delai', '/formats', '/auto-tags', '/tags', '/parametres', '/ui', '/indexeurs', '/clients-telechargement', '/listes-import', '/commandes', '/taches', '/logs', '/stats', '/dossiers-racine', '/gestion-medias', '/chemins-distants', '/metadata', '/filtres-personnalises', '/historique', '/blocklist', '/manquants', '/cutoff'] as $p) {
             yield 'sonarr' . $p => ['/medias/sonarr-1/sonarr' . $p];
         }
         yield 'radarr system' => ['/medias/radarr-1/radarr/systeme'];
@@ -245,7 +245,7 @@ class OutagePagesTest extends AbstractWebTestCase
         $t = $this->createMock(TautulliClient::class);
         $t->method('getActivity')->willReturn(['enabled' => true, 'configured' => true, 'connected' => false, 'error' => 'auth', 'sessions' => []]);
         $t->method('getLibraries')->willReturn([]);
-        $t->method('getLastError')->willReturn(['code' => 200, 'message' => 'tautulli result: error']);
+        $t->method('getLastError')->willReturn(['code' => 401, 'message' => 'tautulli result: error']);
         static::getContainer()->set(TautulliClient::class, $t);
         $this->client->disableReboot();
         foreach (['now-playing', 'libraries'] as $p) {

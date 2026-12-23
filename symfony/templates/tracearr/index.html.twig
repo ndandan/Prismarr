@@ -258,12 +258,15 @@
     });
   }
 
+  var chartSeq = 0;
   function refreshCharts() {
+    var seq = ++chartSeq; // the period may change before the answer comes
     get(URLS.charts + '?period=' + period)
       .then(function (r) { return r.ok ? r.json() : null; })
       // Turbo visit: the chart JSON can arrive before Chart.js has loaded.
       .then(function (d) { return window.prismarrWhenChart().then(function () { return d; }); })
       .then(function (d) {
+        if (seq !== chartSeq) return;
         d = d || { error: 'unreachable' };
         ['plays', 'hour', 'dow', 'platforms', 'concurrent', 'quality'].forEach(function (id) {
           chartEmptyText(frag('[data-tracearr-' + id + '-empty]'), d.error);
@@ -278,11 +281,16 @@
       .catch(function () {});
   }
 
+  var HISTORY_ERROR = {{ 'dashboard.widget_error.unreachable'|trans|json_encode|raw }};
+  var historyLoading = false;
   function loadHistory(append) {
+    if (append && historyLoading) return; // a double-click added the same page twice
+    historyLoading = true;
     if (!append) historyCursor = null;
     get(URLS.history + (historyCursor ? '?cursor=' + encodeURIComponent(historyCursor) : ''))
-      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (r) { if (append && !r.ok) throw new Error('HTTP ' + r.status); return r.ok ? r.text() : ''; })
       .then(function (html) {
+        historyLoading = false;
         var box = frag('[data-tracearr-history]');
         var more = frag('[data-tracearr-history-more]');
         if (!box) return;
@@ -296,6 +304,9 @@
         if (more) more.style.display = historyCursor ? '' : 'none';
       })
       .catch(function () {
+        historyLoading = false;
+        // One failed page is not the end: the button stays, to try again.
+        if (append) { if (window._prismarrToast) window._prismarrToast(HISTORY_ERROR, 'danger'); return; }
         var more = frag('[data-tracearr-history-more]');
         if (more) more.style.display = 'none';
       });

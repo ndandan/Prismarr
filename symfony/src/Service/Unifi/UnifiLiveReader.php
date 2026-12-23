@@ -365,10 +365,11 @@ final class UnifiLiveReader implements ResetInterface
      */
     private function mapReservations(?array $users, ?array $sta): ?array
     {
-        if (!is_array($users)) return null;
+        // Without the client list nobody knows who is online.
+        if (!is_array($users) || $sta === null) return null;
 
         $liveByMac = [];
-        foreach ((array) ($sta ?? []) as $c) {
+        foreach ($sta as $c) {
             if (!is_array($c)) continue;
             $mac = self::str($c['mac'] ?? null);
             if ($mac !== null) $liveByMac[strtolower($mac)] = self::str($c['ip'] ?? null);

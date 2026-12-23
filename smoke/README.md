@@ -60,6 +60,17 @@ Running one project runs the ones before it too.
 The service is called `prismarr`, not `app`: `.app` is an HSTS-preloaded TLD,
 so Chromium forces a host named `app` onto https.
 
+## Checking what a service received
+
+The stub keeps every call that writes (and every call to a one-URL API). Clear
+the list, click, then read it:
+
+```ts
+await clearWrites(request);                                     // smoke/lib/writes.ts
+await page.locator('#modal-dc-save').click();
+const sent = await writesTo(request, '/radarr/api/v3/downloadclient/3');
+```
+
 ## Adding a fixture
 
 A request `<METHOD> /<service>/<path>` is answered from

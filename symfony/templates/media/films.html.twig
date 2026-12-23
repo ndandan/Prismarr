@@ -1235,6 +1235,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   var CMD_TERMINAL = ['failed', 'aborted', 'cancelled', 'orphaned'];
   var CMD_POLL_CAP = 240;
   var _cmdPolls = {}, _cmdUnknown = {}, _cmdTimers = [];
+  var CMD_MISSES_MAX = 15; // polls without an answer (30 s) before the page gives up
   // 'stalled' = this page stopped watching (poll cap reached, or the command
   // vanished from the answers for ~10 s): the command may still be running or
   // may have finished — it is NOT a failure and callers must not paint it as one.
@@ -1335,6 +1336,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     file_delete_success: {{ 'media.films.detail.file_delete_success'|trans|json_encode|raw }},
     no_file_found: {{ 'media.films.detail.no_file_found'|trans|json_encode|raw }},
     del_file_confirm_tpl: {{ 'media.films.detail.del_file_confirm'|trans({title: '__TITLE__'})|json_encode|raw }},
+    del_film_only_confirm_tpl: {{ 'media.films.detail.del_film_only_confirm'|trans({title: '__TITLE__'})|json_encode|raw }},
     del_film_and_file_confirm_tpl: {{ 'media.films.detail.del_film_and_file_confirm'|trans({title: '__TITLE__'})|json_encode|raw }},
     synopsis_none: {{ 'media.films.detail.no_synopsis'|trans|json_encode|raw }},
     studio_prefix: {{ 'media.films.detail.studio_prefix'|trans|json_encode|raw }},
@@ -1771,7 +1773,12 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
         var bulkPoll = cmdInterval(function() {
           bulkPollCount++;
           var elapsed = bulkPollCount * 2;
-          ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
+          askCmd(data.cmdId, function(err) {
+            clearInterval(bulkPoll);
+            btn.disabled = false;
+            btn.innerHTML = ICON_SEARCH + ' ' + FILM_I18N.search_filtered;
+            showPageBanner(failText(err), 'danger');
+          })
           .then(function(cmd) {
             var st = cmdState(cmd);
             var msg = cmd.message || '';
@@ -1856,6 +1863,21 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     var m = min % 60;
     if (h === 0) return m + 'min';
     return h + 'h ' + (m < 10 ? '0' : '') + m + 'min';
+  }
+
+  // Asks how a command is doing. One lost answer is nothing; after CMD_MISSES_MAX
+  // in a row `onLost` runs once, to stop the timer and give the button back.
+  var cmdMisses = {};
+  function askCmd(cmdId, onLost) {
+    return new Promise(function (answer) {
+      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + cmdId).then(function (cmd) {
+        cmdMisses[cmdId] = 0;
+        answer(cmd);
+      }, function (err) {
+        cmdMisses[cmdId] = (cmdMisses[cmdId] || 0) + 1;
+        if (cmdMisses[cmdId] === CMD_MISSES_MAX) onLost(err);
+      });
+    });
   }
 
   function ajaxGet(url) {
@@ -2661,7 +2683,14 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
 
       var timer = searchTimer = cmdInterval(function () {
         pollCount++;
-        ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
+        askCmd(data.cmdId, function (err) {
+          if (finished || !live()) return;
+          finished = true;
+          clearInterval(timer);
+          btn.disabled = false;
+          btn.innerHTML = SEARCH_ICON;
+          showSearchFeedback(failText(err), 'danger', false);
+        })
         .then(function (cmd) {
           // A slow answer can arrive after another one already ended the search.
           if (finished || !live()) return;
@@ -2817,7 +2846,13 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
         return;
       }
       var timer = refreshTimer = cmdInterval(function () {
-        ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
+        askCmd(data.cmdId, function (err) {
+          if (finished || !live()) return;
+          finished = true;
+          clearInterval(timer);
+          btn.disabled = false;
+          showSearchFeedback(failText(err), 'danger', false);
+        })
         .then(function (cmd) {
           if (finished || !live()) return;
           var st = cmdState(cmd);
@@ -3463,6 +3498,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     doDelete(true, true);
   });
   document.getElementById('btn-delete-radarr-only').addEventListener('click', function () {
+    if (!confirm(tpl(FILM_I18N.del_film_only_confirm_tpl, {TITLE: currentMovie ? currentMovie.title : ''}))) return;
     doDelete(false, true);
   });
 
@@ -3580,7 +3616,11 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
 
       // Poll command status
       var renamePoll = cmdInterval(function () {
-        ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
+        askCmd(data.cmdId, function (err) {
+          clearInterval(renamePoll);
+          release();
+          report(failText(err), 'danger');
+        })
         .then(function (cmd) {
           var st = cmdState(cmd);
           if (st === 'completed') {
@@ -4195,7 +4235,12 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
         .then(function(data) {
           if (data.ok && data.cmdId) {
             var importPoll = cmdInterval(function() {
-              ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId).then(function(cmd) {
+              askCmd(data.cmdId, function() {
+                clearInterval(importPoll);
+                importingQueueIds.delete(queueId);
+                showUnconfirmed('?');
+                setTimeout(refreshQueue, 2000);
+              }).then(function(cmd) {
                 var st = cmdState(cmd);
                 var msg = cmd.message || '';
                 if (progCell && st === 'started') {
@@ -4345,7 +4390,14 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       var pollCmd = cmdInterval(function() {
         pollCount++;
         var elapsed = pollCount * 2;
-        ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + cmd.id).then(function(st) {
+        askCmd(cmd.id, function(err) {
+          clearInterval(pollCmd);
+          if (cmd.name === 'ManualImport') {
+            importingCmdIds.delete(cmd.id);
+            importingQueueIds.clear();
+          }
+          showPageBanner(failText(err), 'danger');
+        }).then(function(st) {
           var status = cmdState(st); // MT-7: capped / terminal-aware like every other poller
           var msg = st.message || '';
           if (status === 'completed') {
@@ -4452,7 +4504,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   }
 
   // Rendu initial
-  var initialQueue = {{ queue|json_encode|raw }};
+  var initialQueue = {{ queue|json_encode(constant('JSON_HEX_TAG'))|raw }};
   (initialQueue || []).forEach(function(q) { if (q.movieId) previousQueueIds.add(q.movieId); });
   renderQueue(initialQueue);
   // The 2 s poll (and the Radarr RefreshMonitoredDownloads POST it carries
@@ -4747,10 +4799,12 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
      ══════════════════════════════════════════════════════════════════════════ */
   function pollFilmCmd(cmdId, label) {
     var pollCount = 0;
+    var missed = 0;
     showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(FILM_I18N.w_cmd_in_progress_tpl, {LBL: label}), 'info');
     var timer = cmdInterval(function() {
       pollCount++;
       ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + cmdId).then(function(cmd) {
+        missed = 0;
         var st = cmdState(cmd);
         var msg = cmd.message || '';
         if (st === 'completed') {
@@ -4764,6 +4818,11 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
           var display = msg || tpl(FILM_I18N.w_search_in_progress_tpl, {SEC: pollCount * 2});
           showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(FILM_I18N.w_cmd_elapsed_tpl, {LBL: label, MSG: esc(display)}), 'info');
         }
+      }).catch(function(err) {
+        // One lost answer is nothing; half a minute of them is the end of the line.
+        if (++missed !== CMD_MISSES_MAX) return;
+        clearInterval(timer);
+        showPageBanner(failText(err), 'danger');
       });
     }, 2000);
   }
@@ -4939,14 +4998,14 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     if (blockFilmModal) { e.preventDefault(); blockFilmModal = false; }
   });
   grid.addEventListener('mousedown', function(e) {
-    if (e.target.closest('.hover-monitor-btn-film')) blockFilmModal = true;
+    blockFilmModal = !!e.target.closest('.hover-monitor-btn-film');
   }, true);
   grid.addEventListener('click', function(e) {
     var btn = e.target.closest('.hover-monitor-btn-film');
     if (!btn) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    blockFilmModal = true;
+    blockFilmModal = false; // Bootstrap has had its click: the next one is for the window
     var id = btn.dataset.id;
     var mon = btn.dataset.monitored === '1';
     var newMon = !mon;

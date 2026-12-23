@@ -26,6 +26,7 @@ function page() {
     cmdInterval: (fn) => { timers.set(nextTimer, fn); return nextTimer++; },
     clearInterval: (id) => timers.delete(id),
     ajaxPost: (url) => answer('POST', url), ajaxGet: (url) => answer('GET', url),
+    askCmd: (id) => answer('GET', `/medias/radarr-1/films/command/${id}`),
     movieRefreshed: (id) => calls.push(`refreshed ${id}`),
   });
   return {

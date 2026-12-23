@@ -19,6 +19,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\Route as RouteDefinition;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * Covers the landing page redirect logic. Since Session 9b the admin can
@@ -29,7 +30,7 @@ use Symfony\Component\Routing\RouterInterface;
 #[AllowMockObjectsWithoutExpectations]
 class HomeControllerTest extends TestCase
 {
-    private function newController(): HomeController
+    private function newController(bool $isAdmin = true): HomeController
     {
         $controller = new HomeController();
 
@@ -40,12 +41,16 @@ class HomeControllerTest extends TestCase
         $twig = $this->createMock(\Twig\Environment::class);
         $twig->method('render')->willReturn('<html>welcome</html>');
 
+        $checker = $this->createMock(AuthorizationCheckerInterface::class);
+        $checker->method('isGranted')->willReturn($isAdmin);
+
         $container->method('has')->willReturnCallback(
-            fn(string $id) => in_array($id, ['router', 'twig'], true)
+            fn(string $id) => in_array($id, ['router', 'twig', 'security.authorization_checker'], true)
         );
         $container->method('get')->willReturnCallback(fn(string $id) => match ($id) {
             'router' => $router,
             'twig'   => $twig,
+            'security.authorization_checker' => $checker,
             default  => null,
         });
 

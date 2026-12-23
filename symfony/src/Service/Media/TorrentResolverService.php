@@ -27,7 +27,7 @@ class TorrentResolverService
      */
     public function resolve(string $pipeline, string $torrentName): array
     {
-        $parsed = self::parseReleaseName($torrentName);
+        $parsed = self::parseReleaseName($torrentName, $pipeline === 'sonarr');
         $needle = self::normalizeTitle($parsed['title']);
         if ($needle === '') {
             return ['found' => false, 'error' => 'Title cannot be parsed', 'parsed' => $parsed];
@@ -59,6 +59,7 @@ class TorrentResolverService
 
         $best = null;
         $bestScore = 0;
+        $bestClose = 0.0;
         $bestSlug = null;
         $reachedAny = false;
         foreach ($enabled as $instance) {
@@ -81,8 +82,13 @@ class TorrentResolverService
                 // movie stored under its FR translation, and vice-versa.
                 foreach ($this->collectMovieTitles($m) as $candidate) {
                     $score = $this->scoreMatch($candidate, $needle, $m['year'] ?? null, $parsed['year']);
-                    if ($score > $bestScore) {
+                    if ($score === 0 || $score < $bestScore) {
+                        continue;
+                    }
+                    $close = self::closeness($candidate, $needle);
+                    if ($score > $bestScore || $close > $bestClose) {
                         $bestScore = $score;
+                        $bestClose = $close;
                         $best      = $m;
                         $bestSlug  = $instance->getSlug();
                     }
@@ -113,6 +119,7 @@ class TorrentResolverService
 
         $best = null;
         $bestScore = 0;
+        $bestClose = 0.0;
         $bestSlug = null;
         $reachedAny = false;
         foreach ($enabled as $instance) {
@@ -129,8 +136,13 @@ class TorrentResolverService
             foreach ($series as $s) {
                 foreach ($this->collectSeriesTitles($s) as $candidate) {
                     $score = $this->scoreMatch($candidate, $needle, $s['year'] ?? null, $parsed['year']);
-                    if ($score > $bestScore) {
+                    if ($score === 0 || $score < $bestScore) {
+                        continue;
+                    }
+                    $close = self::closeness($candidate, $needle);
+                    if ($score > $bestScore || $close > $bestClose) {
                         $bestScore = $score;
+                        $bestClose = $close;
                         $best      = $s;
                         $bestSlug  = $instance->getSlug();
                     }
@@ -194,6 +206,18 @@ class TorrentResolverService
     private const MIN_CONTAINS_LEN = 4;
 
     /**
+     * How much of the two titles is the same (0-1), for equal scores: a pack of
+     * "NCIS Los Angeles" contains "NCIS" too.
+     */
+    private static function closeness(string $libTitle, string $needle): float
+    {
+        $a = mb_strlen(self::normalizeTitle($libTitle));
+        $b = mb_strlen($needle);
+
+        return max($a, $b) > 0 ? min($a, $b) / max($a, $b) : 0.0;
+    }
+
+    /**
      * Matching score between a library title and a parsed title.
      * 100 = exact, 70 = contains (if needle >= 4 chars), +20 if same year, 0 otherwise.
      */
@@ -219,10 +243,12 @@ class TorrentResolverService
     }
 
     /**
-     * Extract title + year from a torrent release name.
+     * Extract title + year from a torrent release name. A season number or
+     * COMPLETE ends the title of a series only: "Open Season 2" is a film.
+     *
      * @return array{title: string, year: int|null}
      */
-    public static function parseReleaseName(string $raw): array
+    public static function parseReleaseName(string $raw, bool $series = false): array
     {
         // Replace separators with spaces
         $clean = preg_replace('/[\._]+/', ' ', $raw);
@@ -235,7 +261,8 @@ class TorrentResolverService
             $clean = trim(substr($clean, 0, $m[1][1]));
         } else {
             // No detectable year: cut at the first quality/source token
-            $clean = preg_split('/\b(2160p|1080p|720p|480p|BluRay|WEBRip|WEB-DL|HDRip|DVDRip|BDRip|S\d{2}E\d{2})\b/i', $clean)[0] ?? $clean;
+            $episode = $series ? 'S\d{2}(?:E\d+)*|Season \d+|(?-i:COMPLETE)' : 'S\d{2}E\d{2}';
+            $clean = preg_split('/\b(2160p|1080p|720p|480p|BluRay|WEBRip|WEB-DL|HDRip|DVDRip|BDRip|' . $episode . ')\b/i', $clean)[0] ?? $clean;
         }
         $clean = trim(preg_replace('/\s+/', ' ', (string)$clean));
         return ['title' => $clean, 'year' => $year];

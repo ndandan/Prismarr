@@ -390,7 +390,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
             <td>
               {% if ep.hasFile %}
                 <span class="badge bg-success-lt" style="font-size:.7rem;">{{ 'media.series.calendar.available'|trans }}</span>
-              {% elseif ep.airDate and ep.airDate < date() %}
+              {% elseif ep.airDate and ep.airDate|date('Y-m-d', 'UTC') < date()|date('Y-m-d', display_pref('timezone')) %}
                 <span class="badge bg-warning-lt" style="font-size:.7rem;">{{ 'media.series.calendar.missing'|trans }}</span>
               {% else %}
                 <span class="badge bg-secondary-lt" style="font-size:.7rem;">{{ 'media.series.calendar.upcoming'|trans }}</span>
@@ -1119,6 +1119,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   var CMD_TERMINAL = ['failed', 'aborted', 'cancelled', 'orphaned'];
   var CMD_POLL_CAP = 240;
   var _cmdPolls = {}, _cmdUnknown = {}, _cmdTimers = [];
+  var CMD_MISSES_MAX = 15; // polls without an answer (30 s) before the page gives up
   // 'stalled' = this page stopped watching (poll cap reached, or the command
   // vanished from the answers for ~10 s): the command may still be running or
   // may have finished — it is NOT a failure and callers must not paint it as one.
@@ -1300,7 +1301,6 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     d_edit_monitor_new_seasons: {{ 'media.series.detail.edit_monitor_new_seasons'|trans|json_encode|raw }},
     d_edit_monitor_new_all: {{ 'media.series.detail.edit_monitor_new_all'|trans|json_encode|raw }},
     d_edit_monitor_new_none: {{ 'media.series.detail.edit_monitor_new_none'|trans|json_encode|raw }},
-    d_edit_monitor_new_only: {{ 'media.series.detail.edit_monitor_new_only'|trans|json_encode|raw }},
     d_edit_monitor_new_help: {{ 'media.series.detail.edit_monitor_new_help'|trans|json_encode|raw }},
     d_edit_use_season_folder: {{ 'media.series.detail.edit_use_season_folder'|trans|json_encode|raw }},
     d_edit_use_season_folder_help: {{ 'media.series.detail.edit_use_season_folder_help'|trans|json_encode|raw }},
@@ -1672,14 +1672,14 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
   // Clic signet hover → toggle suivi rapidement
   grid.addEventListener('mousedown', function(e) {
-    if (e.target.closest('.hover-monitor-btn')) { blockModal = true; }
+    blockModal = !!e.target.closest('.hover-monitor-btn');
   }, true);
   grid.addEventListener('click', function(e) {
     var btn = e.target.closest('.hover-monitor-btn');
     if (!btn) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    blockModal = true;
+    blockModal = false; // Bootstrap has had its click: the next one is for the window
     var id = btn.dataset.id;
     var mon = btn.dataset.monitored === '1';
     var newMon = !mon;
@@ -2415,7 +2415,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   }
 
   // Initial render from server data
-  renderQueue({{ queue|json_encode|raw }});
+  renderQueue({{ queue|json_encode(constant('JSON_HEX_TAG'))|raw }});
   // Auto-refresh queue every 3s, plus RefreshMonitoredDownloads every 8s
   // (tells Sonarr to check qBittorrent). Both are torn down on navigation —
   // the second one POSTs, so left running it kept writing to Sonarr from a
@@ -3246,7 +3246,10 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
               ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/rename', { fileIds: fileIds }).then(function(data) {
                 if (data.ok && data.cmdId) {
                   var pollRename = cmdInterval(function() {
-                    ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/command/' + data.cmdId).then(function(cmd) {
+                    askCmd(data.cmdId, function(err) {
+                      clearInterval(pollRename);
+                      renameFailed(failText(err), 'danger');
+                    }).then(function(cmd) {
                       var st = cmdState(cmd);
                       if (st === 'completed') {
                         clearInterval(pollRename);
@@ -3478,6 +3481,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   function pollCmd(cmdId, label, onDone, seriesId) {
     var pollSeriesId = seriesId || currentId;
     var pollCount = 0;
+    var missed = 0;
     showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_cmd_in_progress_tpl, { LBL: label }), 'info', pollSeriesId);
     if (pollSeriesId && pollSeriesId == currentId) {
       showBanner('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_cmd_in_progress_tpl, { LBL: label }), 'info');
@@ -3488,6 +3492,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       fetch(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/command/' + cmdId, { headers: {'X-Requested-With':'XMLHttpRequest'} })
       .then(function(r) { return r.json(); })
       .then(function(cmd) {
+        missed = 0;
         var st = cmdState(cmd);
         var msg = cmd.message || '';
         var isCurrentModal = pollSeriesId && pollSeriesId == currentId;
@@ -3527,6 +3532,14 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
           if (isCurrentModal) showBanner('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_cmd_elapsed_tpl, { LBL: label, MSG: display }), 'info');
           showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_cmd_elapsed_tpl, { LBL: label, MSG: display }), 'info', pollSeriesId);
         }
+      }).catch(function() {
+        // One lost answer is nothing; half a minute of them is the end of the
+        // line, and the button that waits for onDone must come back.
+        if (++missed !== CMD_MISSES_MAX) return;
+        clearInterval(timer);
+        if (pollSeriesId && pollSeriesId == currentId) showBanner(esc(SERIES_I18N.d_network_error), 'danger');
+        showPageBanner(SERIES_I18N.d_network_error, 'danger', pollSeriesId);
+        if (onDone) onDone(false, '');
       });
     }, 2000);
     return timer;
@@ -3659,8 +3672,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var pFiles = ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/files');
     var pQuals = qualityDefsCache ? Promise.resolve(qualityDefsCache) : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/quality-definitions');
     var pEpisodes = ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/episodes');
+    var pLangs = loadLanguages();
 
-    Promise.all([pFiles, pQuals, pEpisodes]).then(function(results) {
+    Promise.all([pFiles, pQuals, pEpisodes, pLangs]).then(function(results) {
       btn.disabled = false;
       btn.innerHTML = FILES_ICON + ' ' + SERIES_I18N.d_manage_files;
       if (!live()) return;
@@ -3744,8 +3758,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       // Surveiller les nouvelles saisons
       var monitorOpts = [
         {v:'all', l: SERIES_I18N.d_edit_monitor_new_all},
-        {v:'none', l: SERIES_I18N.d_edit_monitor_new_none},
-        {v:'new', l: SERIES_I18N.d_edit_monitor_new_only}
+        {v:'none', l: SERIES_I18N.d_edit_monitor_new_none} // Sonarr knows these two
       ];
       html += '<div class="mb-3"><label class="form-label">' + esc(SERIES_I18N.d_edit_monitor_new_seasons) + '</label>';
       html += '<select class="form-select form-select-sm" id="edit-monitorNewItems">';
@@ -4105,7 +4118,10 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
           // Poll
           var timer = cmdInterval(function() {
-            ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/command/' + data.cmdId)
+            askCmd(data.cmdId, function(err) {
+              clearInterval(timer);
+              renameFailed(failText(err), 'danger');
+            })
             .then(function(cmd) {
               var st = cmdState(cmd);
               if (st === 'completed') {
@@ -4166,6 +4182,21 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   // ── Helpers ──────────────────────────────────────────────────────────────
   function esc(s) {
     return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Asks how a command is doing. One lost answer is nothing; after CMD_MISSES_MAX
+  // in a row `onLost` runs once, to stop the timer and give the button back.
+  var cmdMisses = {};
+  function askCmd(cmdId, onLost) {
+    return new Promise(function (answer) {
+      ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/command/' + cmdId).then(function (cmd) {
+        cmdMisses[cmdId] = 0;
+        answer(cmd);
+      }, function (err) {
+        cmdMisses[cmdId] = (cmdMisses[cmdId] || 0) + 1;
+        if (cmdMisses[cmdId] === CMD_MISSES_MAX) onLost(err);
+      });
+    });
   }
 
   function ajaxGet(url) {
@@ -4542,6 +4573,18 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
   var LANG_LIST = [];
   var langListCache = null;
 
+  /* The languages Sonarr knows, for the menus of both file windows. Without
+     them the file's own language is still offered. */
+  function loadLanguages() {
+    var list = langListCache
+      ? Promise.resolve(langListCache)
+      : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/languages').catch(function() { return []; });
+    return list.then(function(l) {
+      if (Array.isArray(l) && l.length) langListCache = l;
+      LANG_LIST = langListCache || [];
+    });
+  }
+
   function openFileManager(seriesId, seasonNumber) {
     var loading = document.getElementById('ep-filemanager-loading');
     var content = document.getElementById('ep-filemanager-content');
@@ -4553,9 +4596,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       ? Promise.resolve(qualityDefsCache)
       : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/quality-definitions');
     var pEpisodes = ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + seriesId + '/episodes');
-    var pLangs = langListCache
-      ? Promise.resolve(langListCache)
-      : ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/languages').catch(function() { return []; });
+    var pLangs = loadLanguages();
 
     Promise.all([pFiles, pQuals, pEpisodes, pLangs]).then(function(results) {
       if (!live()) return;
@@ -4563,8 +4604,6 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       var quals = results[1] || [];
       var episodes = results[2] || [];
       qualityDefsCache = quals;
-      if (Array.isArray(results[3]) && results[3].length) langListCache = results[3];
-      LANG_LIST = langListCache || [];
       loading.style.display = 'none';
 
       var seasonFiles = allFiles.filter(function(f) { return f.seasonNumber === seasonNumber; });

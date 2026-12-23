@@ -230,7 +230,14 @@
     loadFragment(BASE + '/tautulli/api/now-playing', frag('[data-tautulli-now]'));
   }
   function refreshStats() {
-    loadFragment(BASE + '/tautulli/api/stats?' + qs(), frag('[data-tautulli-stats]'));
+    var asked = qs();
+    fetch(BASE + '/tautulli/api/stats?' + asked, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (html) {
+        var box = frag('[data-tautulli-stats]');
+        if (box && asked === qs()) box.innerHTML = html; // else the range or user changed meanwhile
+      })
+      .catch(function () {});
   }
   function refreshLibraries() {
     loadFragment(BASE + '/tautulli/api/libraries', frag('[data-tautulli-libraries]'));
@@ -240,14 +247,17 @@
   }
 
   var historyLoading = false;
+  var historySeq = 0;
   function loadHistory(append) {
-    if (historyLoading) return; // MS-12: a double-click advanced the cursor twice
+    if (append && historyLoading) return; // MS-12: a double-click advanced the cursor twice
     historyLoading = true;
+    var seq = ++historySeq; // a new user filter starts over; the older answer is dropped
     if (!append) historyStart = 0;
     var url = BASE + '/tautulli/api/history?length=' + HISTORY_PAGE + '&start=' + historyStart + (state.userId ? '&user=' + encodeURIComponent(state.userId) : '');
     fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.text() : ''; })
       .then(function (html) {
+        if (seq !== historySeq) return;
         var box = frag('[data-tautulli-history]');
         var more = frag('[data-tautulli-history-more]');
         var trimmed = (html || '').trim();
@@ -261,6 +271,7 @@
         historyLoading = false;
       })
       .catch(function () {
+        if (seq !== historySeq) return;
         historyLoading = false;
         if (!append) {
           var box = frag('[data-tautulli-history]');
@@ -299,13 +310,16 @@
     var c = SERIES_COLORS[s.name] || '#94a3b8';
     return { type: 'bar', label: s.name, data: s.data, backgroundColor: c, borderColor: c, borderRadius: 3, borderSkipped: false };
   }
+  var chartSeq = {};
   function drawStackedBar(opts) {
     var isDuration = state.metric === 'duration' && opts.metricAware !== false;
+    var seq = chartSeq[opts.id] = (chartSeq[opts.id] || 0) + 1;
     fetch(opts.url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       // Turbo visit: the chart JSON can arrive before Chart.js has loaded.
       .then(function (d) { return window.prismarrWhenChart().then(function () { return d; }); })
       .then(function (d) {
+        if (seq !== chartSeq[opts.id]) return; // another user or range was picked since
         var wrap = frag(opts.wrap);
         var empty = frag(opts.empty);
         var hasData = d && d.series && d.series.length && d.categories && d.categories.length;

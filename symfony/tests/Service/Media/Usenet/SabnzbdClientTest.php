@@ -136,6 +136,8 @@ class SabnzbdClientTest extends TestCase
         return [
             'hms'      => ['1:02:30', 3750],
             'ms'       => ['02:30', 150],
+            'a day'    => ['1:02:00:00', 93600],
+            'days'     => ['12:00:00:05', 1036805],
             'unknown'  => ['unknown', null],
             'empty'    => ['', null],
             'zero'     => ['0:00:00', null],

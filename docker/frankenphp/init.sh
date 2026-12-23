@@ -101,7 +101,13 @@ if [ ! -f "$DB_FILE" ] || [ ! -s "$DB_FILE" ]; then
 else
   schema_action="migrations up to date"
 fi
-migrate_output=$(php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration 2>&1)
+if ! migrate_output=$(php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration 2>&1); then
+  # Without this, `set -e` ends the script with the reason still in the variable.
+  echo "$migrate_output" >&2
+  echo "[prismarr] The database migration failed (see above): the web server will not start." >&2
+  echo "[prismarr] Database: $DB_FILE. Check free disk space and permissions, or stop the container and restore a backup. A restart policy tries again on every restart." >&2
+  exit 1
+fi
 if echo "$migrate_output" | grep -qE "Migrating up to|executed"; then
   schema_action="migrations applied"
 fi
