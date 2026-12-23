@@ -420,10 +420,10 @@ function showModalFeedback(msg, type) {
   fb.classList.remove('d-none');
 }
 
-var allProfiles = {{ profiles|json_encode|raw }};
-var allDefinitions = {{ definitions|json_encode|raw }};
-var allCustomFormats = {{ customFormats|json_encode|raw }};
-var allLanguages = {{ languages|json_encode|raw }};
+var allProfiles = {{ profiles|json_encode(constant('JSON_HEX_TAG'))|raw }};
+var allDefinitions = {{ definitions|json_encode(constant('JSON_HEX_TAG'))|raw }};
+var allCustomFormats = {{ customFormats|json_encode(constant('JSON_HEX_TAG'))|raw }};
+var allLanguages = {{ languages|json_encode(constant('JSON_HEX_TAG'))|raw }};
 
 /* ── Size limits (pure; tests/js/arr-quality.test.mjs) ──
    A null size means "unlimited" to the app and sits at the end of the slider.

@@ -398,7 +398,7 @@ class EmbyClient implements ResetInterface
         $json = json_decode((string) $body, true);
         if ($code !== 200 || !is_array($json)) {
             $this->recordError($code, $code !== 200 ? 'http ' . $code : 'invalid JSON response', $path);
-            return ['ok' => false, 'data' => []];
+            return null; // a proxy's 502 is not a wrong key
         }
 
         $this->lastError = null;

@@ -3,6 +3,7 @@
 namespace App\Service\Media;
 
 use App\Service\ConfigService;
+use App\Service\DisplayPreferencesService;
 use App\Service\HealthService;
 use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
@@ -176,7 +177,7 @@ class TracearrClient implements ResetInterface
         $overview = $this->request('/stats');
         // Without the first answer the second adds nothing.
         $today    = $overview !== null && $overview['ok']
-            ? $this->optional(fn (): ?array => $this->request('/stats/today', ['timezone' => self::timezone()])) : null;
+            ? $this->optional(fn (): ?array => $this->request('/stats/today', ['timezone' => $this->timezone()])) : null;
 
         return self::normalizeStats(
             $overview !== null && $overview['ok'] ? $overview['data'] : [],
@@ -195,7 +196,7 @@ class TracearrClient implements ResetInterface
         if (!$this->isUsable()) {
             return self::normalizeActivityCharts([]);
         }
-        $resp = $this->request('/activity', ['period' => $period, 'timezone' => self::timezone()]);
+        $resp = $this->request('/activity', ['period' => $period, 'timezone' => $this->timezone()]);
         if ($resp === null || $resp['ok'] !== true) {
             return self::normalizeActivityCharts([]);
         }
@@ -884,10 +885,15 @@ class TracearrClient implements ResetInterface
         return array_values(array_filter($v, 'is_array'));
     }
 
-    /** IANA timezone Tracearr buckets dates in — the container's TZ. */
-    private static function timezone(): string
+    /**
+     * IANA timezone Tracearr buckets dates in: the display setting, else the
+     * container's TZ. The answers are local clock times without a zone, so
+     * bucketTimestamp() and formatBucket() stay a pure round trip.
+     */
+    private function timezone(): string
     {
-        $tz = date_default_timezone_get();
+        $stored = (string) ($this->config->get('display_timezone') ?? '');
+        $tz = DisplayPreferencesService::isValidTimezone($stored) ? $stored : date_default_timezone_get();
         return $tz !== '' ? $tz : 'UTC';
     }
 

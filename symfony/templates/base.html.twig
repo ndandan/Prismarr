@@ -420,7 +420,10 @@
         }
 
         // 3. Click handler via event delegation on document
-        //    → survives Turbo navigations, never duplicated since it's in the <head>
+        //    → survives Turbo navigations. Turbo runs the <head> again when it
+        //    shows an error page: a second listener would toggle straight back.
+        if (window._prismarrThemeBound) return;
+        window._prismarrThemeBound = true;
         document.addEventListener('click', function (e) {
           if (e.target.closest('#theme-toggle') || e.target.closest('#theme-toggle-top')) {
             e.preventDefault();
@@ -1788,6 +1791,15 @@
       'qa.added_film':         'quickadd.error.added_success'|trans({type: 'quickadd.toast.type_film'|trans}),
       'qa.added_series':       'quickadd.error.added_success'|trans({type: 'quickadd.toast.type_series'|trans}),
       'qa.added_done':         'quickadd.error.added_done'|trans,
+      'qa.action.view':        'quickadd.view'|trans,
+      'qa.default_suffix':     'quickadd.default_suffix'|trans,
+      'qa.status.downloaded':  'decouverte.card.status_short.downloaded'|trans,
+      'qa.status.partial':     'decouverte.card.status_short.partial'|trans,
+      'qa.status.missing':     'decouverte.card.status_short.missing'|trans,
+      'qa.status.announced':   'decouverte.card.status_short.announced'|trans,
+      'qa.status.in_cinemas':  'decouverte.card.status_short.inCinemas'|trans,
+      'qa.status.unmonitored': 'decouverte.card.status_short.unmonitored'|trans,
+      'torrent.error_tpl':     'common.torrent_error'|trans({name: '__NAME__'}),
       'qa.toast_added_film_radarr':   'quickadd.toast.added'|trans({type: 'quickadd.toast.type_film'|trans, service: 'Radarr'}),
       'qa.toast_added_series_sonarr': 'quickadd.toast.added'|trans({type: 'quickadd.toast.type_series'|trans, service: 'Sonarr'}),
     }|json_encode|raw }};
@@ -2268,12 +2280,27 @@
           .catch(function () { return null; });
       }
 
+      /* ── Quick-add options (tests/js/low-findings.test.mjs) ── */
+      function qaList(url) {
+        return fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (list) {
+          if (!Array.isArray(list)) throw new Error('not a list');
+          return list;
+        });
+      }
+
       function loadProfilesFolders(isFilm, slug) {
         var cacheKey = (isFilm ? 'film:' : 'serie:') + slug;
         if (qaCache[cacheKey]) {
           fillSelects(isFilm, qaCache[cacheKey]);
           return Promise.resolve();
         }
+        var seq = qaSeq;
+        function current() { return seq === qaSeq && slug === qaSelectedSlug; }
+        // Another instance's ids and folders must not be there to add with.
+        fillSelects(isFilm, {});
         var profileUrl = isFilm
           ? BASE + '/medias/' + slug + '/films/quality-profiles'
           : BASE + '/medias/' + slug + '/sonarr/quality-profiles';
@@ -2281,11 +2308,19 @@
           ? BASE + '/medias/' + slug + '/films/root-folders'
           : BASE + '/medias/' + slug + '/sonarr/root-folders';
         return Promise.all([
-          fetch(profileUrl).then(function (r) { return r.json(); }),
-          fetch(folderUrl).then(function (r) { return r.json(); })
+          qaList(profileUrl),
+          qaList(folderUrl)
         ]).then(function (results) {
-          qaCache[cacheKey] = { profiles: results[0], folders: results[1] };
-          fillSelects(isFilm, qaCache[cacheKey]);
+          var data = { profiles: results[0], folders: results[1] };
+          // An app always has a quality profile: none means it did not answer.
+          if (!data.profiles.length) throw new Error('no profiles');
+          if (data.folders.length) qaCache[cacheKey] = data;
+          if (current()) fillSelects(isFilm, data);
+        }).catch(function () {
+          if (!current()) return;
+          var result = document.getElementById('qa-result');
+          result.className = 'mt-3 alert alert-danger';
+          result.textContent = window._i18n['qa.network_error'] || 'Network error';
         });
       }
 
@@ -2303,7 +2338,7 @@
         };
         var rows = instances.map(function (inst) {
           var lbl = statusLabels[inst.status] || inst.status;
-          var openLbl = i18n['qa.action.view'] || 'Voir';
+          var openLbl = i18n['qa.action.view'] || 'View';
           var url = BASE + '/medias/' + inst.slug + (isFilm ? '/films?open=' : '/series?open=') + inst.id;
           return '<div class="d-flex align-items-center gap-2 p-2 mb-1 rounded" style="background:rgba(255,255,255,.04);">'
             + '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><path d="M5 12l5 5l10-10"/></svg>'
@@ -2317,6 +2352,7 @@
       }
 
       function renderInstancePicker(candidates, defaultSlug) {
+        var i18n = window._i18n || {};
         var sel = document.getElementById('qa-instance');
         var row = document.getElementById('qa-instance-row');
         if (!candidates || candidates.length <= 1) {
@@ -2326,7 +2362,7 @@
         }
         sel.innerHTML = candidates.map(function (c) {
           var selAttr = c.is_default ? ' selected' : '';
-          return '<option value="' + window.escHtml(c.slug) + '"' + selAttr + '>' + window.escHtml(c.name) + (c.is_default ? ' (default)' : '') + '</option>';
+          return '<option value="' + window.escHtml(c.slug) + '"' + selAttr + '>' + window.escHtml(c.name) + (c.is_default ? ' ' + window.escHtml(i18n['qa.default_suffix'] || '(default)') : '') + '</option>';
         }).join('');
         row.style.display = '';
         // Pre-select default if any, otherwise first.
@@ -2495,6 +2531,7 @@
         if (e.target && e.target.id === 'qa-instance' && qaItem) {
           var isFilm = qaItem.type === 'film';
           qaSelectedSlug = e.target.value;
+          document.getElementById('qa-result').className = 'mt-3 alert d-none';
           loadProfilesFolders(isFilm, qaSelectedSlug);
         }
       });
@@ -2863,7 +2900,7 @@
             justErrored.forEach(function (it) {
               if (alreadyNotified(it.hash)) return;
               var truncated = (it.name || '').length > 60 ? it.name.substring(0, 60) + '…' : it.name;
-              window._prismarrToast('Erreur sur : ' + truncated, 'danger', 8000);
+              window._prismarrToast(((window._i18n && window._i18n['torrent.error_tpl']) || 'Error: __NAME__').replace('__NAME__', function () { return truncated; }), 'danger', 8000);
               markNotified(it.hash);
             });
           }
@@ -3025,7 +3062,7 @@
             justErrored.forEach(function (it) {
               if (alreadyNotified(it.hash)) return;
               var truncated = (it.name || '').length > 60 ? it.name.substring(0, 60) + '…' : it.name;
-              window._prismarrToast('Erreur sur : ' + truncated, 'danger', 8000);
+              window._prismarrToast(((window._i18n && window._i18n['torrent.error_tpl']) || 'Error: __NAME__').replace('__NAME__', function () { return truncated; }), 'danger', 8000);
               markNotified(it.hash);
             });
           }
@@ -3198,7 +3235,7 @@
             justErrored.forEach(function (it) {
               if (alreadyNotified(it.hash)) return;
               var truncated = (it.name || '').length > 60 ? it.name.substring(0, 60) + '…' : it.name;
-              window._prismarrToast('Erreur sur : ' + truncated, 'danger', 8000);
+              window._prismarrToast(((window._i18n && window._i18n['torrent.error_tpl']) || 'Error: __NAME__').replace('__NAME__', function () { return truncated; }), 'danger', 8000);
               markNotified(it.hash);
             });
           }

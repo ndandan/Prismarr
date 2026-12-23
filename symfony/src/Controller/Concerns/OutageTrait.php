@@ -31,7 +31,7 @@ trait OutageTrait
         if ($err === null) {
             return null;
         }
-        // Tautulli answers 200 with result "error" for a bad key (see TautulliClient::getActivity()).
-        return in_array($err['code'], [401, 403], true) || ($err['code'] === 200 && str_starts_with($err['message'], 'tautulli result')) ? 'auth' : 'unreachable';
+        // TautulliClient records a wrong key as 401, whatever Tautulli answered.
+        return in_array($err['code'], [401, 403], true) ? 'auth' : 'unreachable';
     }
 }

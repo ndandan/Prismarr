@@ -13,6 +13,11 @@
 // seconds, so calendar and history fixtures never go stale. A request with no
 // (readable) fixture is recorded; the suite's last test reads
 // GET /__smoke/unmatched and fails on anything listed there.
+//
+// What the app writes is recorded too, oldest first: GET /__smoke/writes gives
+// { method, path, query, body } for each call that is not a plain read, and
+// DELETE empties the list. A test can then check what reached the service, not
+// only what the browser sent to Prismarr.
 import http from 'node:http';
 import https from 'node:https';
 import { readFileSync } from 'node:fs';
@@ -21,6 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const WRITES_KEPT = 200;
 const UNIT_MS = { d: 86400000, h: 3600000, m: 60000 };
 
 // One-URL APIs: what tells their calls apart.
@@ -44,11 +50,11 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function parseRpc(body) {
+function parseJson(body, otherwise) {
   try {
-    return JSON.parse(body) ?? {};
+    return JSON.parse(body) ?? otherwise;
   } catch {
-    return {};
+    return otherwise;
   }
 }
 
@@ -118,6 +124,7 @@ function send(res, status, body, type = 'application/json') {
 
 export function createHandler({ fixturesDir, now = () => new Date() }) {
   const unmatched = new Map();
+  const writes = [];
 
   return async (req, res) => {
     let url;
@@ -138,13 +145,24 @@ export function createHandler({ fixturesDir, now = () => new Date() }) {
       return send(res, 200, [...unmatched.values()]);
     }
 
-    const rpc = parseRpc(await readBody(req));
+    if (p === '/__smoke/writes') {
+      if (req.method === 'DELETE') writes.length = 0;
+      return send(res, 200, writes);
+    }
+
+    const body = await readBody(req);
+    const rpc = parseJson(body, {});
     if (handshake(req, res, p, rpc)) return undefined;
     const endpoint = p;
     if (SELECTORS[endpoint]) {
       const name = String(SELECTORS[endpoint](url, rpc) ?? '');
       if (!/^\w[\w.-]*$/.test(name)) return send(res, 400, { error: 'bad method or mode' });
       p = `${endpoint}/${name}`;
+    }
+    // SABnzbd writes with GET too: its calls are all recorded, by mode.
+    if (req.method !== 'GET' || SELECTORS[endpoint]) {
+      writes.push({ method: req.method, path: p, query: Object.fromEntries(url.searchParams), body: parseJson(body, body) });
+      if (writes.length > WRITES_KEPT) writes.shift();
     }
 
     let error;

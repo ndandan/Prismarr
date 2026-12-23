@@ -35,8 +35,13 @@ class HomeController extends AbstractController
         HealthService $health,
     ): Response {
         $preferred = $this->routeForPreference($prefs->getHomePage(), $instances, $request, $router, $health);
-        if ($preferred !== null) {
+        $isAdmin   = $this->isGranted('ROLE_ADMIN');
+        if ($preferred !== null && ($isAdmin || self::isOpenToEveryUser($preferred[0]))) {
             return $this->redirectToRoute($preferred[0], $preferred[1]);
+        }
+        // The library and download pages below answer 403 to everyone else.
+        if (!$isAdmin) {
+            return $this->redirectToRoute($health->isConfigured('tmdb') ? 'tmdb_index' : 'app_dashboard');
         }
 
         // Fallback chain — land on the first configured service so the user
@@ -78,6 +83,12 @@ class HomeController extends AbstractController
         }
 
         return $this->redirectToRoute('app_home');
+    }
+
+    /** Pages without the admin-only rule: the only ones a plain user can land on. */
+    private static function isOpenToEveryUser(string $route): bool
+    {
+        return preg_match('/^(?:app_dashboard|app_calendrier|app_profile|app_emby_|app_tautulli_|app_tracearr_|tmdb_)/', $route) === 1;
     }
 
     /**

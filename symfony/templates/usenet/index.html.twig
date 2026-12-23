@@ -531,6 +531,8 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
     count_one:  {{ 'usenet.count_tpl'|trans({count: 1})|json_encode|raw }},
     count_many: {{ 'usenet.count_tpl'|trans({count: 42})|json_encode|raw }},
     bulk_one:   {{ 'usenet.bulk.count'|trans({count: 1})|json_encode|raw }},
+    bulk_delete_one:  {{ 'usenet.actions.bulk_delete_confirm'|trans({count: 1})|json_encode|raw }},
+    bulk_delete_many: {{ 'usenet.actions.bulk_delete_confirm'|trans({count: 42})|json_encode|raw }},
     bulk_many:  {{ 'usenet.bulk.count'|trans({count: 42})|json_encode|raw }},
     wait_tpl:   {{ 'usenet.wait_tpl'|trans|json_encode|raw }},
     file_remove: {{ 'usenet.modal_add.file_remove_title'|trans|json_encode|raw }}
@@ -787,6 +789,7 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
         var present = {};
         lastItems.forEach(function (j) { present[j.id] = true; });
         Object.keys(selected).forEach(function (id) { if (!present[id]) delete selected[id]; });
+        unselectHidden(); // a job can leave the filter by itself, e.g. when it starts
         renderQueue();
       })
       .catch(function () { failCount++; })
@@ -847,10 +850,17 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
   var filterSel = root.querySelector('[data-usenet-filter]');
   if (filterSel) filterSel.addEventListener('change', function () {
     statusFilter = filterSel.value;
+    unselectHidden();
     renderQueue();
   });
 
-  if (searchInput) searchInput.addEventListener('input', renderQueue);
+  // The bulk buttons must not act on jobs the filter just took off the screen.
+  function unselectHidden() {
+    var kept = {};
+    visibleQueue().forEach(function (j) { if (selected[j.id]) kept[j.id] = true; });
+    selected = kept;
+  }
+  if (searchInput) searchInput.addEventListener('input', function () { unselectHidden(); renderQueue(); });
 
   // Row interactions (delegated): checkbox, action buttons, row click → detail.
   if (queueBox) queueBox.addEventListener('click', function (e) {
@@ -884,7 +894,7 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
       var ids = selectedIds();
       if (!ids.length) return;
       var a = b.dataset.usenetBulk;
-      if (a === 'delete' && !window.confirm(I18N.actions.confirm)) return;
+      if (a === 'delete' && !window.confirm(plural(ids.length, I18N.bulk_delete_one, I18N.bulk_delete_many))) return;
       var msg = a === 'pause' ? I18N.toast.paused : a === 'resume' ? I18N.toast.resumed : I18N.toast.deleted;
       runAction(BASE + '/bulk/' + a, { ids: ids }, msg);
       selected = {};

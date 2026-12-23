@@ -870,11 +870,15 @@ class TautulliClient implements ResetInterface
         $err  = curl_error($ch);
         curl_close($ch);
 
-        if ($body === false || $err !== '' || $code !== 200) {
+        if ($body === false || $err !== '' || $code === 0) {
             $this->health?->markDown(self::SERVICE);
             return null;
         }
+        // It answered, so it is up: one refused path must not stop every widget.
         $this->health?->clear(self::SERVICE);
+        if ($code !== 200) {
+            return null;
+        }
 
         // Only ever hand back a genuine raster image — never an error
         // envelope, HTML or an SVG (see ProxiedImage).
@@ -977,8 +981,11 @@ class TautulliClient implements ResetInterface
         $resp   = is_array($json['response'] ?? null) ? $json['response'] : [];
         $result = $resp['result'] ?? null;
         if ($result !== 'success') {
-            $this->recordError($code, 'tautulli result: ' . (is_string($result) ? $result : 'error'), $cmd);
-            return ['ok' => false, 'data' => []];
+            // "ok: false" reads as a wrong key; any other error is not that.
+            $badKey = $code === 401 || $code === 403 || self::isBadKey($resp['message'] ?? null);
+            $this->recordError($badKey ? 401 : $code, 'tautulli result: ' . (is_string($result) ? $result : 'error'), $cmd);
+
+            return $badKey ? ['ok' => false, 'data' => []] : null;
         }
 
         $this->lastError = null;
@@ -1202,6 +1209,12 @@ class TautulliClient implements ResetInterface
             return 0.0;
         }
         return max(0.0, min(100.0, round((float) $v, 1)));
+    }
+
+    /** Tautulli can answer 200 for a wrong key: "Invalid apikey". */
+    public static function isBadKey(mixed $message): bool
+    {
+        return is_string($message) && stripos($message, 'apikey') !== false;
     }
 
     private function recordError(int $code, string $message, string $cmd = 'get_activity'): void

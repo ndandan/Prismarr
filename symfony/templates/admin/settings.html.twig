@@ -1474,16 +1474,32 @@
           var flag = item && item.querySelector('[data-svc-remove-flag]');
           if (!item || !flag) return;
           var removing = flag.value !== '1';
-          item.querySelectorAll('.svc-fields input:not([type=hidden])').forEach(function (input) {
+          // A switch has no text to empty: without its value it would be saved as off.
+          item.querySelectorAll('.svc-fields input:not([type=hidden]):not([type=checkbox])').forEach(function (input) {
             if (removing) { input.dataset.svcKept = input.value; input.value = ''; }
             else if (input.dataset.svcKept !== undefined) { input.value = input.dataset.svcKept; }
           });
-          flag.value = removing ? '1' : '0';
+          if (removing) flag.dataset.svcBefore = flag.value;
+          flag.value = removing ? '1' : (flag.dataset.svcBefore || '0');
           item.classList.toggle('is-removed', removing);
           var label = btn.querySelector('[data-svc-remove-label]');
           if (label) label.textContent = removing ? SVC_UNDO : SVC_REMOVE;
           if (typeof countDirty === 'function') countDirty();
         };
+      });
+      // Typing a new value after Remove means "start over" (2): what was typed
+      // is saved, and a key or password left empty is still removed.
+      document.querySelectorAll('[data-svc-remove-flag]').forEach(function (flag) {
+        var item = flag.closest('.svc-item');
+        var fields = item && item.querySelector('.svc-fields');
+        if (!fields) return;
+        fields.addEventListener('input', function (e) {
+          if (flag.value !== '1' || e.target.type === 'hidden' || e.target.value === '') return;
+          flag.value = '2';
+          item.classList.remove('is-removed');
+          var label = item.querySelector('[data-svc-remove-label]');
+          if (label) label.textContent = SVC_REMOVE;
+        });
       });
       var svcSearch = document.querySelector('[data-svc-search]');
       if (svcSearch) {
@@ -1600,8 +1616,8 @@
         tautulli:    ['tautulli_url', 'tautulli_api_key'],
         tracearr:    ['tracearr_url', 'tracearr_api_key'],
         emby:        ['emby_url', 'emby_api_key'],
-        unifi:       ['unifi_url', 'unifi_api_key', 'unifi_site'],
-        unraid:      ['unraid_url', 'unraid_api_key'],
+        unifi:       ['unifi_url', 'unifi_api_key', 'unifi_site', 'unifi_skip_tls_verify'],
+        unraid:      ['unraid_url', 'unraid_api_key', 'unraid_skip_tls_verify'],
         houndarr:    ['houndarr_url', 'houndarr_api_key'],
         gluetun:     ['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'],
       };
@@ -1633,7 +1649,9 @@
           var formData = new FormData();
           (TEST_FIELDS[service] || []).forEach(function (key) {
             var input = document.getElementById(key);
-            if (input && input.value !== '') {
+            if (input && input.type === 'checkbox') {
+              formData.append(key, input.checked ? '1' : '0'); // off counts too: the saved value may be on
+            } else if (input && input.value !== '') {
               formData.append(key, input.value);
             }
           });

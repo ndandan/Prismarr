@@ -78,6 +78,7 @@ class MediaController extends AbstractController
         $slug = $this->radarr->getInstance()?->getSlug();
         if ($slug !== null) {
             $this->libraryCache->invalidate('radarr', $slug);
+            $this->cache->delete('prismarr_search_movies_v3'); // Ctrl+K is built from that list
         }
     }
 
@@ -87,6 +88,7 @@ class MediaController extends AbstractController
         $slug = $this->sonarr->getInstance()?->getSlug();
         if ($slug !== null) {
             $this->libraryCache->invalidate('sonarr', $slug);
+            $this->cache->delete('prismarr_search_series_v3');
         }
     }
 
@@ -1684,6 +1686,9 @@ class MediaController extends AbstractController
     {
         $monitored = (bool) ($request->toArray()['monitored'] ?? true);
         $ok = $this->sonarr->setEpisodeMonitored($id, $monitored);
+        if ($ok) {
+            $this->invalidateSonarrLibrary(); // the series' episode count and percentage follow it
+        }
         return $ok ? $this->json(['ok' => true]) : $this->jsonClientError('Sonarr', $this->sonarr);
     }
 
@@ -2144,6 +2149,9 @@ class MediaController extends AbstractController
     {
         // Search only monitored AND missing episodes (no upgrades)
         $episodes = $this->sonarr->getEpisodes($id);
+        if ($episodes === [] && $this->clientFailed($this->sonarr)) {
+            return $this->jsonClientError('Sonarr', $this->sonarr); // not "nothing is missing"
+        }
 
         // Group missing episodes by season
         $missingSeason = []; // season => [missing episodeIds]
@@ -2343,7 +2351,7 @@ class MediaController extends AbstractController
     {
         return array_map(
             static function (array $r): array {
-                unset($r['_n_title'], $r['_n_original'], $r['_n_sort']);
+                unset($r['_n_title'], $r['_n_original'], $r['_n_sort'], $r['_x_id']);
 
                 return $r;
             },
@@ -2395,20 +2403,17 @@ class MediaController extends AbstractController
             return $this->json([]);
         }
 
-        // Local IDs used to flag "already in library". The TMDb / TVDB lookup
-        // returns the same Radarr/Sonarr internal id regardless of which
-        // instance the caller used — but the same TMDb id can exist as a
-        // different internal id across instances, so we collect the FULL set
-        // of local ids cross-instance to make sure "already in library" is
-        // truthful for users running multiple Radarr / Sonarr.
-        $localMovieIds = array_column(
+        // "Already in library", on any instance: the lookup answers with the
+        // internal id of the instance it ran on (0 when the title is not
+        // there), so the other instances are matched on their TMDb / TVDB id.
+        $localMovieIds = array_flip(array_filter(array_column(
             $this->cache->get('prismarr_search_movies_v3', $this->buildMovieSearchIndex(...)),
-            'id'
-        );
-        $localSeriesIds = array_column(
+            '_x_id'
+        )));
+        $localSeriesIds = array_flip(array_filter(array_column(
             $this->cache->get('prismarr_search_series_v3', $this->buildSeriesSearchIndex(...)),
-            'id'
-        );
+            '_x_id'
+        )));
 
         $results = [];
 
@@ -2424,7 +2429,7 @@ class MediaController extends AbstractController
                     'year'      => $m['year'] ?? null,
                     'poster'    => $m['poster'] ?? null,
                     'hasFile'   => (bool) ($m['hasFile'] ?? false),
-                    'inLibrary' => $id > 0 && in_array($id, $localMovieIds),
+                    'inLibrary' => $id > 0 || isset($localMovieIds[(int) ($m['tmdbId'] ?? 0)]),
                 ];
             }
         } catch (\Throwable $e) {
@@ -2444,7 +2449,7 @@ class MediaController extends AbstractController
                     'year'      => $s['year'] ?? null,
                     'poster'    => $s['poster'] ?? null,
                     'hasFile'   => false,
-                    'inLibrary' => $id > 0 && in_array($id, $localSeriesIds),
+                    'inLibrary' => $id > 0 || isset($localSeriesIds[(int) ($s['tvdbId'] ?? 0)]),
                 ];
             }
         } catch (\Throwable $e) {
@@ -2494,6 +2499,7 @@ class MediaController extends AbstractController
                     'year'          => $m['year'] ?? null,
                     'hasFile'       => (bool) ($m['hasFile'] ?? false),
                     'poster'        => $m['poster'] ?? null,
+                    '_x_id'         => (int) ($m['tmdbId'] ?? 0),
                     'instance'      => ['slug' => $inst->getSlug(), 'name' => $inst->getName()],
                 ]);
             }
@@ -2542,6 +2548,7 @@ class MediaController extends AbstractController
                     'year'          => $s['year'] ?? null,
                     'hasFile'       => true,
                     'poster'        => $s['poster'] ?? null,
+                    '_x_id'         => (int) ($s['tvdbId'] ?? 0),
                     'instance'      => ['slug' => $inst->getSlug(), 'name' => $inst->getName()],
                 ]);
             }

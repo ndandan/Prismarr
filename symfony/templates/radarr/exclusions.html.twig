@@ -83,7 +83,7 @@
             <tr>
               <td><input type="checkbox" class="form-check-input check-row" value="{{ ex.id }}"></td>
               <td class="fw-medium">{{ ex.movieTitle ?? '—' }}</td>
-              <td class="text-muted">{{ ex.year ?? '—' }}</td>
+              <td class="text-muted">{{ (ex.movieYear ?? 0) ?: '—' }}</td>
               <td class="text-muted small">{{ ex.tmdbId ?? '—' }}</td>
               <td class="text-end">
                 <button class="btn btn-ghost-danger btn-sm btn-excl-delete" data-id="{{ ex.id }}">

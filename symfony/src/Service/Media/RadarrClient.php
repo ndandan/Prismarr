@@ -800,22 +800,10 @@ class RadarrClient implements ResetInterface
 
     public function testNotification(int $id): bool
     {
-        $this->ensureConfig();
-        $url = rtrim($this->baseUrl, '/') . '/api/v3/notification/test';
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS, // SSRF guard
-            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, // (block file:// gopher:// ...)
-            CURLOPT_TIMEOUT        => 30,
-            CURLOPT_CUSTOMREQUEST  => 'POST',
-            CURLOPT_POSTFIELDS     => json_encode(['id' => $id]),
-            CURLOPT_HTTPHEADER     => ["X-Api-Key: {$this->apiKey}", 'Content-Type: application/json'],
-        ]);
-        curl_exec($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        return $code >= 200 && $code < 300;
+        // Radarr tests what it is sent, not what it stored under that id.
+        $notif = $this->get("/api/v3/notification/{$id}");
+
+        return $notif !== null && $notif !== [] && $this->requestWithError('POST', '/api/v3/notification/test', $notif)['ok'];
     }
 
     // ── Updates ────────────────────────────────────────────────────────────────
@@ -848,7 +836,7 @@ class RadarrClient implements ResetInterface
         return $this->request('POST', '/api/v3/exclusions', [], [
             'tmdbId'     => $tmdbId,
             'movieTitle' => $movieTitle,
-            'year'       => $year,
+            'movieYear'  => $year,
         ]);
     }
 
@@ -1365,7 +1353,7 @@ class RadarrClient implements ResetInterface
             'id'         => $id,
             'tmdbId'     => $tmdbId,
             'movieTitle' => $movieTitle,
-            'year'       => $year,
+            'movieYear'  => $year,
         ]);
     }
 

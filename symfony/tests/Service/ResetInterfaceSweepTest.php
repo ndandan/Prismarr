@@ -60,4 +60,65 @@ class ResetInterfaceSweepTest extends KernelTestCase
             $svc->reset(); // idempotent
         }
     }
+
+    /** Not per request: clocks only tests move, and flags of the copy that Gluetun's Test button works with. */
+    private const KEPT = '/::(?:nowOffset|nowOverride)$|GluetunClient::(?:followRedirects|isProbe)$/';
+
+    /**
+     * reset() must undo what a request left behind. Every scalar and array field
+     * that can be written is given a value no request starts with.
+     */
+    public function testResetClearsWhatARequestLeftBehind(): void
+    {
+        self::bootKernel();
+        $left = [];
+        foreach (self::resettableServices() as $class) {
+            $svc = self::getContainer()->get($class);
+            $svc->reset();
+            $fields = [];
+            foreach ((new \ReflectionClass($class))->getProperties() as $p) {
+                $type = $p->getType();
+                if ($p->isStatic() || $p->isReadOnly() || !$type instanceof \ReflectionNamedType || !$type->isBuiltin()
+                    || preg_match(self::KEPT, $class . '::' . $p->getName()) === 1) {
+                    continue;
+                }
+                $clean = $p->isInitialized($svc) ? $p->getValue($svc) : null;
+                $dirty = match ($type->getName()) {
+                    'bool'   => !$clean,
+                    'int'    => 987654,
+                    'float'  => 98765.4,
+                    'string' => 'left behind',
+                    'array'  => ['left behind' => ['x' => 1]],
+                    default  => null,
+                };
+                if ($dirty !== null) {
+                    $fields[] = [$p, $clean, $dirty];
+                }
+            }
+            foreach ($fields as [$p, , $dirty]) {
+                $p->setValue($svc, $dirty);
+            }
+            $svc->reset();
+            foreach ($fields as [$p, , $dirty]) {
+                if ($p->getValue($svc) === $dirty) {
+                    $left[] = $class . '::' . $p->getName();
+                }
+
+            }
+        }
+        $this->assertSame([], $left);
+    }
+
+    /** The next request must not run against the instance the last one opened. */
+    public function testResetForgetsTheBoundInstance(): void
+    {
+        self::bootKernel();
+        foreach ([\App\Service\Media\RadarrClient::class => 'radarr', \App\Service\Media\SonarrClient::class => 'sonarr'] as $class => $type) {
+            $client = self::getContainer()->get($class);
+            $client->bindInstance(new \App\Entity\ServiceInstance($type, $type . '-4k', '4K', 'http://x.invalid', 'k'));
+            $this->assertSame($type . '-4k', $client->getInstance()?->getSlug());
+            $client->reset();
+            $this->assertNull((new \ReflectionProperty($class, 'instance'))->getValue($client));
+        }
+    }
 }

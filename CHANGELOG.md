@@ -48,6 +48,27 @@ Shipped in the fork's own builds (`ghcr.io/ndandan/prismarr:latest`), not part o
 - **SABnzbd actions fail closed when the response carries no status.** `SabnzbdClient::action()` defaulted an absent `status` key to `true`, so any unrecognised `200` — a reverse proxy's own page, a different SABnzbd version — was reported to the user as a successful pause / resume / delete / speed-limit / add. Pure actions always carry `status`; its absence is now a failure and is logged, matching the `=== true` strictness `NzbgetClient` already had.
 
 #### Fixed
+- **A failed database migration stops the container and says why.** It used to stay "Up" with no web server and no reason in the log. With a restart policy the container now restarts until the cause is fixed.
+- **With more than one Radarr or Sonarr, each title belongs to its own instance.** The quick-look could show another instance's film with the same number; upcoming releases and "Recently viewed" linked to the default instance; and Ctrl+K said "not in library" for titles only a second instance has. Quick-add no longer offers one instance's profiles and folders for another.
+- **Ctrl+K follows the library at once** after an add, edit or delete, and the Series list after an episode is monitored or not.
+- **A bookmark click no longer swallows the next click** on a Films or Series card.
+- **"Remove from Radarr" asks first.**
+- **Films and Series buttons are given back when the server stays away** while a command runs; they spun until a reload.
+- **Release, studio, genre and network names can't break a page any more,** whatever characters they contain.
+- **"Open in library" on a season pack opens the right show** (NCIS: Los Angeles opened NCIS).
+- **Searching a series during an outage, a refused update, backup or rename, and a library import scan that failed are reported as failures.** They read as "no missing episodes", "started" and "everything is imported".
+- **The Test button of a Radarr notification works,** new exclusions keep their year, custom filters use the types Radarr and Sonarr know, and Sonarr's Calendar entry opens the calendar.
+- **Torrents stopped by an error can be resumed** from their row and window. qBittorrent says when a file priority or bulk category was refused.
+- **Adding a torrent Transmission already has says so** instead of "added". EN + FR + IT.
+- **Usenet: a retried download leaves the failed list at once,** SABnzbd times over a day are right (26 hours showed as 62), and bulk delete says how many jobs it removes and skips the ones a filter hides. EN + FR + IT.
+- **Seerr requests show the right status** for 4K, partly available series, failed and completed requests, and the schedule editor no longer changes schedules it can't show. EN + FR + IT.
+- **Tautulli and Tracearr history:** a user picked while it loads is not ignored, "Load more" never adds a page twice, and one failure no longer ends the list. Tracearr counts days in Prismarr's time zone.
+- **Only a wrong key is called a wrong key** on Tautulli and Emby, and one refused poster no longer marks Tautulli as down for ten seconds.
+- **Discover:** the star on the best match works, tags are badges instead of raw HTML, and Explorer's "Load more" continues the search on screen.
+- **The Unraid tile shows a failed disk and a cancelled or failed parity check,** and servers with pools only. EN + FR + IT.
+- **UniFi reservations no longer all read "offline"** while the console restarts.
+- **Settings:** Test uses the "skip TLS verification" box as it stands, typing after Remove keeps what was typed (and still forgets the old key), the export includes each instance's default quality profile, and exports from before 1.1 restore the Radarr and Sonarr addresses.
+- **The light/dark switch keeps working** after an error page, and the last French words on English pages are gone from quick-add and Explorer.
 - **The Films and Series windows no longer mix up titles.** An answer that came in after you opened another title could fill that window: its releases (with their Grab buttons), cast, history, files or monitored state. A search still running also left the button disabled for every other title.
 - **Films, Series and the metadata pages say when an action failed.** Saving, moving or deleting from the edit card, renaming a season, the queue's Grab and Delete, "Refresh all", RSS sync, following a person, missing-episode searches and the blocklist failed without a word, some with a button that spun forever.
 - **The series file window closes completely** after a rename or "Save all" (the page stayed behind a blur), and still works after a series was edited: deleting, renaming and saving failed until a reload.

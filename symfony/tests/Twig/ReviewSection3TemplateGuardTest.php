@@ -182,7 +182,7 @@ class ReviewSection3TemplateGuardTest extends TestCase
     {
         $s = self::src('tautulli/index.html.twig');
         $this->assertStringContainsString('/class="plex-hist-cell(?:\s|")/g', $s, 'plex-hist-cell-title/-meta/-main must not count as rows');
-        $this->assertStringContainsString('if (historyLoading) return;', $s);
+        $this->assertStringContainsString('if (append && historyLoading) return;', $s);
     }
 
     // DD-5 — Discover links target the instance that owns the item

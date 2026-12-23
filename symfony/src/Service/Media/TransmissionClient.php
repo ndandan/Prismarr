@@ -51,6 +51,9 @@ class TransmissionClient implements ResetInterface
 
     /** Circuit breaker — see QBittorrentClient::$serviceUnavailable. */
     private bool $serviceUnavailable = false;
+    private int $duplicates = 0;
+    /** @var array{code:int, method:string, path:string, message:string}|null the first add of a batch that failed */
+    private ?array $addError = null;
 
     public function __construct(
         private readonly ConfigService $config,
@@ -92,6 +95,8 @@ class TransmissionClient implements ResetInterface
         $this->tag = 0;
         $this->lastError = null;
         $this->serviceUnavailable = false;
+        $this->duplicates = 0;
+        $this->addError   = null;
     }
 
     /** @return array{code:int, method:string, path:string, message:string}|null */
@@ -357,10 +362,8 @@ class TransmissionClient implements ResetInterface
     public function addTorrentFromUrl(string $urls, ?string $savepath = null, bool $paused = false): bool
     {
         $split = self::splitAddUrls($urls);
-        $any = false;
-        $allOk = true;
+        $added = 0;
         foreach (array_merge($split['magnets'], $split['urls']) as $line) {
-            $any = true;
             $args = ['filename' => $line];
             if ($savepath !== null && $savepath !== '') {
                 $args['download-dir'] = $savepath;
@@ -368,9 +371,53 @@ class TransmissionClient implements ResetInterface
             if ($paused) {
                 $args['paused'] = true;
             }
-            $allOk = $this->ok('torrent-add', $args) && $allOk;
+            $added += $this->add($args);
         }
-        return $any && $allOk;
+        return $this->endAdd($added);
+    }
+
+    /**
+     * Transmission calls a torrent it already has a "success": nothing was added.
+     *
+     * @param array<string, mixed> $args
+     * @return int how many torrents this added
+     */
+    private function add(array $args): int
+    {
+        $r = $this->call('torrent-add', $args);
+        if (!$r['ok']) {
+            $this->addError ??= $this->lastError;
+
+            return 0;
+        }
+        if (is_array($r['result']) && (isset($r['result']['torrent-duplicate']) || isset($r['result']['torrent_duplicate']))) {
+            $this->duplicates++;
+
+            return 0;
+        }
+
+        return 1;
+    }
+
+    /**
+     * A batch is fine when nothing failed and something was added. The calls
+     * after a failed one cleared its reason: put it back.
+     */
+    private function endAdd(int $added): bool
+    {
+        if ($this->addError !== null) {
+            $this->lastError = $this->addError;
+
+            return false;
+        }
+
+        return $added > 0;
+    }
+
+    /** How many adds in this request hit a torrent that was already there. */
+    public function duplicates(): int
+    {
+        return $this->duplicates;
     }
 
     /**
@@ -381,7 +428,7 @@ class TransmissionClient implements ResetInterface
         if ($files === []) {
             return false;
         }
-        $allOk = true;
+        $added = 0;
         foreach ($files as $file) {
             $args = ['metainfo' => base64_encode($file['content'])];
             if ($savepath !== null && $savepath !== '') {
@@ -390,9 +437,9 @@ class TransmissionClient implements ResetInterface
             if ($paused) {
                 $args['paused'] = true;
             }
-            $allOk = $this->ok('torrent-add', $args) && $allOk;
+            $added += $this->add($args);
         }
-        return $allOk;
+        return $this->endAdd($added);
     }
 
     // ══════════════════════════════════════════════════════════════════════════

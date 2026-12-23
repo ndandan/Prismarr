@@ -317,7 +317,7 @@ class SabnzbdClient implements UsenetClientInterface
         );
     }
 
-    /** "H:MM:SS" / "MM:SS" → seconds; "" or "unknown" → null. */
+    /** "D:HH:MM:SS" / "H:MM:SS" / "MM:SS" → seconds; "" or "unknown" → null. */
     private function parseClock(string $clock): ?int
     {
         $clock = trim($clock);
@@ -325,10 +325,12 @@ class SabnzbdClient implements UsenetClientInterface
             return null;
         }
         $parts = array_map('intval', explode(':', $clock));
+        $days = count($parts) > 3 ? array_shift($parts) : 0;
         $secs = 0;
         foreach ($parts as $p) {
             $secs = $secs * 60 + $p;
         }
+        $secs += $days * 86400;
         return $secs > 0 ? $secs : null;
     }
 

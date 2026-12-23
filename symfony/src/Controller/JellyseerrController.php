@@ -1183,12 +1183,20 @@ class JellyseerrController extends AbstractController
             $req['_tmdb'] = $tmdb;
         }
 
-        // Human-readable status — based on media.status (not request.status for availability)
-        $mediaStatus   = $req['media']['status'] ?? 1;
+        // Request: 1 pending, 2 approved, 3 declined, 4 failed, 5 completed.
+        // Media, HD and 4K apart: 3 processing, 4 partially available, 5 available.
+        $mediaStatus   = $req['media'][($req['is4k'] ?? false) === true ? 'status4k' : 'status'] ?? 1;
         $requestStatus = $req['status'] ?? 0;
 
-        // Priority: request status first, then media status for availability
-        if ($requestStatus === 3) {
+        // A request nobody answered yet, or that failed, says so first: a new
+        // season of a show with others available is not "partially available".
+        if ($requestStatus === 1) {
+            $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.pending');
+            $req['_statusColor'] = 'warning';
+        } elseif ($requestStatus === 4) {
+            $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.failed');
+            $req['_statusColor'] = 'danger';
+        } elseif ($requestStatus === 3) {
             $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.declined');
             $req['_statusColor'] = 'danger';
         } elseif ($mediaStatus === 5) {
@@ -1203,11 +1211,12 @@ class JellyseerrController extends AbstractController
         } elseif ($mediaStatus === 3) {
             $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.approved');
             $req['_statusColor'] = 'info';
-        } elseif ($requestStatus === 1) {
-            $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.pending');
-            $req['_statusColor'] = 'warning';
+        } elseif ($requestStatus === 5) {
+            // Done once; the media has been removed since.
+            $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.completed');
+            $req['_statusColor'] = 'secondary';
         } else {
-            $req['_statusLabel'] = 'Inconnu';
+            $req['_statusLabel'] = $this->translator->trans('jellyseerr.status.request.unknown');
             $req['_statusColor'] = 'secondary';
         }
 

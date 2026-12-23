@@ -116,7 +116,8 @@ class TracearrController extends AbstractController
             $page = ['rows' => [], 'nextCursor' => null];
         }
         if (($reason = $this->panelError($this->tracearr)) !== null) {
-            return $this->render('error/_panel.html.twig', ['service' => 'tracearr', 'reason' => $reason]);
+            // "Load more" keeps its place on a failure; the first page shows the reason.
+            return $this->render('error/_panel.html.twig', ['service' => 'tracearr', 'reason' => $reason], new Response('', $cursor !== '' ? 502 : 200));
         }
         return $this->render('tracearr/_history_rows.html.twig', [
             'history'     => $page['rows'],

@@ -1614,6 +1614,36 @@ M30, M31, M34, M37–M48, and older *arr buttons that failed without a message.
 - **Seerr names:** the page uses `blocklisted…` when the server returned it, else
   `blacklisted…`. Seerr merges and keeps unknown keys, so a wrong name looks saved.
 
+### Review 2026-12-22, batch 6: the LOW findings — branch `fix/review-2026-12-22-batch6`
+
+All open LOW findings, quick-add's instance switch and command polls without a catch.
+
+- **A failed init stops the container** (`S6_BEHAVIOUR_IF_STAGE2_FAILS=2` in the
+  Dockerfile). `init.sh` prints the migration error and exits 1; a restart policy then
+  retries it. `tests/Docker/InitScriptTest.php` runs that step of the script.
+- **Library rows for search carry `_x_id`** (TMDb or TVDB id), so "in library" is
+  matched across instances. It is stripped before anything is sent to the browser.
+  `invalidateRadarrLibrary()` / `invalidateSonarrLibrary()` also drop the search index.
+- **`JSON_HEX_TAG` on every service value printed into a script.**
+  `tests/Twig/LowFindingsTemplateTest.php` fails on a new `x|json_encode|raw` that is
+  not one of the app's own values.
+- **`reset()` is checked by reflection:** `ResetInterfaceSweepTest` makes every scalar
+  and array field of every resettable service dirty and expects `reset()` to undo it.
+  A new per-request field therefore needs a line in `reset()`.
+- **Command polls** give up after `CMD_MISSES_MAX` missed answers in a row (15, about
+  30 s) and give the button back. New pollers ask through `askCmd(id, onLost)`.
+- **`TransmissionClient::duplicates()`** tells "already there" from "failed": the RPC
+  calls both a success. A batch fails only when an add failed or nothing was added.
+- **Only 401, 403 or "Invalid apikey" is `auth`** for Tautulli and Emby; every other
+  error is `unreachable`. TautulliClient records a wrong key as 401 whatever the answer.
+- **Importing a v1 file** moves the default instance to `radarr_url` / `sonarr_url`,
+  unless an instance has that address already. Same address checks as the form; a v2
+  file's flat keys are ignored.
+- **`_remove_<service>`** has a third value: 2 = removed, then filled in again. What was
+  typed is saved, and secrets left empty are wiped instead of kept.
+- **Smoke:** the stub records writes; `smoke/lib/writes.ts` reads them, so a test can
+  check what the service received.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)

@@ -814,16 +814,13 @@ class HealthService implements ResetInterface
         }
         // Tautulli always answers HTTP 200, even on a bad apikey — the real
         // status lives in the JSON envelope ({"response":{"result":"error",
-        // "message":"Invalid apikey"}}). Treat any non-"success" result as an
-        // auth failure so the admin gets an actionable hint instead of a
-        // misleading green check.
+        // "message":"Invalid apikey"}}). Any non-"success" result is a failure,
+        // but only that message means the key is wrong.
         if ($service === 'tautulli' && $http === 200 && is_string($body)) {
             $decoded = json_decode($body, true);
-            $result  = is_array($decoded) && is_array($decoded['response'] ?? null)
-                ? ($decoded['response']['result'] ?? null)
-                : null;
-            if ($result !== 'success') {
-                return ['ok' => false, 'category' => 'auth', 'http' => $http];
+            $answer  = is_array($decoded) && is_array($decoded['response'] ?? null) ? $decoded['response'] : [];
+            if (($answer['result'] ?? null) !== 'success') {
+                return ['ok' => false, 'category' => TautulliClient::isBadKey($answer['message'] ?? null) ? 'auth' : 'unknown', 'http' => $http];
             }
             return ['ok' => true, 'category' => 'ok', 'http' => $http];
         }

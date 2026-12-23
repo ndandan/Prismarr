@@ -185,7 +185,7 @@ var _I18N = {
   add_error: {{ 'media.arr_admin.suggestions.add_error'|trans|json_encode|raw }},
   network_error: {{ 'media.arr_admin.suggestions.network_error'|trans|json_encode|raw }}
 };
-var allMovies = {{ movies|json_encode|raw }};
+var allMovies = {{ movies|json_encode(constant('JSON_HEX_TAG'))|raw }};
 var currentMovie = null;
 var modalEl = document.getElementById('modal-add');
 var feedback = document.getElementById('suggest-feedback');
@@ -231,12 +231,12 @@ modalEl.addEventListener('show.bs.modal', function(e) {
   var meta = '';
   if (m.year) meta += '<span class="badge bg-secondary-lt">' + m.year + '</span>';
   if (m.runtime) meta += '<span class="badge bg-secondary-lt">' + fmtRuntime(m.runtime) + '</span>';
-  if (m.studio) meta += '<span class="badge bg-blue-lt">' + m.studio + '</span>';
+  if (m.studio) meta += '<span class="badge bg-blue-lt">' + window.escHtml(m.studio) + '</span>';
   var imdb = m.ratings && m.ratings.imdb ? m.ratings.imdb.value : null;
   var tmdb = m.ratings && m.ratings.tmdb ? m.ratings.tmdb.value : null;
   if (imdb) meta += '<span class="badge bg-warning-lt">IMDb ' + imdb + '</span>';
   if (tmdb) meta += '<span class="badge bg-green-lt">TMDB ' + tmdb + '</span>';
-  (m.genres || []).forEach(function(g) { meta += '<span class="badge bg-purple-lt">' + g + '</span>'; });
+  (m.genres || []).forEach(function(g) { meta += '<span class="badge bg-purple-lt">' + window.escHtml(g) + '</span>'; });
   if (m.isRecommendation) meta += '<span class="badge bg-cyan-lt">' + _I18N.badge_recommended + '</span>';
   if (m.isTrending) meta += '<span class="badge bg-orange-lt">' + _I18N.badge_trending + '</span>';
   if (m.isPopular) meta += '<span class="badge bg-red-lt">' + _I18N.badge_popular + '</span>';

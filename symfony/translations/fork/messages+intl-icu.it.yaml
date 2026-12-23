@@ -6,6 +6,7 @@
 # Upstream's it.yaml stays byte-identical to upstream (sync 2026-12-09).
 
 common:
+  torrent_error: 'Errore su: {name}'
   labels:
     new_badge: "Nuovo"
 dashboard:
@@ -16,6 +17,9 @@ dashboard:
   plex:
     viewers: "Spettatori attuali"
   server:
+    parity_failed: 'Non riuscita'
+    parity_cancelled: 'Annullata'
+    disk_problem: 'Da controllare'
     title: "Server"
     settings_cta: "Impostazioni"
     unreachable: "Unraid non raggiungibile"
@@ -351,11 +355,14 @@ media:
   films:
     warnings_unconfirmed: "Radarr non ha confermato la modifica. Potrebbe comunque essere avvenuta: ricarica la pagina per controllare."
     detail:
+      del_film_only_confirm: 'Rimuovere «{title}» da Radarr? Il file resta sul disco.'
       tracks_more_tpl: "+__N__ altre"
 qbittorrent:
   upload:
     missing_url: "Inserisci un URL o un link magnet"
 usenet:
+  actions:
+    bulk_delete_confirm: '{count, plural, one {Eliminare questo download?} other {Eliminare # download?}} Vengono rimossi anche i file parziali.'
   history:
     recent_failed: "Impossibile caricare la cronologia."
     retry: "Riprova"
@@ -371,6 +378,11 @@ prowlarr:
     search_indexer_label: "Indexer"
     search_category_label: "Categoria"
 jellyseerr:
+  status:
+    request:
+      unknown: 'Sconosciuta'
+      completed: 'Completata'
+      failed: 'Non riuscita'
   settings:
     services:
       anime_same_as_standard: "Come le serie standard"
@@ -457,3 +469,9 @@ vpn_card:
   alert_up: "VPN di nuovo attiva"
   alert_port: "La porta inoltrata da Gluetun ora è {port}"
   alert_port_desync: "La porta inoltrata da Gluetun ora è {port}, e Deluge non è in ascolto su di essa"
+quickadd:
+  default_suffix: '(predefinita)'
+  view: 'Vedi'
+transmission:
+  upload:
+    duplicate: 'Transmission ha già questo torrent: non è stato aggiunto di nuovo.'

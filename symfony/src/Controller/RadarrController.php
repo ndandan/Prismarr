@@ -51,7 +51,7 @@ class RadarrController extends AbstractController
     {
         try {
             $cmdId = $this->radarr->installUpdate();
-            return $this->json(['ok' => true, 'cmdId' => $cmdId]);
+            return $cmdId !== null ? $this->json(['ok' => true, 'cmdId' => $cmdId]) : $this->jsonClientError('Radarr', $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr installUpdate failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Radarr', $this->radarr, $e->getMessage());
@@ -80,7 +80,7 @@ class RadarrController extends AbstractController
     {
         try {
             $cmdId = $this->radarr->createBackup();
-            return $this->json(['ok' => true, 'cmdId' => $cmdId]);
+            return $cmdId !== null ? $this->json(['ok' => true, 'cmdId' => $cmdId]) : $this->jsonClientError('Radarr', $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr backupCreate failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Radarr', $this->radarr, $e->getMessage());
@@ -325,9 +325,15 @@ class RadarrController extends AbstractController
             // List subdirectories
             $fs = $this->radarr->getFilesystem($folder, false);
             $dirs = $fs['directories'] ?? [];
+            if ($dirs === [] && $this->clientFailed($this->radarr)) {
+                return $this->jsonClientError('Radarr', $this->radarr); // not "everything is imported"
+            }
 
             // Get existing movie paths
             $movies = $this->radarr->getMovies(RadarrClient::LIBRARY_TIMEOUT);
+            if ($movies === [] && $this->clientFailed($this->radarr)) {
+                return $this->jsonClientError('Radarr', $this->radarr); // not "everything is new"
+            }
             $existingPaths = [];
             foreach ($movies as $m) {
                 $existingPaths[rtrim($m['path'] ?? '', '/')] = true;
@@ -389,7 +395,7 @@ class RadarrController extends AbstractController
     {
         try {
             $cmdId = $this->radarr->executeRename($movieId);
-            return $this->json(['ok' => true, 'cmdId' => $cmdId]);
+            return $cmdId !== null ? $this->json(['ok' => true, 'cmdId' => $cmdId]) : $this->jsonClientError('Radarr', $this->radarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr renameExecute failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Radarr', $this->radarr, $e->getMessage());

@@ -1,10 +1,12 @@
 import { test, expect } from '../lib/guard';
+import { clearWrites, writesTo } from '../lib/writes';
 
 // Radarr copies the whole body of a save onto the stored item, so a property
 // the form leaves out or misreads is lost. These save one small change and
 // check that everything else goes out as it came in.
 
-test('saving a download client changes only the edited field', async ({ page }) => {
+test('saving a download client changes only the edited field', async ({ page, request }) => {
+  await clearWrites(request);
   await page.goto('/medias/radarr-1/radarr/clients-telechargement');
   await page.locator('button[data-edit-item]').click();
   const dialog = page.locator('#modal-dc');
@@ -17,9 +19,17 @@ test('saving a download client changes only the edited field', async ({ page }) 
   expect(body).toMatchObject({ name: 'Renamed', enable: true, removeCompletedDownloads: true, removeFailedDownloads: false, priority: 1 });
   const values = Object.fromEntries(body.fields.map((f: { name: string; value: unknown }) => [f.name, f.value]));
   expect(values).toEqual({ host: 'qbit "lan"', port: 8080, movieCategory: 'radarr' });
+
+  // And that is what Radarr received.
+  await expect.poll(async () => (await writesTo(request, '/radarr/api/v3/downloadclient/3')).length).toBe(1);
+  const [write] = await writesTo(request, '/radarr/api/v3/downloadclient/3');
+  expect(write.method).toBe('PUT');
+  expect(write.body).toMatchObject({ id: 3, name: 'Renamed', enable: true, removeCompletedDownloads: true, removeFailedDownloads: false });
+  expect(Object.fromEntries(write.body.fields.map((f: { name: string; value: unknown }) => [f.name, f.value]))).toMatchObject(values);
 });
 
-test('saving a quality definition leaves unlimited sizes and other rows alone', async ({ page }) => {
+test('saving a quality definition leaves unlimited sizes and other rows alone', async ({ page, request }) => {
+  await clearWrites(request);
   await page.goto('/medias/radarr-1/radarr/qualite');
   await page.locator('.quality-def-row[data-def-id="7"] .def-title').fill('Bluray HD');
 
@@ -28,6 +38,11 @@ test('saving a quality definition leaves unlimited sizes and other rows alone', 
   const rows = (await saved).postDataJSON();
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ id: 7, title: 'Bluray HD', minSize: 17.1, preferredSize: null, maxSize: null });
+
+  await expect.poll(async () => (await writesTo(request, '/radarr/api/v3/qualitydefinition/update')).length).toBe(1);
+  const sent = (await writesTo(request, '/radarr/api/v3/qualitydefinition/update'))[0].body;
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ id: 7, title: 'Bluray HD', minSize: 17.1, preferredSize: null, maxSize: null });
 });
 
 test('typing one size sends only that size', async ({ page }) => {

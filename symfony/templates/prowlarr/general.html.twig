@@ -211,7 +211,7 @@
     }
 
     // Save
-    var configData = {{ config|json_encode|raw }};
+    var configData = {{ config|json_encode(constant('JSON_HEX_TAG'))|raw }};
 
     document.getElementById('btn-save-general').addEventListener('click', function () {
         var btn = this;

@@ -1178,8 +1178,11 @@ class AdminSettingsController extends AbstractController
             // "Remove" on a configured service (_remove_<service>=1): wipe every
             // field of it, secrets included. Radarr/Sonarr instances have their
             // own delete action and never take this path.
-            $removed = !isset(self::INSTANCE_TYPES_BY_SERVICE[$serviceId])
-                && (string) $request->request->get('_remove_' . $serviceId, '') === '1';
+            // 2 = removed, then filled in again: keep what was typed, and
+            // still wipe the secrets that were left empty.
+            $remove    = isset(self::INSTANCE_TYPES_BY_SERVICE[$serviceId]) ? '' : (string) $request->request->get('_remove_' . $serviceId, '');
+            $removed   = $remove === '1';
+            $startOver = $remove === '2';
             foreach ($group as $field) {
                 $key   = $field['key'];
                 $value = trim((string) $request->request->get($key, ''));
@@ -1209,6 +1212,9 @@ class AdminSettingsController extends AbstractController
                 // the dedicated trash button (handled above) — never via an
                 // empty input alone.
                 if ($field['type'] === 'password' && $value === '') {
+                    if ($startOver) {
+                        $payload[$key] = null;
+                    }
                     continue;
                 }
 
@@ -1698,6 +1704,7 @@ class AdminSettingsController extends AbstractController
                     'enabled'    => $instance->isEnabled(),
                     'position'   => $instance->getPosition(),
                     'is_default' => $instance->isDefault(),
+                    'default_quality_profile_id' => $instance->getDefaultQualityProfileId(),
                 ];
             }
         }
@@ -1760,6 +1767,9 @@ class AdminSettingsController extends AbstractController
         $toApply = [];
         $droppedSecrets = 0;
         $refusedUrls    = 0;
+        if ($version < 2 || !is_array($payload['instances'] ?? null)) {
+            $payload['instances'] = [];
+        }
         foreach ($payload['settings'] as $name => $value) {
             if (!is_string($name) || $name === '') {
                 $skipped++;
@@ -1781,6 +1791,43 @@ class AdminSettingsController extends AbstractController
             // and at worst a foothold for a later feature.
             if (!$this->isImportableKey($name)) {
                 $skipped++;
+                continue;
+            }
+            // Radarr and Sonarr live in the instances since v2: nothing reads
+            // these two keys any more. A v1 file has its servers only here.
+            if ($name === 'radarr_url' || $name === 'sonarr_url') {
+                $type = $name === 'radarr_url' ? ServiceInstance::TYPE_RADARR : ServiceInstance::TYPE_SONARR;
+                if ($version >= 2 || !is_string($value) || trim($value) === '') {
+                    $skipped++;
+                } elseif (HealthService::urlBlockedReason(trim($value)) !== null) {
+                    $skipped++;
+                    $refusedUrls++;
+                } else {
+                    // The server it names may be here already, under any
+                    // name; else it is the default one that moved. Disabled
+                    // instances count too, and stay disabled.
+                    $target = null;
+                    $here   = false;
+                    foreach ($this->instances->getAll($type) as $i) {
+                        $here = $here || rtrim($i->getUrl(), '/') === rtrim(trim($value), '/');
+                        if ($target === null || ($i->isDefault() && !$target->isDefault())) {
+                            $target = $i;
+                        }
+                    }
+                    if ($here) {
+                        $applied++;
+                        continue;
+                    }
+                    $payload['instances'][] = [
+                        'type'       => $type,
+                        'slug'       => $target?->getSlug() ?? $type . '-1',
+                        'name'       => $target?->getName() ?? ucfirst($type) . ' 1',
+                        'url'        => trim($value),
+                        'enabled'    => $target?->isEnabled() ?? true,
+                        'position'   => $target?->getPosition(),
+                        'is_default' => $target?->isDefault() ?? true,
+                    ];
+                }
                 continue;
             }
             $str = $value === null ? null : (string) $value;
@@ -1840,7 +1887,7 @@ class AdminSettingsController extends AbstractController
         // not destructive.
         $instancesApplied = 0;
         $instancesSkipped = 0;
-        if ($version >= 2 && isset($payload['instances']) && is_array($payload['instances'])) {
+        if ($payload['instances'] !== []) {
             $defaults = []; // type → slug to flag as default at the end
             foreach ($payload['instances'] as $row) {
                 if (!is_array($row)) { $instancesSkipped++; continue; }
@@ -1860,6 +1907,10 @@ class AdminSettingsController extends AbstractController
                 $position = isset($row['position']) && is_numeric($row['position'])
                     ? (int) $row['position']
                     : null;
+                // Absent from older files: keep what is stored.
+                $profile = array_key_exists('default_quality_profile_id', $row)
+                    ? (is_int($row['default_quality_profile_id']) && $row['default_quality_profile_id'] > 0 ? $row['default_quality_profile_id'] : null)
+                    : false;
                 try {
                     if ($existing !== null) {
                         // S2: captured BEFORE update() rewrites the URL.
@@ -1876,6 +1927,7 @@ class AdminSettingsController extends AbstractController
                             $slug,
                             (bool) ($row['enabled'] ?? true),
                             $position,
+                            $profile,
                         );
                         if ($hostChanged) {
                             // The stored key must not follow the instance to a
@@ -1893,6 +1945,7 @@ class AdminSettingsController extends AbstractController
                             $slug,
                             (bool) ($row['enabled'] ?? true),
                             $position,
+                            $profile === false ? null : $profile,
                         );
                     }
                     $instancesApplied++;

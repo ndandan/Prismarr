@@ -1179,7 +1179,10 @@
     var list = getRecent();
     if (!list.length) { recentBlock.style.display = 'none'; return; }
     recentBlock.style.display = '';
-    recentRow.innerHTML = list.map(renderCardHTML).join('');
+    recentRow.innerHTML = list.map(function(r) {
+      // Stored before the instance was: that id belongs to nobody knows which one.
+      return r.in_library && !r.lib_slug ? Object.assign({}, r, { lib_id: '' }) : r;
+    }).map(renderCardHTML).join('');
     if (window._prismarrWatchlistSync) window._prismarrWatchlistSync();
   }
 
@@ -1372,7 +1375,7 @@
     pushRecent({
       id: d.id, type: d.type, title: d.title, year: d.year,
       poster: d.poster, vote: d.vote, vote_count: d.vote_count,
-      in_library: d.in_library, lib_status: d.lib_status, lib_id: d.lib_id
+      in_library: d.in_library, lib_status: d.lib_status, lib_id: d.lib_id, lib_slug: d.lib_slug
     });
 
     var safeTitle = escHtml(d.title || '—');
@@ -1692,7 +1695,8 @@
     if (d.revenue && d.revenue > 0) addRow(TMDB_I18N.info_row.revenue, '$' + d.revenue.toLocaleString());
     if (d.episode_runtime) addRow(TMDB_I18N.info_row.episode_runtime, d.episode_runtime + ' min');
     if (d.keywords && d.keywords.length) {
-      addRow(TMDB_I18N.info_row.tags, d.keywords.map(function(k) { return '<span class="td-genre-badge me-1" style="color:var(--tblr-secondary); background:var(--tblr-bg-surface-secondary); border-color:var(--tblr-border-color);">' + escHtml(k) + '</span>'; }).join(''));
+      // Ready-made badges: addRow() would print them as text.
+      infoRows.push('<tr><td class="text-muted">' + TMDB_I18N.info_row.tags + '</td><td>' + d.keywords.map(function(k) { return '<span class="td-genre-badge me-1" style="color:var(--tblr-secondary); background:var(--tblr-bg-surface-secondary); border-color:var(--tblr-border-color);">' + escHtml(k) + '</span>'; }).join('') + '</td></tr>');
     }
     if (d.popularity) addRow(TMDB_I18N.info_row.popularity, d.popularity);
     var infoBlock = document.getElementById('td-info-block');
@@ -2002,7 +2006,7 @@
       + (b.overview ? '<p class="srch-best-overview">' + escHtml(b.overview) + '</p>' : '')
       + '<div class="srch-best-actions">' + action
       + '<button type="button" class="btn btn-outline-light btn-sm tmdb-hero-details-btn" data-tmdb-type="' + b.type + '" data-tmdb-id="' + b.id + '">' + escHtml(SRCH_I18N.details) + '</button>'
-      + '<button type="button" class="wl-star srch-best-wl' + (wlOn ? ' in-wl' : '') + '" data-tmdb-id="' + b.id + '" data-tmdb-type="' + b.type + '" title="Watchlist"><svg viewBox="0 0 24 24" fill="' + (wlOn ? '#f59e0b' : 'none') + '" stroke="#f59e0b" stroke-width="2"><path d="M12 2l2.4 7.4h7.6l-6.2 4.5 2.4 7.4-6.2-4.6-6.2 4.6 2.4-7.4-6.2-4.5h7.6z"/></svg></button>'
+      + '<button type="button" class="wl-star srch-best-wl' + (wlOn ? ' in-wl' : '') + '" data-tmdb-id="' + b.id + '" data-tmdb-type="' + b.type + '" data-title="' + escHtml(b.title || '') + '" data-poster="' + escHtml(b.poster || '') + '" data-vote="' + escHtml(String(b.vote || '')) + '" data-year="' + escHtml(String(b.year || '')) + '" title="Watchlist"><svg viewBox="0 0 24 24" fill="' + (wlOn ? '#f59e0b' : 'none') + '" stroke="#f59e0b" stroke-width="2"><path d="M12 2l2.4 7.4h7.6l-6.2 4.5 2.4 7.4-6.2-4.6-6.2 4.6 2.4-7.4-6.2-4.5h7.6z"/></svg></button>'
       + '</div></div></div></div>';
   }
 
@@ -2307,30 +2311,28 @@
     });
   }
 
-  // Star click on cards (only .media-card, not .ex-card)
-  bindDoc('click', 'click10', function(e) {
+  // Star click on cards and on the "best match" (not .ex-card, Explorer's own).
+  // The best match is no card: its star carries the title itself.
+  function starClick(e) {
     var star = e.target.closest('.wl-star');
     if (!star) return;
-    if (!star.closest('.media-card[data-tmdb-id]')) return;
+    var card = star.closest('.media-card[data-tmdb-id]');
+    if (!card && !star.classList.contains('srch-best-wl')) return;
     e.stopPropagation();
     e.preventDefault();
-    var card = star.closest('.media-card[data-tmdb-id]');
-    var posterImg = card ? card.querySelector('img') : null;
-    var posterPath = '';
-    if (posterImg && posterImg.src) {
-      var match = posterImg.src.match(/\/t\/p\/\w+(\/.+)$/);
-      if (match) posterPath = match[1];
-    }
+    var img = card ? card.querySelector('img') : null;
+    var match = ((card ? (img && img.src) : star.dataset.poster) || '').match(/\/t\/p\/\w+(\/.+)$/);
     toggleWatchlist(
       star.dataset.tmdbId,
       star.dataset.tmdbType,
-      card ? card.dataset.tmdbTitle : '',
-      posterPath,
-      card ? (card.dataset.tmdbVote || '') : '',
-      card ? (card.dataset.tmdbYear || '') : '',
+      (card ? card.dataset.tmdbTitle : star.dataset.title) || '',
+      match ? match[1] : '',
+      (card ? card.dataset.tmdbVote : star.dataset.vote) || '',
+      (card ? card.dataset.tmdbYear : star.dataset.year) || '',
       star
     );
-  });
+  }
+  bindDoc('click', 'click10', starClick);
 
   // Clic bouton watchlist dans la modal
   bindDoc('click', 'click11', function(e) {

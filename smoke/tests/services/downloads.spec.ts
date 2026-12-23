@@ -1,4 +1,5 @@
 import { test, expect } from '../../lib/guard';
+import { clearWrites, writesTo } from '../../lib/writes';
 
 // Fixtures: smoke/fixtures/{qbittorrent,deluge,transmission,sabnzbd}. Each
 // page logs in to its client (or does its session handshake) through the
@@ -30,7 +31,8 @@ test('sabnzbd shows the queue and the recent history', async ({ page }) => {
   await expect(page.getByText('Usenet.Smoke.Done').filter({ visible: true }).first()).toBeVisible();
 });
 
-test('one click on Retry sends one request', async ({ page }) => {
+test('one click on Retry sends one request', async ({ page, request }) => {
+  await clearWrites(request);
   let calls = 0;
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/retry')) calls++; });
   await page.goto('/usenet/sabnzbd/history');
@@ -42,6 +44,10 @@ test('one click on Retry sends one request', async ({ page }) => {
   expect(await (await answer).json()).toEqual({ ok: true });
   await page.waitForLoadState('networkidle');
   expect(calls).toBe(1);
+  // SABnzbd was asked once, for a job that is really in its history.
+  const asked = await writesTo(request, '/sabnzbd/api/retry');
+  expect(asked).toHaveLength(1);
+  expect(asked[0].query.value).toMatch(/^SABnzbd_nzo_/);
 });
 
 // The page reloads itself right after the message appears. The reload used to

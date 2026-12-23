@@ -183,6 +183,16 @@ class UnifiLiveReaderTest extends TestCase
         $this->assertNotNull($r['talkers']); // sibling panels unaffected
     }
 
+    /** While UniFi restarts, the reservations come from the cache but nobody is known to be on- or offline. */
+    public function testReservationsAreUnknownWithoutTheClientList(): void
+    {
+        [$reader] = $this->reader(['stat/health' => self::HEALTH, 'rest/user' => self::USERS]);
+        $this->assertNull($reader->read()['reservations']);
+
+        [$reader] = $this->reader(['rest/user' => self::USERS]);
+        $this->assertNull($reader->read(), 'nothing live at all: unreachable, not "all offline"');
+    }
+
     public function testHealthMissingLeavesClientPanelsIntact(): void
     {
         [$reader] = $this->reader(['stat/sta' => self::STA, 'rest/user' => self::USERS]);

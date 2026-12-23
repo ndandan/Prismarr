@@ -795,7 +795,7 @@ body[data-bs-theme="dark"] .trs-torrent-list[data-view="table"] .trs-cell-progre
     <div class="trs-compact-pct">{{ t.progress }}%</div>
 
     <div class="trs-row-actions">
-        {% if t.state == 'paused' %}
+        {% if t.state in ['paused', 'error'] %}
         <button class="btn btn-sm btn-ghost-success trs-act" data-action="resume" data-hash="{{ t.hash }}" title="{{ 'transmission.row.resume_title'|trans }}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16l13-8z"/></svg></button>
         {% else %}
         <button class="btn btn-sm btn-ghost-warning trs-act" data-action="pause" data-hash="{{ t.hash }}" title="{{ 'transmission.row.pause_title'|trans }}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h4v16H6z"/><path d="M14 4h4v16h-4z"/></svg></button>
@@ -1009,9 +1009,12 @@ body[data-bs-theme="dark"] .trs-torrent-list[data-view="table"] .trs-cell-progre
     var SONARR_CATS = ['tv', 'tv-sonarr', 'series', 'sonarr'];
 
     /** Source unique pour le bouton Pause ou Reprendre d'une row (createRow + updateRow). */
+    /** Stopped, by hand or by an error: what it needs is Resume. */
+    function canResume(state) { return state === 'paused' || state === 'error'; }
+
     function buildPauseResumeBtn(hash, state) {
         var open = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">';
-        if (state === 'paused') {
+        if (canResume(state)) {
             return '<button class="btn btn-sm btn-ghost-success trs-act" data-action="resume" data-hash="'+hash+'" title="'+escapeHtml(TRS_I18N.row.resume_title)+'">'+open+'<path d="M7 4v16l13-8z"/></svg></button>';
         }
         return '<button class="btn btn-sm btn-ghost-warning trs-act" data-action="pause" data-hash="'+hash+'" title="'+escapeHtml(TRS_I18N.row.pause_title)+'">'+open+'<path d="M6 4h4v16H6z"/><path d="M14 4h4v16h-4z"/></svg></button>';
@@ -1364,7 +1367,7 @@ body[data-bs-theme="dark"] .trs-torrent-list[data-view="table"] .trs-cell-progre
         if (actions) {
             var firstBtn = actions.querySelector('.trs-act');
             var currentAction = firstBtn ? firstBtn.dataset.action : null;
-            var expectedAction = t.state === 'paused' ? 'resume' : 'pause';
+            var expectedAction = canResume(t.state) ? 'resume' : 'pause';
             if (firstBtn && currentAction !== expectedAction) {
                 firstBtn.outerHTML = buildPauseResumeBtn(t.hash, t.state);
             }
@@ -1727,7 +1730,7 @@ body[data-bs-theme="dark"] .trs-torrent-list[data-view="table"] .trs-cell-progre
         // ── Actions — boutons conditionnés selon l'état du torrent ──
         var row = document.querySelector('.trs-torrent[data-hash="'+hash+'"]');
         var state = row ? row.dataset.state : '';
-        var pauseResumeBtn = state === 'paused'
+        var pauseResumeBtn = canResume(state)
             ? '<button class="btn btn-sm btn-outline-success trs-detail-act" data-action="resume" data-hash="'+hash+'"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16l13-8z"/></svg> '+escapeHtml(TRS_I18N.modal_detail.actions.resume)+'</button>'
             : '<button class="btn btn-sm btn-outline-warning trs-detail-act" data-action="pause" data-hash="'+hash+'"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h4v16H6z"/><path d="M14 4h4v16h-4z"/></svg> '+escapeHtml(TRS_I18N.modal_detail.actions.pause)+'</button>';
         document.getElementById('trs-detail-actions').innerHTML = ''
@@ -1935,7 +1938,7 @@ body[data-bs-theme="dark"] .trs-torrent-list[data-view="table"] .trs-cell-progre
                     if (window._prismarrToast) {
                         var msg = (d && d.ok)
                             ? plural(d.count, TRS_I18N.toast.add_files_ok_one, TRS_I18N.toast.add_files_ok_many)
-                            : TRS_I18N.toast.add_files_ko;
+                            : ((d && d.error) ? d.error : TRS_I18N.toast.add_files_ko);
                         window._prismarrToast(msg, d && d.ok ? 'success' : 'danger');
                     }
                     return d && d.ok;

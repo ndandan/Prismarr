@@ -141,7 +141,7 @@
         saved: {{ 'prowlarr.ui.saved'|trans|json_encode|raw }},
         error: {{ 'prowlarr.ui.save_error'|trans|json_encode|raw }}
     };
-    var configData = {{ config|json_encode|raw }};
+    var configData = {{ config|json_encode(constant('JSON_HEX_TAG'))|raw }};
 
     document.getElementById('btn-save-ui').addEventListener('click', function () {
         var btn = this;

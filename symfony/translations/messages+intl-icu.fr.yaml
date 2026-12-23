@@ -4,6 +4,7 @@
 # forme `section.sous_section.element`.
 
 common:
+  torrent_error: 'Erreur sur : {name}'
   action:
     save: Enregistrer
     cancel: Annuler
@@ -147,6 +148,8 @@ footer:
   version: 'Version {version}'
 
 quickadd:
+  default_suffix: '(par défaut)'
+  view: 'Voir'
   close: Fermer
   already_in_library: Déjà en bibliothèque
   field:
@@ -402,6 +405,9 @@ dashboard:
       studio: 'Studio :'
       tech: Flux
   server:
+    parity_failed: 'Échouée'
+    parity_cancelled: 'Annulée'
+    disk_problem: 'À vérifier'
     title: Serveur
     settings_cta: Paramètres
     unreachable: Unraid est injoignable
@@ -1775,6 +1781,7 @@ media:
       add_error_duplicate: "Erreur — le film existe peut-être déjà."
       network_error: "Erreur réseau"
     detail:
+      del_film_only_confirm: 'Retirer « {title} » de Radarr ? Le fichier reste sur le disque.'
       follow: Suivre
       unfollow: Ne plus suivre
       close: Fermer
@@ -4578,6 +4585,7 @@ transmission:
     uptime_minutes_tpl: '__M__ min'
     uptime_seconds_tpl: '__S__s'
   upload:
+    duplicate: 'Transmission a déjà ce torrent : il n''a pas été ajouté à nouveau.'
     invalid_url: 'Seuls les liens http(s) et magnet: sont acceptés'
     forbidden_host: 'Cette URL pointe vers un hôte interdit (métadonnées cloud)'
     no_file: 'Aucun fichier reçu'
@@ -4680,6 +4688,7 @@ usenet:
     speed_limit_placeholder: 'Mo/s (0 = illimité)'
     add_nzb: 'Ajouter un NZB'
   actions:
+    bulk_delete_confirm: '{count, plural, one {Supprimer ce téléchargement ?} other {Supprimer # téléchargements ?}} Les fichiers partiels sont aussi supprimés.'
     pause: Pause
     resume: Reprendre
     delete: Supprimer
@@ -5908,6 +5917,9 @@ jellyseerr:
     email_password_required: Email et mot de passe requis
   status:
     request:
+      unknown: 'Inconnue'
+      completed: 'Terminée'
+      failed: 'Échouée'
       pending: En attente
       approved: Approuvée
       declined: Refusée

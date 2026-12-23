@@ -423,6 +423,12 @@
         return cron;
     }
 
+    // A value the list cannot show would leave the previous job's one selected,
+    // and Save would then write that: such a schedule goes to "custom" instead.
+    function hasOption(id, value) {
+        return Array.prototype.some.call(document.getElementById(id).options, function(o){ return o.value === value; });
+    }
+
     // Parse existing cron to set UI
     function parseCronToUI(cronStr) {
         var parts = cronStr.split(/\s+/);
@@ -434,38 +440,35 @@
             return;
         }
         // */X seconds
-        if (parts[0].indexOf('*/') === 0 && parts[1] === '*') {
+        if (parts[0].indexOf('*/') === 0 && parts.slice(1).join('') === '*****' && hasOption('cron-seconds-val', parts[0].slice(2))) {
             document.getElementById('cron-type').value = 'seconds';
             var sv = parts[0].replace('*/', '');
-            var sel = document.getElementById('cron-seconds-val');
-            if (sel.querySelector('option[value="' + sv + '"]')) sel.value = sv;
+            document.getElementById('cron-seconds-val').value = sv;
             showGroup('seconds');
         }
         // */X minutes
-        else if (parts[0] === '0' && parts[1].indexOf('*/') === 0 && parts[2] === '*') {
+        else if (parts[0] === '0' && parts[1].indexOf('*/') === 0 && parts.slice(2).join('') === '****' && hasOption('cron-minutes-val', parts[1].slice(2))) {
             document.getElementById('cron-type').value = 'minutes';
             var mv = parts[1].replace('*/', '');
-            var msel = document.getElementById('cron-minutes-val');
-            if (msel.querySelector('option[value="' + mv + '"]')) msel.value = mv;
+            document.getElementById('cron-minutes-val').value = mv;
             showGroup('minutes');
         }
         // */X hours
-        else if (parts[0] === '0' && parts[1] === '0' && parts[2].indexOf('*/') === 0 && parts[3] === '*') {
+        else if (parts[0] === '0' && parts[1] === '0' && parts[2].indexOf('*/') === 0 && parts.slice(3).join('') === '***' && hasOption('cron-hours-val', parts[2].slice(2))) {
             document.getElementById('cron-type').value = 'hours';
             var hv = parts[2].replace('*/', '');
-            var hsel = document.getElementById('cron-hours-val');
-            if (hsel.querySelector('option[value="' + hv + '"]')) hsel.value = hv;
+            document.getElementById('cron-hours-val').value = hv;
             showGroup('hours');
         }
         // daily: 0 M H * * *
-        else if (parts[0] === '0' && parts[3] === '*' && parts[4] === '*' && parts[5] === '*') {
+        else if (parts[0] === '0' && parts[3] === '*' && parts[4] === '*' && parts[5] === '*' && hasOption('cron-daily-hour', parts[2]) && hasOption('cron-daily-min', parts[1])) {
             document.getElementById('cron-type').value = 'daily';
             document.getElementById('cron-daily-hour').value = parts[2];
             document.getElementById('cron-daily-min').value = parts[1];
             showGroup('daily');
         }
         // weekly: 0 M H * * D (D is not *)
-        else if (parts[0] === '0' && parts[3] === '*' && parts[4] === '*' && parts[5] !== '*') {
+        else if (parts[0] === '0' && parts[3] === '*' && parts[4] === '*' && hasOption('cron-weekly-day', parts[5]) && hasOption('cron-weekly-hour', parts[2]) && hasOption('cron-weekly-min', parts[1])) {
             document.getElementById('cron-type').value = 'weekly';
             document.getElementById('cron-weekly-day').value = parts[5];
             document.getElementById('cron-weekly-hour').value = parts[2];

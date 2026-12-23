@@ -354,7 +354,14 @@ class TransmissionController extends AbstractController
         }
 
         $ok = $this->transmission->addTorrentFromUrl($urls, $savepath, $paused);
-        return $ok ? $this->json(['ok' => true]) : $this->jsonClientError('Transmission', $this->transmission);
+        return $ok ? $this->json(['ok' => true]) : $this->addFailed();
+    }
+
+    private function addFailed(): JsonResponse
+    {
+        return $this->transmission->getLastError() === null && $this->transmission->duplicates() > 0
+            ? $this->json(['ok' => false, 'error' => $this->translator->trans('transmission.upload.duplicate')], 409)
+            : $this->jsonClientError('Transmission', $this->transmission);
     }
 
     /**
@@ -445,8 +452,8 @@ class TransmissionController extends AbstractController
 
         $ok = $this->transmission->addTorrentFromFiles($files, $savepath, $paused);
         return $ok
-            ? $this->json(['ok' => true, 'count' => count($files)])
-            : $this->jsonClientError('Transmission', $this->transmission);
+            ? $this->json(['ok' => true, 'count' => count($files) - $this->transmission->duplicates()])
+            : $this->addFailed();
     }
 
     // ══════════════════════════════════════════════════════════════════════════

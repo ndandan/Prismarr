@@ -68,6 +68,26 @@ test('records unmatched requests', async () => {
   assert.deepEqual(await (await get('/__smoke/unmatched')).json(), []);
 });
 
+test('records what is written, and not what is read', async () => {
+  await get('/__smoke/writes', { method: 'DELETE' });
+  await get('/_test/api/thing?a=1');
+  await post('/_test/api/thing?force=true', { a: 1 });
+  await get('/_test/api/thing', { method: 'PUT', body: 'x=1' });
+  await get('/sabnzbd/api?mode=queue&output=json');
+  assert.deepEqual(await (await get('/__smoke/writes')).json(), [
+    { method: 'POST', path: '/_test/api/thing', query: { force: 'true' }, body: { a: 1 } },
+    { method: 'PUT', path: '/_test/api/thing', query: {}, body: 'x=1' },
+    { method: 'GET', path: '/sabnzbd/api/queue', query: { mode: 'queue', output: 'json' }, body: '' },
+  ]);
+  for (let i = 0; i < 250; i++) await post('/_test/api/thing', { i });
+  const kept = await (await get('/__smoke/writes')).json();
+  assert.equal(kept.length, 200);
+  assert.equal(kept.at(-1).body.i, 249);
+  await get('/__smoke/writes', { method: 'DELETE' });
+  assert.deepEqual(await (await get('/__smoke/writes')).json(), []);
+  await get('/__smoke/unmatched', { method: 'DELETE' });
+});
+
 test('rejects path traversal', async () => {
   // %2F keeps fetch from normalising the dot segments away client-side.
   const r = await get('/_test/..%2F..%2Fstub%2Fserver.test');

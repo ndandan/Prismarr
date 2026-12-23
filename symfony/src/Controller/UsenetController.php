@@ -393,7 +393,12 @@ class UsenetController extends AbstractController
     #[Route('/history/{id}/retry', name: 'history_retry', methods: ['POST'], requirements: ['id' => '[A-Za-z0-9_.\-]+'])]
     public function retryItem(string $client, string $id): JsonResponse
     {
-        return $this->runAction($client, static fn(UsenetClientInterface $c) => $c->retryItem($id));
+        $answer = $this->runAction($client, static fn(UsenetClientInterface $c) => $c->retryItem($id));
+        if ($answer->isSuccessful()) {
+            $this->cache->delete(self::recentHistoryCacheKey($client)); // the row is in the queue now
+        }
+
+        return $answer;
     }
 
     #[Route('/speed-limit', name: 'speed_limit', methods: ['POST'])]

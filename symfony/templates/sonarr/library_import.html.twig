@@ -233,7 +233,7 @@
             '<div class="d-flex align-items-center gap-2">' +
             (s.poster ? '<img src="' + esc(s.poster) + '" style="width:25px;height:38px;object-fit:cover;border-radius:.2rem;">' : '') +
             '<div><div class="fw-medium small">' + esc(s.title) + (s.year ? ' (' + s.year + ')' : '') + '</div>' +
-            '<div class="text-muted" style="font-size:.65rem;">' + (s.network || '') + '</div></div></div>';
+            '<div class="text-muted" style="font-size:.65rem;">' + esc(s.network || '') + '</div></div></div>';
 
           if (existing) {
             statusCell.innerHTML = '<span class="badge bg-success-lt">' + _I18N.status_existing + '</span>';

@@ -51,7 +51,7 @@ class SonarrController extends AbstractController
     {
         try {
             $cmdId = $this->sonarr->installUpdate();
-            return $this->json(['ok' => true, 'cmdId' => $cmdId]);
+            return $cmdId !== null ? $this->json(['ok' => true, 'cmdId' => $cmdId]) : $this->jsonClientError('Sonarr', $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr installUpdate failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Sonarr', $this->sonarr, $e->getMessage());
@@ -80,7 +80,7 @@ class SonarrController extends AbstractController
     {
         try {
             $cmdId = $this->sonarr->createBackup();
-            return $this->json(['ok' => true, 'cmdId' => $cmdId]);
+            return $cmdId !== null ? $this->json(['ok' => true, 'cmdId' => $cmdId]) : $this->jsonClientError('Sonarr', $this->sonarr);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr backupCreate failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Sonarr', $this->sonarr, $e->getMessage());
@@ -294,8 +294,14 @@ class SonarrController extends AbstractController
             $folder = rtrim($request->toArray()['folder'] ?? '', '/') . '/';
             $fs = $this->sonarr->getFilesystem($folder, false);
             $dirs = $fs['directories'] ?? [];
+            if ($dirs === [] && $this->clientFailed($this->sonarr)) {
+                return $this->jsonClientError('Sonarr', $this->sonarr); // not "everything is imported"
+            }
 
             $series = $this->sonarr->getSeries(SonarrClient::LIBRARY_TIMEOUT);
+            if ($series === [] && $this->clientFailed($this->sonarr)) {
+                return $this->jsonClientError('Sonarr', $this->sonarr); // not "everything is new"
+            }
             $existingPaths = [];
             foreach ($series as $s) {
                 $existingPaths[rtrim($s['path'] ?? '', '/')] = true;
@@ -1470,18 +1476,7 @@ class SonarrController extends AbstractController
     #[Route('/calendrier', name: 'calendar')]
     public function calendar(): Response
     {
-        $calendar = [];
-        $error    = false;
-        try {
-            $calendar = $this->sonarr->getCalendar(30);
-            $error = $this->readFailed($calendar, $this->sonarr);
-        } catch (\Throwable $e) {
-            $this->logger->warning('Sonarr calendar failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
-            $error = true;
-        }
-        return $this->render('sonarr/commands.html.twig', [
-            'commands' => $calendar,
-            'error'    => $error,
-        ]);
+        // There is no Sonarr-only calendar page; this used to fill the command list.
+        return $this->redirectToRoute('app_calendrier');
     }
 }

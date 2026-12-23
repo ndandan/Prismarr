@@ -280,6 +280,7 @@
 
   // Localized strings used by the dynamic JS parts of this page.
   var EX_I18N = {
+    load_more:     {{ 'decouverte.explorer.load_more'|trans|json_encode|raw }},
     loading:       {{ 'decouverte.explorer.loading'|trans|json_encode|raw }},
     resolving:     {{ 'decouverte.explorer.resolving'|trans|json_encode|raw }},
     no_results:    {{ 'decouverte.explorer.no_results_js'|trans|json_encode|raw }},
@@ -300,6 +301,15 @@
     view_movies:   {{ 'decouverte.explorer.view_in_movies'|trans|json_encode|raw }},
     view_series:   {{ 'decouverte.explorer.view_in_series'|trans|json_encode|raw }},
   };
+
+  // document outlives this page (Turbo): without this every visit added a
+  // listener, and one click then opened the quick-look once per visit.
+  function bindDoc(name, fn) {
+    var slot = '_prismarrExplorerDoc_' + name;
+    if (window[slot]) document.removeEventListener('click', window[slot]);
+    window[slot] = fn;
+    document.addEventListener('click', fn);
+  }
 
   var grid = document.getElementById('ex-grid');
   var statusEl = document.getElementById('ex-status');
@@ -373,7 +383,7 @@
   // instead of its own modal: same rich detail (cast/providers/trailer),
   // Add/Manage and watchlist, with far less code to maintain. Cards carry the
   // TMDb id + type, which map straight to the quicklook/tmdb endpoint.
-  document.addEventListener('click', function(e) {
+  bindDoc('card', function(e) {
     if (e.target.closest('.wl-star')) return;
     var card = e.target.closest('.ex-card[data-tmdb-id]');
     if (!card || !window.prismarrQl) return;
@@ -468,20 +478,30 @@
   });
 
   // ── Charger plus ──
-  loadMoreBtn.addEventListener('click', function() {
-    if (currentMode !== 'discover' || currentPage >= totalPages) return;
-    currentPage++;
+  function loadMore() {
+    if (currentMode !== 'discover' || !lastParams || currentPage >= totalPages) return;
     loadMoreBtn.disabled = true;
     loadMoreBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + EX_I18N.loading;
-    var info = buildParams(currentPage);
-    fetch(BASE + '/decouverte/filter?' + info.params.toString(), { credentials: 'same-origin' })
-      .then(function(r) { return r.json(); })
+    // The search on screen, not the pills: they may have changed since.
+    var search = lastParams;
+    var params = new URLSearchParams(search.params.toString());
+    var next = currentPage + 1;
+    params.set('page', next);
+    fetch(BASE + '/decouverte/filter?' + params.toString(), { credentials: 'same-origin' })
+      .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(d) {
+        if (search !== lastParams || currentMode !== 'discover') return; // a new search came in between
+        if (d.page !== next) throw new Error('no such page'); // TMDb down reads as an empty first page
+        currentPage = next;
         render(d.results || [], lastLabel, true);
+      })
+      .catch(function() { if (window._prismarrToast) window._prismarrToast(EX_I18N.network_error, 'danger'); })
+      .then(function() {
         loadMoreBtn.disabled = false;
-        loadMoreBtn.textContent = 'Charger plus';
+        loadMoreBtn.textContent = EX_I18N.load_more;
       });
-  });
+  }
+  loadMoreBtn.addEventListener('click', loadMore);
 
   // ── Reset ──
   document.getElementById('ex-clear').addEventListener('click', function() {
@@ -494,6 +514,7 @@
     statusEl.textContent = '';
     loadMoreWrap.style.display = 'none';
     currentPage = 1; totalPages = 1; totalResults = 0;
+    lastParams = null; // a page still on its way is not for the empty grid
   });
 
   // ── Collections ──
@@ -631,7 +652,7 @@
     });
   }
 
-  document.addEventListener('click', function(e) {
+  bindDoc('star', function(e) {
     var star = e.target.closest('.ex-card .wl-star');
     if (!star) return;
     e.stopImmediatePropagation();

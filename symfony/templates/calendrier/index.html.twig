@@ -417,7 +417,7 @@
 <script nonce="{{ csp_nonce() }}">
 (function () {
     var BASE = window.BASE_PATH;
-    var allEvents = {{ eventsJson|json_encode|raw }};
+    var allEvents = {{ eventsJson|json_encode(constant('JSON_HEX_TAG'))|raw }};
     // Calendar-scoped i18n (strings the JS renders on the fly).
     var CAL_I18N = {
         event_film:    {{ 'calendar.event.film'|trans|json_encode|raw }},
@@ -1024,7 +1024,7 @@
                 e.stopPropagation();
                 var ds = el.dataset.minidate;
                 var d = new Date(ds + 'T12:00:00');
-                curYear = d.getFullYear(); curMonth = d.getMonth();
+                curYear = d.getFullYear(); curMonth = d.getMonth(); curDay = d.getDate();
                 selDate = ds;
                 miniOpen = false;
                 document.getElementById('mini-dropdown').classList.remove('show');

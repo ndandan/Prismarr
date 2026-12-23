@@ -38,6 +38,9 @@ LABEL org.opencontainers.image.title="Prismarr" \
       org.opencontainers.image.revision="${PRISMARR_GIT_SHA}"
 
 # ── s6-overlay (multi-process init system) ──────────────────────────────
+# A failed init (database migration) stops the container. By default it stayed
+# "Up" with no web server in it, and nothing pointed at the log.
+ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 ARG S6_OVERLAY_VERSION=3.2.0.2
 ARG TARGETARCH
 

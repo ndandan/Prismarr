@@ -55,7 +55,7 @@ class UnraidClient implements ResetInterface
     /** Trivial read used by HealthService::probeFor() and ping(). */
     public const QUERY_PING = 'query { info { os { uptime } } }';
 
-    private const QUERY_ARRAY   = 'query { array { state capacity { kilobytes { free used total } } disks { name temp status fsSize fsFree fsUsed } parities { name temp status size } caches { name temp fsSize fsFree fsUsed } } }';
+    private const QUERY_ARRAY   = 'query { array { state capacity { kilobytes { free used total } } disks { name temp status fsSize fsFree fsUsed } parities { name temp status size } caches { name temp status fsSize fsFree fsUsed } } }';
     private const QUERY_INFO    = 'query { info { os { uptime } cpu { brand cores threads } } }';
     private const QUERY_METRICS = 'query { metrics { cpu { percentTotal } memory { percentTotal total used } } }';
     private const QUERY_DOCKER  = 'query { docker { containers { names state isUpdateAvailable } } }';

@@ -87,7 +87,7 @@ describe('tracearr refreshCharts (tracearr/index.html.twig)', () => {
     const ready = new Promise((resolve) => { release = resolve; });
     const drawn = [];
     const reasons = [];
-    const ctx = runSlice('tracearr/index.html.twig', 'function refreshCharts(', 'refreshCharts', {
+    const ctx = runSlice('tracearr/index.html.twig', 'var chartSeq = 0;', 'refreshCharts', {
       window: { prismarrWhenChart: () => ready },
       get: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ plays: {}, quality: {}, error: 'unreachable' }) }),
       URLS: { charts: '/tracearr/api/charts' },
