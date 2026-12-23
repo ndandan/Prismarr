@@ -1306,6 +1306,12 @@ class SonarrClient implements ResetInterface
         return $result['id'] ?? null;
     }
 
+    /** POST system/restart: the app answers, then restarts. */
+    public function restart(): bool
+    {
+        return $this->request('POST', '/api/v3/system/restart', [], []) !== null;
+    }
+
     public function restoreBackup(int $id): bool
     {
         return $this->request('POST', "/api/v3/system/backup/restore/{$id}", [], []) !== null;

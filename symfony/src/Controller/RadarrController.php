@@ -103,8 +103,12 @@ class RadarrController extends AbstractController
     public function backupRestore(int $id): JsonResponse
     {
         try {
-            $ok = $this->radarr->restoreBackup($id);
-            return $ok ? $this->json(['ok' => true]) : $this->jsonClientError('Radarr', $this->radarr);
+            if (!$this->radarr->restoreBackup($id)) {
+                return $this->jsonClientError('Radarr', $this->radarr);
+            }
+
+            // The backup only replaces the database at the next start.
+            return $this->json(['ok' => true, 'restarting' => $this->radarr->restart()]);
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr backupRestore failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Radarr', $this->radarr, $e->getMessage());
@@ -959,14 +963,22 @@ class RadarrController extends AbstractController
     {
         $lists = [];
         $error = false;
+        $qualityProfiles = $rootFolders = [];
         try {
             $lists = $this->radarr->getImportLists();
             $error = $this->readFailed($lists, $this->radarr);
+            $qualityProfiles = $this->radarr->getQualityProfiles();
+            $rootFolders     = $this->radarr->getRootFolders();
         } catch (\Throwable $e) {
             $this->logger->warning('Radarr importLists failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
-        return $this->render('radarr/import_lists.html.twig', ['lists' => $lists, 'error' => $error]);
+        return $this->render('radarr/import_lists.html.twig', [
+            'lists'           => $lists,
+            'qualityProfiles' => $qualityProfiles,
+            'rootFolders'     => $rootFolders,
+            'error'           => $error,
+        ]);
     }
 
     #[Route('/listes-import/schema', name: 'import_list_schema', methods: ['GET'])]

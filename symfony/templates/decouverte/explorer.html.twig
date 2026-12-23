@@ -658,22 +658,15 @@
     else delete window._prismarrWatchlist[key];
     syncExWlStar(star.dataset.tmdbId, star.dataset.tmdbType, willAdd);
 
-    fetch(BASE + '/decouverte/watchlist/toggle', {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: willAdd ? 'add' : 'remove',
-        tmdb_id: parseInt(star.dataset.tmdbId),
-        type: star.dataset.tmdbType,
-        title: star.dataset.title || '',
-        poster_path: posterPath || null,
-        vote: star.dataset.vote ? parseFloat(star.dataset.vote) : null,
-        year: star.dataset.year ? parseInt(star.dataset.year) : null
-      })
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      var added = d.action === 'added';
+    window._prismarrWlToggle({
+      tmdb_id: parseInt(star.dataset.tmdbId),
+      type: star.dataset.tmdbType,
+      title: star.dataset.title || '',
+      poster_path: posterPath || null,
+      vote: star.dataset.vote ? parseFloat(star.dataset.vote) : null,
+      year: star.dataset.year ? parseInt(star.dataset.year) : null
+    }, willAdd)
+    .then(function(added) {
       if (added) window._prismarrWatchlist[key] = true;
       else delete window._prismarrWatchlist[key];
       if (added !== willAdd) syncExWlStar(star.dataset.tmdbId, star.dataset.tmdbType, added);

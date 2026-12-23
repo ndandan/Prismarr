@@ -340,7 +340,12 @@
             updateStats();
           }, 300);
           if (window._prismarrToast) window._prismarrToast({{ 'decouverte.watchlist.removed_toast'|trans|json_encode|raw }}, 'success');
+        } else {
+          throw new Error('refused');
         }
+      })
+      .catch(function() {
+        if (window._prismarrToast) window._prismarrToast(window._i18n['qa.network_error'] || 'Network error', 'danger');
       });
   });
 

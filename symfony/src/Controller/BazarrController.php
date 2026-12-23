@@ -46,6 +46,7 @@ class BazarrController extends AbstractController
     private const INLINE_REFRESH_MARKER = 'bazarr_subtitle_index.inline_refresh';
 
     /** cache.app flag: this Bazarr has no job queue (404 on /system/jobs, Bazarr < 1.6). */
+    private const JOB_LOOKUP_TIMEOUT = 10;
     private const JOBS_UNSUPPORTED_KEY = 'bazarr.jobs_unsupported';
     private const JOBS_UNSUPPORTED_TTL = 3600;
 
@@ -64,7 +65,7 @@ class BazarrController extends AbstractController
      * (PHP_MAX_EXECUTION_TIME can be lowered, and FrankenPHP's limit is
      * wall-clock).
      */
-    private const PROVIDER_TIME_LIMIT = BazarrClient::PROVIDER_TIMEOUT + 15;
+    private const PROVIDER_TIME_LIMIT = BazarrClient::PROVIDER_TIMEOUT + 35;
 
     public function __construct(
         private readonly BazarrClient $bazarr,
@@ -675,7 +676,13 @@ class BazarrController extends AbstractController
     public function apiDownloadMovie(Request $request): JsonResponse
     {
         set_time_limit(self::PROVIDER_TIME_LIMIT);
+        $known = $this->lastJobId();
         $ok = $this->bazarr->downloadMovie($request->request->all());
+        $job = $ok && $known !== false ? $this->findDownloadJob($known) : null;
+        if ($job !== null) {
+            return $this->json(['ok' => true, 'queued' => true, 'job' => $job]);
+        }
+        // No job to follow (Bazarr 1.5.3 has the queue but downloads at once): refresh now.
         if ($ok) {
             $radarrId = $request->request->getInt('radarrid');
             if ($radarrId > 0) {
@@ -687,7 +694,7 @@ class BazarrController extends AbstractController
             $this->bazarrIndex->requestRefresh(BazarrSubtitleIndex::KEY_BADGES);
         }
 
-        return $ok ? $this->json(['ok' => true]) : $this->jsonClientError('Bazarr', $this->bazarr);
+        return $ok ? $this->json(['ok' => true, 'queued' => $known !== false, 'job' => null]) : $this->jsonClientError('Bazarr', $this->bazarr);
     }
 
     /**
@@ -708,7 +715,13 @@ class BazarrController extends AbstractController
     public function apiDownloadEpisode(Request $request): JsonResponse
     {
         set_time_limit(self::PROVIDER_TIME_LIMIT);
+        $known = $this->lastJobId();
         $ok = $this->bazarr->downloadEpisode($request->request->all());
+        $job = $ok && $known !== false ? $this->findDownloadJob($known) : null;
+        if ($job !== null) {
+            return $this->json(['ok' => true, 'queued' => true, 'job' => $job]);
+        }
+        // No job to follow (Bazarr 1.5.3 has the queue but downloads at once): refresh now.
         if ($ok) {
             // Read leniently: InputBag::get() throws on a non-scalar, which
             // would turn this already-successful download into a 400.
@@ -722,7 +735,74 @@ class BazarrController extends AbstractController
             $this->bazarrIndex->requestRefresh(BazarrSubtitleIndex::KEY_BADGES);
         }
 
-        return $ok ? $this->json(['ok' => true]) : $this->jsonClientError('Bazarr', $this->bazarr);
+        return $ok ? $this->json(['ok' => true, 'queued' => $known !== false, 'job' => null]) : $this->jsonClientError('Bazarr', $this->bazarr);
+    }
+
+    /**
+     * Highest job id in Bazarr's queue right now. Null when the queue exists
+     * but couldn't be read, false on a Bazarr without one: there a download
+     * is finished when the request returns.
+     */
+    private function lastJobId(): int|false|null
+    {
+        // Above the default: a Bazarr too busy to list its jobs in time is not
+        // marked down, which would refuse the download that follows.
+        $jobs = $this->bazarr->getJobs(self::JOB_LOOKUP_TIMEOUT);
+        if ($jobs === null) {
+            return (int) ($this->bazarr->getLastError()['code'] ?? 404) === 404 ? false : null;
+        }
+
+        return max([0, ...array_map(static fn(array $j): int => (int) ($j['job_id'] ?? 0), $jobs)]);
+    }
+
+    /**
+     * Bazarr only queued the download and doesn't return the job: it is the
+     * first manual download that appeared since. The page then follows it
+     * through apiDownloadJob() (review 2026-12-22, M25).
+     */
+    private function findDownloadJob(?int $known): ?int
+    {
+        $ids = [];
+        foreach ($known === null ? [] : ($this->bazarr->getJobs() ?? []) as $job) {
+            $id = (int) ($job['job_id'] ?? 0);
+            if ($id > $known && stripos((string) ($job['job_name'] ?? ''), 'manually download') !== false) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids === [] ? null : min($ids);
+    }
+
+    /**
+     * How a queued manual download is doing: pending, running, completed,
+     * failed, or unknown (Bazarr forgot the job, or can't be read). Bazarr
+     * 1.5.6 to 1.6.2 also calls a failed download completed, and nothing in
+     * its answer tells them apart. A finished one patches the badges of
+     * the movie or series it was for (?type=&id=).
+     */
+    #[Route('/api/download/job/{job}', name: 'api_download_job', methods: ['GET'], requirements: ['job' => '\d+'])]
+    public function apiDownloadJob(int $job, Request $request): JsonResponse
+    {
+        $status  = 'unknown';
+        $message = null;
+        foreach ($this->bazarr->getJobs() ?? [] as $row) {
+            if ((int) ($row['job_id'] ?? 0) !== $job) {
+                continue;
+            }
+            $raw     = (string) ($row['status'] ?? '');
+            $status  = $raw === 'canceled' ? 'failed' : (in_array($raw, ['pending', 'running', 'completed', 'failed'], true) ? $raw : 'unknown');
+            // Bazarr renames a failed job to its reason. Other names say nothing about it.
+            $name    = trim((string) ($row['job_name'] ?? ''));
+            $message = $status === 'failed' && stripos($name, 'failed') === 0 ? $name : null;
+        }
+
+        $id = $request->query->getInt('id');
+        if ($status === 'completed' && $id > 0) {
+            $this->bazarrIndex->refreshItem($request->query->get('type') === 'movie' ? 'movie' : 'series', $id);
+            $this->bazarrIndex->requestRefresh(BazarrSubtitleIndex::KEY_BADGES);
+        }
+
+        return $this->json(['ok' => true, 'status' => $status, 'message' => $message]);
     }
 
     /**

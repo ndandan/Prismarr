@@ -2275,24 +2275,16 @@
     else delete window._prismarrWatchlist[key];
     syncWlUI(tmdbId, type, willAdd);
 
-    fetch(BASE + '/decouverte/watchlist/toggle', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: willAdd ? 'add' : 'remove',
-        tmdb_id: parseInt(tmdbId),
-        type: type,
-        title: title,
-        poster_path: posterPath || null,
-        vote: vote ? parseFloat(vote) : null,
-        year: year ? parseInt(year) : null
-      })
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
+    window._prismarrWlToggle({
+      tmdb_id: parseInt(tmdbId),
+      type: type,
+      title: title,
+      poster_path: posterPath || null,
+      vote: vote ? parseFloat(vote) : null,
+      year: year ? parseInt(year) : null
+    }, willAdd)
+    .then(function(added) {
       // Confirm or correct the state
-      var added = d.action === 'added';
       if (added) window._prismarrWatchlist[key] = true;
       else delete window._prismarrWatchlist[key];
       if (added !== willAdd) syncWlUI(tmdbId, type, added);

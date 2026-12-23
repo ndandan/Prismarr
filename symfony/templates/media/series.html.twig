@@ -1205,6 +1205,8 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     w_confirm_search_filtered_tpl: {{ 'media.series.warnings.confirm_search_filtered_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
     w_searching_tpl: {{ 'media.series.warnings.searching_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
     w_search_launched_tpl: {{ 'media.series.warnings.search_launched_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
+    w_partial_tpl: {{ 'media.series.warnings.partial_tpl'|trans({done: '__DONE__', total: '__TOTAL__'})|json_encode|raw }},
+    w_unconfirmed: {{ 'media.series.warnings.unconfirmed'|trans|json_encode|raw }},
     w_delete_ok_tpl: {{ 'media.series.warnings.delete_ok_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
     w_modified_ok_tpl: {{ 'media.series.warnings.modified_ok_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
     w_tags_ok_tpl: {{ 'media.series.warnings.tags_ok_tpl'|trans({count: '__COUNT__'})|json_encode|raw }},
@@ -1719,6 +1721,27 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     });
   }
 
+  /* ── Filtered actions (tests/js/false-success.test.mjs) ──
+     Sends the ids in one request (the server takes 500 at a time) and tells
+     onDone how many series Sonarr really accepted. */
+  function bulkCommand(url, ids, onDone) {
+    var accepted = 0;
+    var at = 0;
+    (function next() {
+      if (at >= ids.length) { onDone(accepted); return; }
+      var part = ids.slice(at, at += 500);
+      ajaxPost(url, { seriesIds: part }).then(function(d) {
+        if (d && d.ok) accepted += d.launched !== undefined ? d.launched : part.length;
+      }).then(next, next);
+    })();
+  }
+
+  function showBulkCommandResult(accepted, total, okTpl) {
+    if (accepted >= total) showPageBanner(tpl(okTpl, { COUNT: total }), 'success');
+    else if (accepted > 0) showPageBanner(tpl(SERIES_I18N.w_partial_tpl, { DONE: accepted, TOTAL: total }), 'warning');
+    else showPageBanner(SERIES_I18N.w_network_error, 'danger');
+  }
+
   // Refresh the currently filtered series. The wrapping conditional in the
   // template only emits these handlers when a filter is active, but we still
   // guard with a null check: a missing node would crash with
@@ -1740,17 +1763,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         return;
       }
       showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_refreshing_tpl, { COUNT: total }), 'info');
-      var done = 0;
-      var finish = function() {
-        done++;
-        if (done >= total) {
-          btn.disabled = false;
-          showPageBanner(tpl(SERIES_I18N.w_refresh_tpl, { COUNT: total }), 'success');
-        }
-      };
-      ids.forEach(function(sid) {
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + sid + '/refresh', {})
-          .then(finish, finish);
+      bulkCommand(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/refresh', ids, function(accepted) {
+        btn.disabled = false;
+        showBulkCommandResult(accepted, total, SERIES_I18N.w_refresh_tpl);
       });
     }).catch(function() {
       btn.disabled = false;
@@ -1779,17 +1794,9 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         return;
       }
       showPageBannerHtml('<span class="spinner-border spinner-border-sm me-2"></span> ' + tpl(SERIES_I18N.w_searching_tpl, { COUNT: total }), 'info');
-      var done = 0;
-      var finish = function() {
-        done++;
-        if (done >= total) {
-          btn.disabled = false;
-          showPageBanner(tpl(SERIES_I18N.w_search_launched_tpl, { COUNT: total }), 'success');
-        }
-      };
-      ids.forEach(function(sid) {
-        ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + sid + '/search', {})
-          .then(finish, finish);
+      bulkCommand(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/search', ids, function(accepted) {
+        btn.disabled = false;
+        showBulkCommandResult(accepted, total, SERIES_I18N.w_search_launched_tpl);
       });
     }).catch(function() {
       btn.disabled = false;
@@ -1908,7 +1915,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
         tList.appendChild(d);
       });
       cb();
-    });
+    }).catch(function() { showPageBanner(SERIES_I18N.w_network_error, 'danger'); });
   }
   function getSelectedNames() {
     var names = [];
@@ -1939,14 +1946,29 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     v = document.getElementById('bulk-s-type').value; if (v) payload.seriesType = v;
     v = document.getElementById('bulk-s-root').value; if (v) { payload.rootFolderPath = v; payload.moveFiles = document.getElementById('bulk-s-move-files').checked; }
     v = document.getElementById('bulk-s-season-folder').value; if (v) payload.seasonFolder = v === 'true';
-    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/edit', payload).then(function(d) {
-      btn.disabled = false; btn.innerHTML = SERIES_I18N.bulk_save;
-      closeBulkModal('modal-bulk-edit-series');
-      if (d.ok) { showPageBanner(tpl(SERIES_I18N.w_modified_ok_tpl, { COUNT: ids.length }), 'success'); setTimeout(function() { safeReload(); }, 1500); }
-      else showPageBanner(SERIES_I18N.w_bulk_error, 'danger');
+    bulkSend(this, SERIES_I18N.bulk_save, 'modal-bulk-edit-series', BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/edit', payload, function() {
+      showPageBanner(tpl(SERIES_I18N.w_modified_ok_tpl, { COUNT: ids.length }), 'success'); setTimeout(function() { safeReload(); }, 1500);
+    }, function(d) {
+      showPageBanner(tpl(SERIES_I18N.w_error_tpl, { ERR: (d.error || SERIES_I18N.d_unknown_error) }), 'danger');
     });
   });
+
+  /* ── Bulk save (tests/js/false-success.test.mjs) ──
+     Runs one bulk edit / delete and always gives the button back. Without a
+     clear answer the app may still have done it: say so, not "failed". */
+  function bulkSend(btn, label, modalId, url, body, onOk, onRefused) {
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    function finish() { btn.disabled = false; btn.innerHTML = label; closeBulkModal(modalId); }
+    ajaxPost(url, body).then(function(d) {
+      finish();
+      if (d && d.ok) onOk(d); else onRefused(d || {});
+    }, function(err) {
+      finish();
+      var code = err && err.data ? err.data.http_code : 0;
+      if (code >= 400 && code < 500) onRefused(err.data);
+      else showPageBanner(SERIES_I18N.w_unconfirmed, 'danger');
+    });
+  }
 
   // Bulk Tags
   document.getElementById('bulk-btn-tags-series').addEventListener('click', function() {
@@ -1962,12 +1984,10 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var ids = Array.from(selectedSeriesIds).map(Number);
     var tagIds = []; document.querySelectorAll('.bulk-s-tag-cb:checked').forEach(function(cb) { tagIds.push(parseInt(cb.value)); });
     if (!tagIds.length) return;
-    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/edit', { seriesIds: ids, tags: tagIds, applyTags: document.getElementById('bulk-s-tags-action').value }).then(function(d) {
-      btn.disabled = false; btn.innerHTML = SERIES_I18N.bulk_apply;
-      closeBulkModal('modal-bulk-tags-series');
-      if (d.ok) showPageBanner(tpl(SERIES_I18N.w_tags_ok_tpl, { COUNT: ids.length }), 'success');
-      else showPageBanner(SERIES_I18N.w_bulk_error, 'danger');
+    bulkSend(this, SERIES_I18N.bulk_apply, 'modal-bulk-tags-series', BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/edit', { seriesIds: ids, tags: tagIds, applyTags: document.getElementById('bulk-s-tags-action').value }, function() {
+      showPageBanner(tpl(SERIES_I18N.w_tags_ok_tpl, { COUNT: ids.length }), 'success');
+    }, function(d) {
+      showPageBanner(tpl(SERIES_I18N.w_error_tpl, { ERR: (d.error || SERIES_I18N.d_unknown_error) }), 'danger');
     });
   });
 
@@ -1984,20 +2004,15 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     var ids = Array.from(selectedSeriesIds).map(Number);
     var deleteFiles = document.getElementById('bulk-s-delete-files').checked;
     var addExclusion = document.getElementById('bulk-s-delete-exclude').checked;
-    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/delete', { seriesIds: ids, deleteFiles: deleteFiles, addImportExclusion: addExclusion }).then(function(d) {
-      btn.disabled = false; btn.innerHTML = SERIES_I18N.bulk_delete_confirm;
-      closeBulkModal('modal-bulk-delete-series');
-      if (d.ok) {
-        ids.forEach(function(mid) { var c = grid.querySelector('[data-id="' + mid + '"]'); if (c) c.remove(); });
-        clearSelection();
-        showPageBanner(tpl(SERIES_I18N.w_delete_ok_tpl, { COUNT: ids.length }), 'success');
-        // Reload the same URL after the success banner so the server-side
-        // pagination counters ("1-200 of N") drop the deleted series.
-        setTimeout(function() { safeReload(); }, 1500);
-      } else {
-        showPageBanner(tpl(SERIES_I18N.w_error_tpl, { ERR: (d.error || SERIES_I18N.d_unknown_error) }), 'danger');
-      }
+    bulkSend(this, SERIES_I18N.bulk_delete_confirm, 'modal-bulk-delete-series', BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/bulk/delete', { seriesIds: ids, deleteFiles: deleteFiles, addImportExclusion: addExclusion }, function() {
+      ids.forEach(function(mid) { var c = grid.querySelector('[data-id="' + mid + '"]'); if (c) c.remove(); });
+      clearSelection();
+      showPageBanner(tpl(SERIES_I18N.w_delete_ok_tpl, { COUNT: ids.length }), 'success');
+      // Reload the same URL after the success banner so the server-side
+      // pagination counters ("1-200 of N") drop the deleted series.
+      setTimeout(function() { safeReload(); }, 1500);
+    }, function(d) {
+      showPageBanner(tpl(SERIES_I18N.w_error_tpl, { ERR: (d.error || SERIES_I18N.d_unknown_error) }), 'danger');
     });
   });
 
@@ -4106,7 +4121,13 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(body || {}),
     }).then(function(r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) {
+        return r.json().catch(function() { return null; }).then(function(d) {
+          var err = new Error('HTTP ' + r.status);
+          err.data = d;
+          throw err;
+        });
+      }
       return r.json();
     });
   }

@@ -312,6 +312,25 @@
         e.preventDefault();
         el.click();
       });
+      /* ── Watchlist toggle (tests/js/false-success.test.mjs) ──
+         Shared by every ☆ (Discover and Explorer too). Always says what it
+         wants: without `action` the server flips whatever it has. Resolves to
+         true (now in the list) or false, and rejects when the server failed. */
+      function wlToggle(item, add) {
+        item.action = add ? 'add' : 'remove';
+        return fetch(BASE + '/decouverte/watchlist/toggle', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item)
+        }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (d) {
+          if (!d || (d.action !== 'added' && d.action !== 'removed')) throw new Error('unexpected answer');
+          return d.action === 'added';
+        });
+      }
+      window._prismarrWlToggle = wlToggle;
       // Watchlist ☆ toggle from inside the modal (optimistic, then reconcile).
       document.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-ql-wl]');
@@ -324,20 +343,14 @@
         var willAdd = !wasIn;
         if (willAdd) { window._prismarrWatchlist[key] = true; } else { delete window._prismarrWatchlist[key]; }
         qlSetWl(btn, willAdd);
-        fetch(BASE + '/decouverte/watchlist/toggle', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tmdb_id: parseInt(id, 10), type: type,
-            title: btn.getAttribute('data-wl-title') || '',
-            poster_path: btn.getAttribute('data-wl-poster-path') || null,
-            vote: btn.getAttribute('data-wl-vote') ? parseFloat(btn.getAttribute('data-wl-vote')) : null,
-            year: btn.getAttribute('data-wl-year') ? parseInt(btn.getAttribute('data-wl-year'), 10) : null
-          })
-        })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          var added = d.action === 'added';
+        wlToggle({
+          tmdb_id: parseInt(id, 10), type: type,
+          title: btn.getAttribute('data-wl-title') || '',
+          poster_path: btn.getAttribute('data-wl-poster-path') || null,
+          vote: btn.getAttribute('data-wl-vote') ? parseFloat(btn.getAttribute('data-wl-vote')) : null,
+          year: btn.getAttribute('data-wl-year') ? parseInt(btn.getAttribute('data-wl-year'), 10) : null
+        }, willAdd)
+        .then(function (added) {
           if (added) { window._prismarrWatchlist[key] = true; } else { delete window._prismarrWatchlist[key]; }
           if (added !== willAdd) { qlSetWl(btn, added); }
           if (window._prismarrToast) { window._prismarrToast(added ? (btn.getAttribute('data-wl-toast-add') || '') : (btn.getAttribute('data-wl-toast-rm') || ''), added ? 'success' : 'info'); }
@@ -345,6 +358,7 @@
         .catch(function () {
           if (wasIn) { window._prismarrWatchlist[key] = true; } else { delete window._prismarrWatchlist[key]; }
           qlSetWl(btn, wasIn);
+          if (window._prismarrToast) window._prismarrToast(window._i18n['qa.network_error'] || 'Network error', 'danger');
         });
       });
       // Add-to-Radarr/Sonarr from the modal → resolve the TMDb id to the *arr

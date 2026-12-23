@@ -336,12 +336,12 @@ class BazarrClient implements ResetInterface
      *
      * @return list<array<string, mixed>>|null
      */
-    public function getJobs(): ?array
+    public function getJobs(int $timeout = self::DEFAULT_TIMEOUT): ?array
     {
         if (!$this->ready()) {
             return null;
         }
-        $r = $this->request('GET', '/system/jobs');
+        $r = $this->request('GET', '/system/jobs', timeout: $timeout);
         if ($r === null) {
             return null;
         }

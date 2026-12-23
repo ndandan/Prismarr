@@ -1561,6 +1561,31 @@ M20–M24 and lib-4.
   `OutagePagesTest`): mocks that returned an error no client ever recorded are how
   this stayed hidden.
 
+### Review 2026-12-22, batch 4: overwritten settings and false successes — branch `fix/review-2026-12-22-batch4`
+
+M14–M16, M18, M19, M25–M29 and M49. (M17, and the Webhook half of M16, were
+already fixed by batches 1 and 2.)
+
+- **`window._prismarrWlToggle(item, add)`** (`_quicklook.html.twig`) is the only
+  caller of `/decouverte/watchlist/toggle`: it always sends `action` and rejects on
+  any answer other than added / removed.
+- **`bulkSend()`** (films, series): one bulk edit or delete. `ajaxPost()` now puts
+  the error body on `err.data`; an upstream 4xx is a refusal, anything else is
+  "not confirmed", because Radarr and Sonarr keep working after our timeout.
+- **Import lists** pass `list_profiles` / `list_folders` to `_schema_modal`. A new
+  list also gets the defaults the apps' own form sets (`listDefaults()`): the
+  schema's zero values are refused or add nothing.
+- **Restore = `restoreBackup()` then `restart()`.** The restored `config.xml` can
+  hold another API key. The app uses it from the restart on, so Prismarr is locked
+  out until the key is updated: both messages say so.
+- **The *arr API key is read-only here on purpose.** `SaveConfigDictionary` skips
+  `ApiKey`. The `ResetApiKey` command exists, but would lock Prismarr out: the new
+  key can't be read with the old one.
+- **Bazarr downloads:** the POST answers 204 without a job id, so the job is the
+  first "manually download" job newer than the ones listed before the call.
+  Bazarr 1.5.6 to 1.6.2 also marks a failed download "completed"; only 1.6.3 and
+  later report the failure.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)
