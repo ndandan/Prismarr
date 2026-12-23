@@ -2,12 +2,14 @@
 
 namespace App\Tests\Service\Media;
 
+use App\Entity\ServiceInstance;
 use App\Service\Media\SonarrClient;
 use App\Service\Media\ServiceHealthCache;
 use App\Service\ServiceInstanceProvider;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 #[AllowMockObjectsWithoutExpectations]
 class SonarrClientTest extends TestCase
@@ -213,5 +215,89 @@ class SonarrClientTest extends TestCase
         $this->assertNull($r['cmdId']);
         $this->assertSame(0, $r['imported']);
         $this->assertContains('Sonarr command rejected', $r['reasons']);
+    }
+
+    /**
+     * A client whose HTTP calls are answered by $answer(url).
+     *
+     * @param callable(string): array{0: string|false, 1: int, 2: string, 3: bool} $answer
+     * @param list<array<int, mixed>> $calls
+     */
+    private function wiredClient(callable $answer, array &$calls = []): SonarrClient
+    {
+        $instance = new ServiceInstance(ServiceInstance::TYPE_SONARR, 'sonarr-1', 'Sonarr', 'http://sonarr.test:8989', 'k');
+        $instance->setEnabled(true);
+        $instances = $this->createMock(ServiceInstanceProvider::class);
+        $instances->method('getDefault')->willReturn($instance);
+        $client = $this->getMockBuilder(SonarrClient::class)
+            ->setConstructorArgs([$instances, $this->createMock(LoggerInterface::class), new ServiceHealthCache(new ArrayAdapter())])
+            ->onlyMethods(['exec', 'sendCommand'])
+            ->getMock();
+        $client->method('exec')->willReturnCallback(function (\CurlHandle $ch, array $opts) use ($answer, &$calls): array {
+            $calls[] = $opts;
+            curl_close($ch);
+            return $answer((string) $opts[CURLOPT_URL]);
+        });
+        return $client;
+    }
+
+    /** Review 2026-12-22, M41: Sonarr reads the files for a preview, and 4 s is not enough for that. */
+    public function testASlowItemDoesNotCancelTheRestOfTheImport(): void
+    {
+        $calls = [];
+        $client = $this->wiredClient(static fn (string $url): array => str_contains($url, 'downloadId=SLOW')
+            ? [false, 0, 'Operation timed out', true]
+            : [(string) json_encode([['path' => '/dl/b.mkv', 'series' => ['id' => 1], 'episodes' => [['id' => 2]], 'rejections' => []]]), 200, '', false], $calls);
+        $client->expects($this->once())->method('sendCommand')->willReturn(['id' => 9]);
+
+        $r = $client->manualImportFromQueueItems([['path' => '/dl/a', 'downloadId' => 'SLOW'], ['path' => '/dl/b', 'downloadId' => 'OK']]);
+
+        $this->assertTrue($r['ok']);
+        $this->assertSame(1, $r['imported']);
+        $this->assertSame(1, $r['skipped']);
+        $this->assertStringContainsString('no answer', $r['reasons'][0]);
+        $this->assertCount(2, $calls);
+        $this->assertGreaterThanOrEqual(30, $calls[0][CURLOPT_TIMEOUT]);
+    }
+
+    public function testAnUnreachableSonarrStopsTheImportAtOnce(): void
+    {
+        $calls = [];
+        $client = $this->wiredClient(static fn (): array => [false, 0, 'Connection refused', false], $calls);
+        $client->expects($this->never())->method('sendCommand');
+
+        $r = $client->manualImportFromQueueItems([['path' => '/dl/a', 'downloadId' => 'A'], ['path' => '/dl/b', 'downloadId' => 'B']]);
+
+        $this->assertFalse($r['ok']);
+        $this->assertCount(1, $calls);
+    }
+
+    /** M41: a lookup goes through SkyHook, a second server on the internet. */
+    public function testASeriesLookupGetsMoreTimeThanALocalCall(): void
+    {
+        $calls = [];
+        $client = $this->wiredClient(static fn (): array => ['[]', 200, '', false], $calls);
+        $client->lookupSeries('x');
+        $client->lookupSeriesRaw('tvdb:1');
+
+        $this->assertGreaterThanOrEqual(10, $calls[0][CURLOPT_TIMEOUT]);
+        $this->assertGreaterThanOrEqual(10, $calls[1][CURLOPT_TIMEOUT]);
+    }
+
+    /** M42: 1095 of 1100 is not "complete". */
+    public function testPercentIsOneHundredOnlyWhenNothingIsMissing(): void
+    {
+        $stats = static fn (int $files, int $count): array => ['statistics' => ['episodeFileCount' => $files, 'episodeCount' => $count]];
+        $client = $this->wiredClient(static fn (): array => [(string) json_encode([
+            ['id' => 1, 'title' => 'Long', 'seasons' => [['seasonNumber' => 1] + $stats(299, 300), ['seasonNumber' => 2] + $stats(3, 3)]] + $stats(1095, 1100),
+            ['id' => 2, 'title' => 'Done'] + $stats(10, 10),
+            ['id' => 3, 'title' => 'Half'] + $stats(5, 10),
+            ['id' => 4, 'title' => 'None'] + $stats(0, 0),
+        ]), 200, '', false]);
+
+        $series = $client->getSeries();
+
+        $this->assertEquals([99, 100, 50, 0], array_column($series, 'percent'));
+        $this->assertEquals([99, 100], array_column($series[0]['seasons'], 'percent'));
     }
 }

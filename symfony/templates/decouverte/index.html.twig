@@ -1043,6 +1043,7 @@
   // Localized strings used by the detail modal + toasts. Built server-side
   // so every label stays in sync with the current request locale.
   var TMDB_I18N = {
+    error_prefix_tpl: {{ 'decouverte.search.error_prefix'|trans({message: '__MSG__'})|json_encode|raw }},
     type_film:    {{ 'decouverte.modal.type_film'|trans|json_encode|raw }},
     type_series:  {{ 'decouverte.modal.type_series'|trans|json_encode|raw }},
     watchlist:    {{ 'decouverte.modal.watchlist'|trans|json_encode|raw }},
@@ -1262,7 +1263,10 @@
   var detailLoading  = document.getElementById('tmdb-detail-loading');
   var detailContent  = document.getElementById('tmdb-detail-content');
 
+  var DETAIL_LOADING = '<div class="spinner-border text-primary" role="status"></div>';
+  var detailSeq = 0; // a late answer must not replace the title opened since, or fill a closed window
   function openDetailModal() {
+    detailLoading.innerHTML = DETAIL_LOADING;
     detailLoading.style.display = '';
     detailContent.style.display = 'none';
     detailModal.classList.add('show');
@@ -1278,6 +1282,7 @@
   }
 
   function closeDetailModal() {
+    detailSeq++;
     detailModal.classList.remove('show');
     detailModal.style.display = 'none';
     detailModal.setAttribute('aria-hidden', 'true');
@@ -1884,16 +1889,19 @@
     // let it shape the fetched path (`..\../logout` was an authenticated GET).
     if (!/^(movie|tv)$/.test(String(type)) || !/^\d{1,12}$/.test(String(id))) return;
     openDetailModal();
+    var seq = ++detailSeq;
     fetch(BASE + '/decouverte/detail/' + type + '/' + id, { credentials: 'same-origin' })
       .then(function(r) { return r.json(); })
       .then(function(d) {
+        if (seq !== detailSeq) return;
         if (d.error) {
-          detailLoading.innerHTML = '<div class="alert alert-danger m-4">' + {{ 'decouverte.search.error_prefix'|trans({message: '__MSG__'})|json_encode|raw }}.replace('__MSG__', escHtml(d.error)) + '</div>';
+          detailLoading.innerHTML = '<div class="alert alert-danger m-4">' + TMDB_I18N.error_prefix_tpl.replace('__MSG__', escHtml(d.error)) + '</div>';
           return;
         }
         renderDetail(d);
       })
       .catch(function() {
+        if (seq !== detailSeq) return;
         detailLoading.innerHTML = '<div class="alert alert-danger m-4">' + TMDB_I18N.network_error + '</div>';
       });
   }

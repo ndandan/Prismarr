@@ -135,6 +135,14 @@
       }
     }
 
+    // A key pressed while another window lies on top of the quick-look (the
+    // subtitle search) is that window's business.
+    function qlCovered(m, target) {
+      if (document.querySelector('.modal.show[data-over-quicklook]')) return true;
+      var other = target && target.closest ? target.closest('.modal') : null;
+      return !!other && other !== m;
+    }
+
     function qlOpen() {
       var m = qlEl();
       if (!m) return;
@@ -169,6 +177,7 @@
       m.focus({ preventScroll: true });
     }
     function qlClose() {
+      qlTurn();
       var m = qlEl();
       if (!m) return;
       if (qlWlObserver) { qlWlObserver.disconnect(); qlWlObserver = null; }
@@ -234,29 +243,43 @@
       return BASE + '/tableau-de-bord/quicklook/' + type + '/' + slug + '/' + id;
     }
 
-    // Open the modal, fetch a quick-look fragment, and inject it. On an empty
-    // or failed response, fall back to `fallbackHref` (full-page navigation)
-    // when one is given, else render the inline error. Shared by the delegated
-    // [data-ql-trigger] handler and any caller via window.prismarrQl.openUrl
-    // (e.g. the calendar opens events in place instead of ejecting to /medias).
-    var qlSeq = 0; // MT-9: a stale slow failure must not navigate away from the item opened since
-    function qlOpenUrl(url, fallbackHref) {
-      if (!url) { if (fallbackHref) window.location.href = fallbackHref; return; }
+    var QL_ERROR = {{ 'dashboard.quicklook.error'|trans|json_encode|raw }};
+    /* ── One quick-look at a time (tests/js/late-answers.test.mjs) ──
+       Every open and every close starts a new turn, and an answer from an
+       earlier turn is dropped (MT-9, review 2026-12-22 M34). The counter is on
+       window: the delegated listeners belong to the first run of this script,
+       window.prismarrQl to the last. */
+    function qlTurn() {
+      window._prismarrQlTurn = (window._prismarrQlTurn || 0) + 1;
+      return window._prismarrQlTurn;
+    }
+
+    // Open the modal, fetch a quick-look fragment, and inject it. When that
+    // fails: go to `fallback` (an address), or close and call it (a function),
+    // else say so in the window. Shared by the delegated [data-ql-trigger]
+    // handler and any caller via window.prismarrQl.openUrl (e.g. the calendar
+    // opens events in place instead of ejecting to /medias).
+    function qlOpenUrl(url, fallback) {
+      if (!url) { if (fallback) window.location.href = fallback; return; }
       qlOpen();
-      var seq = ++qlSeq;
+      var turn = qlTurn();
+      function failed() {
+        var b = qlBody();
+        if (typeof fallback === 'function') { qlClose(); fallback(); }
+        else if (fallback) { window.location.href = fallback; }
+        else if (b) { b.innerHTML = '<div class="ql-error">' + window.escHtml(QL_ERROR) + '</div>'; }
+      }
       fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.text() : ''; })
+        .catch(function () { return ''; })
         .then(function (html) {
-          if (seq !== qlSeq) return;
+          if (turn !== window._prismarrQlTurn) return;
           var b = qlBody();
           if (!b) return;
-          if ((html || '').trim()) { b.innerHTML = html; }
-          else if (fallbackHref) { window.location.href = fallbackHref; }
-          else { b.innerHTML = '<div class="ql-error"></div>'; }
-        })
-        .catch(function () {
-          if (seq !== qlSeq) return;
-          if (fallbackHref) window.location.href = fallbackHref;
+          // The server's own "couldn't load" box is a normal 200 answer.
+          var box = /^\s*<div class="ql-error"/.test(html);
+          if (!(html || '').trim() || (box && typeof fallback === 'function')) { failed(); return; }
+          b.innerHTML = html;
         });
     }
 
@@ -278,7 +301,7 @@
       });
       document.addEventListener('keydown', function (e) {
         var m = qlEl();
-        if (e.key === 'Escape' && m && m.classList.contains('show')) { qlClose(); }
+        if (e.key === 'Escape' && m && m.classList.contains('show') && !qlCovered(m, e.target)) { qlClose(); }
       });
       // Keep Tab inside the open quick-look (modal dialog pattern): from the
       // last control Tab wraps to the first, from the first (or the dialog
@@ -287,7 +310,7 @@
       document.addEventListener('keydown', function (e) {
         if (e.key !== 'Tab') return;
         var m = qlEl();
-        if (!m || !m.classList.contains('show')) return;
+        if (!m || !m.classList.contains('show') || qlCovered(m, e.target)) return;
         var f = qlFocusables(m);
         var a = document.activeElement;
         if (!f.length) { e.preventDefault(); m.focus({ preventScroll: true }); return; }
@@ -373,12 +396,19 @@
         var id = btn.getAttribute('data-ql-add-id');
         if (!type || !id) return;
         var orig = btn.innerHTML;
+        var turn = window._prismarrQlTurn;
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>';
+        function addFailed(msg) {
+          btn.disabled = false;
+          btn.innerHTML = orig;
+          if (turn === window._prismarrQlTurn && window._prismarrToast) window._prismarrToast(msg || window._i18n['qa.network_error'] || 'Network error', 'danger');
+        }
         fetch(BASE + '/decouverte/resolve/' + type + '/' + id, { credentials: 'same-origin' })
           .then(function (r) { return r.json(); })
           .then(function (data) {
-            if (!data || data.error) { btn.disabled = false; btn.innerHTML = orig; return; }
+            if (!data || data.error) { addFailed(data && data.error); return; }
+            if (turn !== window._prismarrQlTurn) return; // closed, or another title since
             qlClose();
             setTimeout(function () {
               var trigger = document.createElement('a');
@@ -390,7 +420,7 @@
               setTimeout(function () { trigger.remove(); }, 100);
             }, 200);
           })
-          .catch(function () { btn.disabled = false; btn.innerHTML = orig; });
+          .catch(function () { addFailed(); });
       });
       // Tidy up if Turbo navigates away with the modal open.
       document.addEventListener('turbo:before-render', function () {

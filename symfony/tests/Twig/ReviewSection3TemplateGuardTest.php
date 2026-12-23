@@ -168,8 +168,8 @@ class ReviewSection3TemplateGuardTest extends TestCase
         $this->assertStringContainsString("(importInFlight ? ' disabled' : '')", $series, 'the re-rendered Import button stays disabled mid-POST');
 
         $ql = self::src('_quicklook.html.twig');
-        $this->assertMatchesRegularExpression('/\.catch\(function \(\) \{\s*if \(seq !== qlSeq\) return;/', $ql, 'a stale failure must not navigate away');
-        $this->assertMatchesRegularExpression('/\.then\(function \(html\) \{\s*if \(seq !== qlSeq\) return;/', $ql);
+        // Failures and answers share one handler; its behaviour: tests/js/late-answers.test.mjs.
+        $this->assertMatchesRegularExpression('/\.then\(function \(html\) \{\s*if \(turn !== window\._prismarrQlTurn\) return;/', $ql, 'a stale answer or failure must not touch the window or navigate away');
 
         $base = self::src('base.html.twig');
         $this->assertStringContainsString('var seq = ++qaSeq;', $base);

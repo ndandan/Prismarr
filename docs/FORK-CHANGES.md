@@ -1586,6 +1586,34 @@ already fixed by batches 1 and 2.)
   Bazarr 1.5.6 to 1.6.2 also marks a failed download "completed"; only 1.6.3 and
   later report the failure.
 
+### Review 2026-12-22, batch 5: late answers and dead buttons — branch `fix/review-2026-12-22-batch5`
+
+M30, M31, M34, M37–M48, and older *arr buttons that failed without a message.
+
+- **Guards for shared windows.** `movieGuard()` (films), `serieGuard()` (series
+  window) and the function returned by `openFileOverlay()` (series file window)
+  answer "is this still what the user is looking at?". Take one before the call and
+  check it in every callback that touches the window. Grid cards are updated
+  either way, by the id the call was made for.
+- **Reporters.** `movieReporter()`, `serieReporter()` and `fileReporter()` write in
+  the window while it is still the same one; a failure after the user moved on goes
+  to the page banner with the title's name.
+- **`closeFileOverlay()`** is the only way to close the series file window, and
+  `showFmFeedback()` the only way to write in its message line.
+- **`postAction()`** (series) shows the reason itself and always calls `errorCb`,
+  which only has to give the button back.
+- **`prismarrQl.openUrl(url, fallback)`** is the way to open the quick-look.
+  `fallback` is an address, or a function run after closing. The turn counter is on
+  `window`, because the click listeners belong to the first run of the script.
+- **Bootstrap's `data-bs-toggle="modal"` throws while the quick-look is open:** it
+  hides `.modal.show` first and finds no instance. `openSearchModal()` in the
+  Bazarr window calls `tabler.Modal` directly in that case.
+- **`tests/js/dead-buttons.test.mjs`** reads the *arr pages and fails on any POST
+  whose failure is not reported.
+- **`percent` is 100 only when nothing is missing** (`SonarrClient::percentOnDisk()`).
+- **Seerr names:** the page uses `blocklisted…` when the server returned it, else
+  `blacklisted…`. Seerr merges and keeps unknown keys, so a wrong name looks saved.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)

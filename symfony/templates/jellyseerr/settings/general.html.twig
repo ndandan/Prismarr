@@ -128,16 +128,22 @@
         </div>
 
         {# ── Filtres & Blocage ── #}
+        {# Seerr 3 renamed these three. It keeps whatever it is sent, so a save
+           under the old name looked fine and did nothing. #}
+        {% set seerr3 = main.blocklistedTags is defined or main.hideBlocklisted is defined %}
+        {% set key_tags = seerr3 ? 'blocklistedTags' : 'blacklistedTags' %}
+        {% set key_limit = seerr3 ? 'blocklistedTagsLimit' : 'blacklistedTagsLimit' %}
+        {% set key_hide = seerr3 ? 'hideBlocklisted' : 'hideBlacklisted' %}
         <div class="list-group-item js-section-header"><span>{{ 'jellyseerr.settings.general.section_filters_blocking'|trans }}</span></div>
 
         <div class="list-group-item js-setting-item d-flex align-items-center justify-content-between gap-3">
             <div><div class="js-label">{{ 'jellyseerr.settings.general.blocked_tags'|trans }}</div><div class="js-desc">{{ 'jellyseerr.settings.general.blocked_tags_desc'|trans }}</div></div>
-            <div style="width:45%;"><input type="text" class="form-control form-control-sm js-main-field" data-key="blacklistedTags" value="{{ main.blacklistedTags ?? '' }}" placeholder="{{ 'jellyseerr.settings.general.blocked_tags_placeholder'|trans }}"></div>
+            <div style="width:45%;"><input type="text" class="form-control form-control-sm js-main-field" data-key="{{ key_tags }}" value="{{ main[key_tags] ?? '' }}" placeholder="{{ 'jellyseerr.settings.general.blocked_tags_placeholder'|trans }}"></div>
         </div>
 
         <div class="list-group-item js-setting-item d-flex align-items-center justify-content-between gap-3">
             <div><div class="js-label">{{ 'jellyseerr.settings.general.tags_limit'|trans }}</div><div class="js-desc">{{ 'jellyseerr.settings.general.tags_limit_desc'|trans }}</div></div>
-            <div style="width:100px;"><input type="number" class="form-control form-control-sm js-main-field" data-key="blacklistedTagsLimit" value="{{ main.blacklistedTagsLimit ?? 50 }}" min="0"></div>
+            <div style="width:100px;"><input type="number" class="form-control form-control-sm js-main-field" data-key="{{ key_limit }}" value="{{ main[key_limit] ?? 50 }}" min="0"></div>
         </div>
 
         <div class="list-group-item js-setting-item d-flex align-items-center justify-content-between gap-3">
@@ -147,7 +153,7 @@
 
         <div class="list-group-item js-setting-item d-flex align-items-center justify-content-between gap-3">
             <div><div class="js-label">{{ 'jellyseerr.settings.general.hide_blocked'|trans }}</div><div class="js-desc">{{ 'jellyseerr.settings.general.hide_blocked_desc'|trans }}</div></div>
-            <label class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input js-main-toggle" data-key="hideBlacklisted" {{ main.hideBlacklisted ?? false ? 'checked' }} style="width:2.2rem;height:1.1rem;cursor:pointer;"></label>
+            <label class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input js-main-toggle" data-key="{{ key_hide }}" {{ main[key_hide] ?? false ? 'checked' }} style="width:2.2rem;height:1.1rem;cursor:pointer;"></label>
         </div>
 
         {# ── Demandes ── #}
@@ -238,7 +244,7 @@
             setTimeout(function(){ statusEl.innerHTML = ''; }, 3000);
             return;
         }
-        if (payload.blacklistedTagsLimit) payload.blacklistedTagsLimit = parseInt(payload.blacklistedTagsLimit)||50;
+        ['blacklistedTagsLimit', 'blocklistedTagsLimit'].forEach(function(k){ if (payload[k]) payload[k] = parseInt(payload[k])||50; });
         saveBtn.disabled = true; var orig = saveBtn.innerHTML; saveBtn.innerHTML = '<div class="spinner-border spinner-border-sm" style="width:16px;height:16px;"></div>';
         fetch(BASE + '/jellyseerr/parametres/save', { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}, body:JSON.stringify(payload) })
         .then(function(r){ return r.json(); }).then(function(d){ if (d.ok) savedValues = values; saveBtn.disabled=false; saveBtn.innerHTML=orig; statusEl.innerHTML=d.ok?'<span class="text-success">' + _I18N.saved + '</span>':'<span class="text-danger">' + _I18N.error + '</span>'; setTimeout(function(){statusEl.innerHTML='';},3000); })

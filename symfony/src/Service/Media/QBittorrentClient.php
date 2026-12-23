@@ -213,13 +213,27 @@ class QBittorrentClient implements ResetInterface
     public function pauseTorrents(array $hashes): bool
     {
         // qBittorrent 5.0+ renames pause → stop (legacy /pause endpoint returns 404 on WebAPI 2.11+)
-        return $this->postAction('/api/v2/torrents/stop', ['hashes' => implode('|', $hashes)]);
+        return $this->postRenamedAction('stop', 'pause', $hashes);
     }
 
     public function resumeTorrents(array $hashes): bool
     {
         // qBittorrent 5.0+ renomme resume → start
-        return $this->postAction('/api/v2/torrents/start', ['hashes' => implode('|', $hashes)]);
+        return $this->postRenamedAction('start', 'resume', $hashes);
+    }
+
+    /**
+     * qBittorrent 4.x only knows the old name and answers 404 to the new one
+     * (review 2026-12-22, M43).
+     *
+     * @param array<string> $hashes
+     */
+    private function postRenamedAction(string $name, string $oldName, array $hashes): bool
+    {
+        $params = ['hashes' => implode('|', $hashes)];
+
+        return $this->postAction('/api/v2/torrents/' . $name, $params)
+            || (($this->lastError['code'] ?? 0) === 404 && $this->postAction('/api/v2/torrents/' . $oldName, $params));
     }
 
     public function deleteTorrents(array $hashes, bool $deleteFiles = false): bool

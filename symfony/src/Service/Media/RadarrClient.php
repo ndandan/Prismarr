@@ -227,6 +227,10 @@ class RadarrClient implements ResetInterface
      */
     public const LIBRARY_TIMEOUT = 30;
 
+    // Review 2026-12-22, M41: see the same two in SonarrClient.
+    private const IMPORT_PREVIEW_TIMEOUT = 45;
+    private const LOOKUP_TIMEOUT = 12;
+
     public function getMovies(int $timeout = 8): array
     {
         $data = $this->get('/api/v3/movie', [], $timeout);
@@ -267,21 +271,21 @@ class RadarrClient implements ResetInterface
 
     public function lookupMovies(string $term): array
     {
-        $data = $this->get('/api/v3/movie/lookup', ['term' => $term]);
+        $data = $this->get('/api/v3/movie/lookup', ['term' => $term], self::LOOKUP_TIMEOUT);
         if ($data === null) return [];
         return array_map(fn($m) => $this->normalizeMovie($m), $data);
     }
 
     public function lookupByImdb(string $imdbId): ?array
     {
-        $data = $this->get('/api/v3/movie/lookup', ['term' => 'imdb:' . $imdbId]);
+        $data = $this->get('/api/v3/movie/lookup', ['term' => 'imdb:' . $imdbId], self::LOOKUP_TIMEOUT);
         if (empty($data)) return null;
         return $this->normalizeMovie($data[0]);
     }
 
     public function lookupByTmdb(int $tmdbId): ?array
     {
-        $data = $this->get('/api/v3/movie/lookup/tmdb', ['tmdbId' => $tmdbId]);
+        $data = $this->get('/api/v3/movie/lookup/tmdb', ['tmdbId' => $tmdbId], self::LOOKUP_TIMEOUT);
         return $data ? $this->normalizeMovie($data) : null;
     }
 
@@ -1472,7 +1476,7 @@ class RadarrClient implements ResetInterface
         } else {
             $query['folder'] = $folder;
         }
-        return $this->get('/api/v3/manualimport', $query) ?? [];
+        return $this->get('/api/v3/manualimport', $query, self::IMPORT_PREVIEW_TIMEOUT) ?? [];
     }
 
     /**

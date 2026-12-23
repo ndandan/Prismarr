@@ -48,11 +48,12 @@
           </div>
         </div>
         <div class="col-sm-6 col-lg-4">
-          <div class="card card-sm">
+          {# Bazarr's badge counts the providers it has paused after errors or limits, not the enabled ones. #}
+          <div class="card card-sm" data-bazarr-providers>
             <div class="card-body">
               <div class="row align-items-center">
                 <div class="col-auto">
-                  <span class="bg-green text-white avatar">{{ counts.providers }}</span>
+                  <span class="{{ counts.providers > 0 ? 'bg-yellow' : 'bg-green' }} text-white avatar">{{ counts.providers }}</span>
                 </div>
                 <div class="col">
                   <div class="text-secondary">{{ 'bazarr.stat.providers'|trans }}</div>

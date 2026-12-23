@@ -111,8 +111,14 @@
         headers: {'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
         body: JSON.stringify({episodeIds: [parseInt(btn.dataset.epId)]})
       }).then(function(r) { return r.json(); }).then(function(d) {
-        btn.innerHTML = d.ok ? '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-      });
+        if (!d.ok) { failed(d.error); return; }
+        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>';
+      }).catch(function() { failed(); });
+      function failed(why) {
+        btn.disabled = false;
+        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+        showBanner(window.escHtml(why || SM_I18N.error), 'danger');
+      }
     });
   });
 
@@ -130,7 +136,11 @@
         btnAll.disabled = false;
         btnAll.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg> ' + SM_I18N.search_all;
         if (d.ok) showBanner(SM_I18N.search_launched, 'success');
-        else showBanner(SM_I18N.error, 'danger');
+        else showBanner(window.escHtml(d.error || SM_I18N.error), 'danger');
+      }).catch(function() {
+        btnAll.disabled = false;
+        btnAll.textContent = SM_I18N.search_all;
+        showBanner(SM_I18N.error, 'danger');
       });
     });
   }

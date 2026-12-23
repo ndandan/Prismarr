@@ -2916,6 +2916,7 @@ media:
       opt_priority: Priority
       opt_auto_add: "Add automatically"
       error_list_required: "Choose a quality profile and a root folder."
+      oauth_help: "This type needs a sign-in that only works in the app itself. Add it there; after that you can edit it here."
       cancel: Cancel
       test: Test
       save: Save
@@ -5933,7 +5934,7 @@ bazarr:
   stat:
     movies_wanted: Movies wanted
     episodes_wanted: Episodes wanted
-    providers: Providers enabled
+    providers: Providers paused
   wanted:
     movies_title: Movies missing subtitles
     episodes_title: Episodes missing subtitles

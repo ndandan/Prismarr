@@ -48,7 +48,21 @@ Shipped in the fork's own builds (`ghcr.io/ndandan/prismarr:latest`), not part o
 - **SABnzbd actions fail closed when the response carries no status.** `SabnzbdClient::action()` defaulted an absent `status` key to `true`, so any unrecognised `200` — a reverse proxy's own page, a different SABnzbd version — was reported to the user as a successful pause / resume / delete / speed-limit / add. Pure actions always carry `status`; its absence is now a failure and is logged, matching the `=== true` strictness `NzbgetClient` already had.
 
 #### Fixed
-- **Import lists can be added from Prismarr.** The Radarr and Sonarr form never asked for the quality profile and root folder both apps require, so every new list was refused. EN + FR + IT.
+- **The Films and Series windows no longer mix up titles.** An answer that came in after you opened another title could fill that window: its releases (with their Grab buttons), cast, history, files or monitored state. A search still running also left the button disabled for every other title.
+- **Films, Series and the metadata pages say when an action failed.** Saving, moving or deleting from the edit card, renaming a season, the queue's Grab and Delete, "Refresh all", RSS sync, following a person, missing-episode searches and the blocklist failed without a word, some with a button that spun forever.
+- **The series file window closes completely** after a rename or "Save all" (the page stayed behind a blur), and still works after a series was edited: deleting, renaming and saving failed until a reload.
+- **The quick-look, search and Discover show the title you opened last,** and closing the quick-look cancels a page change that was still pending.
+- **The "Missing subtitles" badge inside the quick-look opens the subtitle search.**
+- **Ctrl+K can add a series that has no TMDb id,** and anything when TMDb is off. It opened an empty window.
+- **Sonarr and Radarr queue imports get the time they need.** Previews were cut off after a few seconds, and one slow item cancelled the whole Sonarr import. Film and series lookups also get more time.
+- **A long series with a few gaps is no longer "complete".** 1095 of 1100 episodes rounded to 100 %, so the Missing filter and "Search filtered" skipped it.
+- **Pause and resume work on qBittorrent 4.x.**
+- **A failed tracker announce no longer marks a Transmission torrent as an error.** Only local errors (disk full, missing files) do.
+- **Metadata in Radarr and Sonarr can be switched on and off** from its page; it always failed.
+- **Seerr 3 takes the "Blocked tags" settings.** They were saved under names Seerr 3 no longer reads.
+- **The Bazarr tile says "Providers paused".** It showed the number of paused providers as "Providers enabled". EN + FR + IT.
+- **Tautulli's concurrent-streams chart draws the maximum as a line** instead of stacking it on top of its parts.
+- **Import lists can be added from Prismarr.** The Radarr and Sonarr form never asked for the quality profile and root folder both apps require, so every new list was refused. Lists that need a sign-in (Plex, Trakt) can only be added in the app itself, and the form now says so. EN + FR + IT.
 - **Restoring a Radarr or Sonarr backup now restarts the app,** as the page promised: without a restart the backup wasn't applied, and later changes were lost when it finally was. If the restart isn't confirmed, the page says to do it by hand.
 - **"Regenerate" is gone from the Radarr and Sonarr API key.** Both apps ignore a key sent with their settings, so it showed a key that never worked. The page now says where to change it.
 - **A manual Bazarr download is reported when Bazarr has finished it,** with its reason when it fails (the reason needs Bazarr 1.6.3 or later). Recent Bazarr versions only queue the download, and Prismarr announced "Subtitle downloaded" straight away.

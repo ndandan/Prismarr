@@ -288,6 +288,17 @@
     '4k': '#a855f7', '4K': '#a855f7', '1080': '#0ea5e9', '1080p': '#0ea5e9',
     '720': '#22c55e', '720p': '#22c55e', 'sd': '#94a3b8', 'SD': '#94a3b8'
   };
+  // Tautulli's concurrent-streams answer ends with "Max. Concurrent Streams":
+  // the peak of the day, not a part of it. As one more bar it came on top of the
+  // parts (3 + 2 + 4 = 9), so it is drawn as a line over them.
+  function chartDataset(s) {
+    if (/^max\b/i.test(s.name)) {
+      // order: Chart.js draws the highest order first, so this one ends up in front.
+      return { type: 'line', order: -1, label: s.name, data: s.data, borderColor: '#ef4444', backgroundColor: '#ef4444', borderWidth: 2, pointRadius: 2, tension: 0, fill: false };
+    }
+    var c = SERIES_COLORS[s.name] || '#94a3b8';
+    return { type: 'bar', label: s.name, data: s.data, backgroundColor: c, borderColor: c, borderRadius: 3, borderSkipped: false };
+  }
   function drawStackedBar(opts) {
     var isDuration = state.metric === 'duration' && opts.metricAware !== false;
     fetch(opts.url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
@@ -302,10 +313,7 @@
         chartEmptyText(empty, d ? d.error : 'unreachable');
         if (empty) empty.style.display = hasData ? 'none' : '';
         if (!hasData) { if (charts[opts.id]) { charts[opts.id].destroy(); charts[opts.id] = null; } return; }
-        var datasets = d.series.map(function (s) {
-          var c = SERIES_COLORS[s.name] || '#94a3b8';
-          return { label: s.name, data: s.data, backgroundColor: c, borderColor: c, borderRadius: 3, borderSkipped: false };
-        });
+        var datasets = d.series.map(chartDataset);
         if (charts[opts.id]) charts[opts.id].destroy();
         charts[opts.id] = new window.Chart(frag('#' + opts.id), {
           type: 'bar',

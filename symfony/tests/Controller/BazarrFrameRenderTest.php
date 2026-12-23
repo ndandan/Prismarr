@@ -248,6 +248,19 @@ class BazarrFrameRenderTest extends WebTestCase
         $this->assertSame(2, substr_count($html, 'data-turbo-frame="bazarr-view" data-turbo-action="advance"'));
     }
 
+    /** Review 2026-12-22, M47: Bazarr's badge counts the providers it has paused, not the enabled ones. */
+    public function testTheProviderTileSaysPausedAndWarnsAboveZero(): void
+    {
+        $this->boot(true);
+        foreach ([2 => 'bg-yellow', 0 => 'bg-green'] as $count => $colour) {
+            $this->primeLanding([], [], ['movies' => 0, 'episodes' => 0, 'providers' => $count]);
+            $crawler = $this->client->request('GET', '/bazarr', [], [], ['HTTP_TURBO_FRAME' => 'bazarr-view']);
+            $tile = $crawler->filter('[data-bazarr-providers]');
+            $this->assertStringContainsString('Providers paused', $tile->text());
+            $this->assertStringContainsString($colour, (string) $tile->filter('.avatar')->attr('class'));
+        }
+    }
+
     public function testMoviesGridRendersReadyCards(): void
     {
         $this->boot(true);

@@ -134,8 +134,10 @@ class RadarrClientManualImportTest extends TestCase
             ->onlyMethods(['exec'])
             ->getMock();
         $urls = [];
-        $client->method('exec')->willReturnCallback(function (\CurlHandle $ch, array $opts) use (&$urls): array {
+        $timeouts = [];
+        $client->method('exec')->willReturnCallback(function (\CurlHandle $ch, array $opts) use (&$urls, &$timeouts): array {
             $urls[] = $opts[CURLOPT_URL];
+            $timeouts[] = $opts[CURLOPT_TIMEOUT];
             curl_close($ch);
             return ['[]', 200, '', false];
         });
@@ -146,5 +148,11 @@ class RadarrClientManualImportTest extends TestCase
         $this->assertStringContainsString('downloadId=HASH', $urls[0]);
         $this->assertStringContainsString('filterExistingFiles=false', $urls[0]);
         $this->assertStringNotContainsString('folder=', $urls[0], 'downloadId mode must not also scan the folder');
+
+        // Review 2026-12-22, M41: reading the files and asking SkyHook take longer than a local call.
+        $client->lookupMovies('x');
+        $client->lookupByTmdb(1);
+        $this->assertGreaterThanOrEqual(30, $timeouts[0]);
+        $this->assertGreaterThanOrEqual(10, min($timeouts[1], $timeouts[2]));
     }
 }
