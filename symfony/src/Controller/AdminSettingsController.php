@@ -503,7 +503,8 @@ class AdminSettingsController extends AbstractController
                 ServiceInstance::TYPE_RADARR => $this->instances->getAll(ServiceInstance::TYPE_RADARR),
                 ServiceInstance::TYPE_SONARR => $this->instances->getAll(ServiceInstance::TYPE_SONARR),
             ],
-        ]);
+            // Turbo drops a 200 answer to a form: the error never showed.
+        ], new Response(status: $errors === [] ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
     }
 
     /**
@@ -1679,7 +1680,7 @@ class AdminSettingsController extends AbstractController
             if ($this->isSensitiveKey($name)) {
                 continue;
             }
-            $payload['settings'][$name] = $setting->getValue();
+            $payload['settings'][$name] = self::withoutCredentials($setting->getValue());
         }
 
         ksort($payload['settings']);
@@ -1693,7 +1694,7 @@ class AdminSettingsController extends AbstractController
                     'type'       => $instance->getType(),
                     'slug'       => $instance->getSlug(),
                     'name'       => $instance->getName(),
-                    'url'        => $instance->getUrl(),
+                    'url'        => self::withoutCredentials($instance->getUrl()),
                     'enabled'    => $instance->isEnabled(),
                     'position'   => $instance->getPosition(),
                     'is_default' => $instance->isDefault(),
@@ -1796,6 +1797,10 @@ class AdminSettingsController extends AbstractController
                     // stored secret with it (the next health sweep would
                     // send it there). The admin re-enters the key.
                     $current = $this->config->get($name);
+                    $str = self::withCredentialsOf($str, $current);
+                    if (self::losesLogin($current, $str)) {
+                        $droppedSecrets++;
+                    }
                     if (is_string($current) && $current !== '' && !self::sameHost($current, $str)) {
                         foreach ($this->secretKeysOfServiceUrl($name) as $secretKey) {
                             $toApply[$secretKey] = null;
@@ -1859,6 +1864,10 @@ class AdminSettingsController extends AbstractController
                     if ($existing !== null) {
                         // S2: captured BEFORE update() rewrites the URL.
                         $hostChanged = !self::sameHost($existing->getUrl(), $url);
+                        $url = self::withCredentialsOf($url, $existing->getUrl());
+                        if (self::losesLogin($existing->getUrl(), $url)) {
+                            $droppedSecrets++;
+                        }
                         $this->instances->update(
                             $existing,
                             $name,
@@ -1965,6 +1974,51 @@ class AdminSettingsController extends AbstractController
             return true;
         }
         return (bool) preg_match('/^(?:sidebar_hide|dashboard_hide)_[a-z0-9_]{1,64}$/', $name);
+    }
+
+    private const URL_CREDENTIALS = '~^(\s*[a-z][a-z0-9+.-]*://)([^/?#]*@)~i';
+
+    /** http://user:password@host → http://host: an export never holds a password. */
+    private static function withoutCredentials(?string $value): ?string
+    {
+        return $value === null ? null : preg_replace(self::URL_CREDENTIALS, '$1', $value);
+    }
+
+    /**
+     * The export has no credentials in its URLs: importing one for the same
+     * server keeps the stored ones. Same scheme, host and port: a login must
+     * not follow the URL to another service, or onto plain http.
+     */
+    private static function withCredentialsOf(string $url, ?string $stored): string
+    {
+        if ($stored === null || !self::sameOrigin($stored, $url)
+            || preg_match(self::URL_CREDENTIALS, $stored, $m) !== 1 || preg_match(self::URL_CREDENTIALS, $url) === 1) {
+            return $url;
+        }
+
+        return (string) preg_replace_callback('~^(\s*[a-z][a-z0-9+.-]*://)~i', static fn (array $x): string => $x[1] . $m[2], $url);
+    }
+
+    /** The stored login was for the same host but didn't go with the new URL: the admin is told. */
+    private static function losesLogin(?string $stored, string $url): bool
+    {
+        return $stored !== null && self::sameHost($stored, $url)
+            && preg_match(self::URL_CREDENTIALS, $stored) === 1 && preg_match(self::URL_CREDENTIALS, $url) !== 1;
+    }
+
+    private static function sameOrigin(string $a, string $b): bool
+    {
+        $origin = static function (string $url): ?array {
+            $p = parse_url(trim($url));
+            if (!is_array($p) || !isset($p['scheme'], $p['host'])) {
+                return null;
+            }
+            $scheme = strtolower($p['scheme']);
+
+            return [$scheme, strtolower($p['host']), $p['port'] ?? ($scheme === 'https' ? 443 : 80)];
+        };
+
+        return $origin($a) !== null && $origin($a) === $origin($b);
     }
 
     /** Case-insensitive host comparison of two service URLs (port and path ignored). */

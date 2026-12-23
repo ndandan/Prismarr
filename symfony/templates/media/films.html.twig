@@ -1398,6 +1398,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     w_update_tpl: {{ 'media.films.warnings_update'|trans({count: '__COUNT__'})|json_encode|raw }},
     w_update_error_tpl: {{ 'media.films.warnings_update_error'|trans({error: '__ERR__'})|json_encode|raw }},
     w_network_error: {{ 'media.films.warnings_network_error'|trans|json_encode|raw }},
+    w_unconfirmed: {{ 'media.films.warnings_unconfirmed'|trans|json_encode|raw }},
     w_no_missing_filter: {{ 'media.films.warnings_no_missing_filter'|trans|json_encode|raw }},
     w_no_filter_match: {{ 'media.films.warnings_no_filter_match'|trans|json_encode|raw }},
     w_resolving_filter: {{ 'media.films.warnings_resolving_filter'|trans|json_encode|raw }},
@@ -1866,7 +1867,13 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(body || {}),
     }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) {
+        return r.json().catch(function() { return null; }).then(function(d) {
+          var err = new Error('HTTP ' + r.status);
+          err.data = d;
+          throw err;
+        });
+      }
       return r.json();
     });
   }
@@ -4915,7 +4922,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/config').then(function(config) {
       bulkConfigCache = config;
       cb(config);
-    });
+    }).catch(function() { showPageBanner(FILM_I18N.w_network_error, 'danger'); });
   }
 
   function openBulkModal(modalId) {
@@ -4939,6 +4946,23 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   document.querySelectorAll('#modal-bulk-edit [data-bs-dismiss="modal"], #modal-bulk-tags [data-bs-dismiss="modal"], #modal-bulk-delete [data-bs-dismiss="modal"], #modal-bulk-rename [data-bs-dismiss="modal"]').forEach(function(btn) {
     btn.addEventListener('click', function() { closeBulkModal(btn.closest('.modal').id); });
   });
+
+  /* ── Bulk save (tests/js/false-success.test.mjs) ──
+     Runs one bulk edit / delete and always gives the button back. Without a
+     clear answer the app may still have done it: say so, not "failed". */
+  function bulkSend(btn, label, modalId, url, body, onOk, onRefused) {
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    function finish() { btn.disabled = false; btn.innerHTML = label; closeBulkModal(modalId); }
+    ajaxPost(url, body).then(function(d) {
+      finish();
+      if (d && d.ok) onOk(d); else onRefused(d || {});
+    }, function(err) {
+      finish();
+      var code = err && err.data ? err.data.http_code : 0;
+      if (code >= 400 && code < 500) onRefused(err.data);
+      else showPageBanner(FILM_I18N.w_unconfirmed, 'danger');
+    });
+  }
 
   function getSelectedNames() {
     var names = [];
@@ -4986,12 +5010,10 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     if (qual) payload.qualityProfileId = parseInt(qual);
     if (avail) payload.minimumAvailability = avail;
     if (root) { payload.rootFolderPath = root; payload.moveFiles = document.getElementById('bulk-edit-move-files').checked; }
-    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/bulk/edit', payload).then(function(d) {
-      btn.disabled = false; btn.innerHTML = FILM_I18N.b_save;
-      closeBulkModal('modal-bulk-edit');
-      if (d.ok) { showPageBanner(tpl(FILM_I18N.w_bulk_modified_tpl, {COUNT: ids.length}), 'success'); setTimeout(function() { safeReload(); }, 1500); }
-      else showPageBanner(tpl(FILM_I18N.edit_error_tpl, {ERR: d.error || FILM_I18N.unknown_error}), 'danger');
+    bulkSend(this, FILM_I18N.b_save, 'modal-bulk-edit', BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/bulk/edit', payload, function() {
+      showPageBanner(tpl(FILM_I18N.w_bulk_modified_tpl, {COUNT: ids.length}), 'success'); setTimeout(function() { safeReload(); }, 1500);
+    }, function(d) {
+      showPageBanner(tpl(FILM_I18N.edit_error_tpl, {ERR: d.error || FILM_I18N.unknown_error}), 'danger');
     });
   });
 
@@ -5019,12 +5041,10 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     var ids = Array.from(selectedIds).map(Number);
     var tagIds = []; document.querySelectorAll('.bulk-tag-cb:checked').forEach(function(cb) { tagIds.push(parseInt(cb.value)); });
     if (!tagIds.length) return;
-    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/bulk/edit', { movieIds: ids, tags: tagIds, applyTags: document.getElementById('bulk-tags-action').value }).then(function(d) {
-      btn.disabled = false; btn.innerHTML = FILM_I18N.b_apply;
-      closeBulkModal('modal-bulk-tags');
-      if (d.ok) showPageBanner(tpl(FILM_I18N.w_bulk_tags_ok_tpl, {COUNT: ids.length}), 'success');
-      else showPageBanner(FILM_I18N.w_generic_error, 'danger');
+    bulkSend(this, FILM_I18N.b_apply, 'modal-bulk-tags', BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/bulk/edit', { movieIds: ids, tags: tagIds, applyTags: document.getElementById('bulk-tags-action').value }, function() {
+      showPageBanner(tpl(FILM_I18N.w_bulk_tags_ok_tpl, {COUNT: ids.length}), 'success');
+    }, function(d) {
+      showPageBanner(tpl(FILM_I18N.edit_error_tpl, {ERR: d.error || FILM_I18N.unknown_error}), 'danger');
     });
   });
 
@@ -5142,20 +5162,15 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
 
   document.getElementById('bulk-delete-confirm').addEventListener('click', function() {
     var ids = Array.from(selectedIds).map(Number);
-    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/bulk/delete', { movieIds: ids, deleteFiles: document.getElementById('bulk-delete-files').checked, addExclusion: document.getElementById('bulk-delete-exclude').checked }).then(function(d) {
-      btn.disabled = false; btn.innerHTML = FILM_I18N.b_delete;
-      closeBulkModal('modal-bulk-delete');
-      if (d.ok) {
-        ids.forEach(function(mid) { var c = grid.querySelector('[data-id="' + mid + '"]'); if (c) c.remove(); });
-        clearSelection();
-        showPageBanner(tpl(FILM_I18N.w_bulk_delete_ok_tpl, {COUNT: ids.length}), 'success');
-        // Reload the same URL after the success banner so the server-side
-        // pagination counters ("1-200 of N") drop the deleted movies.
-        setTimeout(function() { safeReload(); }, 1500);
-      } else {
-        showPageBanner(FILM_I18N.w_generic_error, 'danger');
-      }
+    bulkSend(this, FILM_I18N.b_delete, 'modal-bulk-delete', BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/bulk/delete', { movieIds: ids, deleteFiles: document.getElementById('bulk-delete-files').checked, addExclusion: document.getElementById('bulk-delete-exclude').checked }, function() {
+      ids.forEach(function(mid) { var c = grid.querySelector('[data-id="' + mid + '"]'); if (c) c.remove(); });
+      clearSelection();
+      showPageBanner(tpl(FILM_I18N.w_bulk_delete_ok_tpl, {COUNT: ids.length}), 'success');
+      // Reload the same URL after the success banner so the server-side
+      // pagination counters ("1-200 of N") drop the deleted movies.
+      setTimeout(function() { safeReload(); }, 1500);
+    }, function(d) {
+      showPageBanner(tpl(FILM_I18N.edit_error_tpl, {ERR: d.error || FILM_I18N.unknown_error}), 'danger');
     });
   });
 

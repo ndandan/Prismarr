@@ -137,6 +137,8 @@ var I18N = {
   errorDelete: {{ 'media.arr_admin.backups.error_delete'|trans|json_encode|raw }},
   restoreInProgress: {{ 'media.arr_admin.backups.restore_in_progress'|trans|json_encode|raw }},
   restoreStarted: {{ 'media.arr_admin.backups.restore_started_sonarr'|trans|json_encode|raw }},
+  restoreKeyHint: {{ 'media.arr_admin.backups.restore_key_hint'|trans|json_encode|raw }},
+  restoreNoRestart: {{ 'media.arr_admin.backups.restore_no_restart'|trans({app: 'Sonarr'})|json_encode|raw }},
   restoreError: {{ 'media.arr_admin.backups.restore_error'|trans|json_encode|raw }}
 };
 var pendingRestoreId = null;
@@ -223,9 +225,11 @@ if (btnConfirmRestore) {
       body: '{}'
     }).then(function(r){ return r.json(); }).then(function(data){
       if (data.ok) {
-        msg.textContent = I18N.restoreStarted;
-        alertEl.classList.remove('alert-warning');
-        alertEl.classList.add('alert-success');
+        msg.textContent = (data.restarting ? I18N.restoreStarted : I18N.restoreNoRestart) + ' ' + I18N.restoreKeyHint;
+        if (data.restarting) {
+          alertEl.classList.remove('alert-warning');
+          alertEl.classList.add('alert-success');
+        }
       } else {
         msg.textContent = I18N.restoreError;
         alertEl.classList.remove('alert-warning');

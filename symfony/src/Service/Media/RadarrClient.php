@@ -1014,6 +1014,12 @@ class RadarrClient implements ResetInterface
         return $this->delete("/api/v3/system/backup/{$id}");
     }
 
+    /** POST system/restart: the app answers, then restarts. */
+    public function restart(): bool
+    {
+        return $this->request('POST', '/api/v3/system/restart', [], []) !== null;
+    }
+
     public function restoreBackup(int $id): bool
     {
         $this->ensureConfig();

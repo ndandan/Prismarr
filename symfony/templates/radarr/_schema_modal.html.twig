@@ -8,6 +8,7 @@
     save_url_add   : POST URL to create (ex: instance_path('radarr_indexer_add'))
     save_url_edit  : POST URL to edit — __ID__ is replaced by the id (ex: BASE + '/medias/' + INSTANCE_SLUG + '/radarr/indexeurs/__ID__/modifier')
     test_url       : (optional) POST URL to test (ex: BASE + '/medias/' + INSTANCE_SLUG + '/radarr/indexeurs/__ID__/tester')
+    list_profiles, list_folders : (import lists) the quality profiles and root folders to choose from
     mode           : 'default' | 'notification' — notifications show triggers instead of RSS/search options
 #}
 <div class="modal modal-blur fade" id="{{ modal_id }}" tabindex="-1">
@@ -68,6 +69,27 @@
             </div>
           </div>
         </div>
+        {% if list_profiles is defined %}
+        {# Import lists: the app refuses one without a profile and a root folder. #}
+        <div id="{{ modal_id }}-list-opts" class="d-none mb-3">
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="{{ modal_id }}-auto">
+            <label class="form-check-label" for="{{ modal_id }}-auto">{{ 'media.arr_admin.schema_modal.opt_auto_add'|trans }}</label>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ modal_id }}-quality">{{ 'media.arr_admin.import_lists.col_quality_profile'|trans }} <span class="text-danger">*</span></label>
+            <select class="form-select" id="{{ modal_id }}-quality">
+              {% for p in list_profiles %}<option value="{{ p.id }}">{{ p.name ?? p.id }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ modal_id }}-root">{{ 'media.arr_admin.import_lists.col_root_folder'|trans }} <span class="text-danger">*</span></label>
+            <select class="form-select" id="{{ modal_id }}-root">
+              {% for f in list_folders %}<option value="{{ f.path }}">{{ f.path }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        {% endif %}
         {% endif %}
 
         {# Dynamic fields generated from the schema #}
@@ -99,12 +121,14 @@
   var SAVE_ADD   = {{ save_url_add|json_encode|raw }};
   var SAVE_EDIT  = {{ save_url_edit|json_encode|raw }};
   var TEST_URL   = {{ (test_url ?? '')|json_encode|raw }};
+  var LISTS      = {{ (list_profiles is defined)|json_encode|raw }};
   var MODE       = {{ (mode ?? 'default')|json_encode|raw }};
   var TITLE_ADD  = {{ modal_title_add|json_encode|raw }};
   var TITLE_EDIT = {{ modal_title_edit|json_encode|raw }};
 
   var I18N = {
     path_placeholder: {{ 'media.arr_admin.schema_modal.path_placeholder'|trans|json_encode|raw }},
+    error_list_required: {{ 'media.arr_admin.schema_modal.error_list_required'|trans|json_encode|raw }},
     csv_help: {{ 'media.arr_admin.schema_modal.csv_help'|trans|json_encode|raw }},
     csv_placeholder: {{ 'media.arr_admin.schema_modal.csv_placeholder'|trans|json_encode|raw }},
     cats_placeholder: {{ 'media.arr_admin.schema_modal.cats_placeholder'|trans|json_encode|raw }},
@@ -188,6 +212,14 @@
      one that is left out is reset to false / 0 / null, not kept. So the
      payload starts from the whole item (or the whole schema entry when
      adding) and changes only what the form changed. */
+
+  // What the apps' own form sets on a new import list: the schema's zero values
+  // ("unknown", "tba") are refused or add nothing.
+  function listDefaults(base) {
+    if ('enableAutomaticAdd' in base) return { shouldMonitor: 'all', seriesType: 'standard', seasonFolder: true }; // Sonarr
+    if ('enableAuto' in base) return { minimumAvailability: 'released' }; // Radarr
+    return {};
+  }
 
   // Value the *arr has for a field; the schema default only for a new item.
   function storedValue(field, item) {
@@ -429,8 +461,26 @@
     };
   }
 
+  function autoAddKey(base) { return 'enableAutomaticAdd' in base ? 'enableAutomaticAdd' : 'enableAuto'; }
+
+  // Selects the stored value, adding it when the app's list doesn't have it.
+  function selectStored(sel, value) {
+    if (value && !Array.prototype.some.call(sel.options, function(o){ return o.value === String(value); })) {
+      sel.add(new Option(String(value), String(value)));
+    }
+    if (value) sel.value = String(value);
+    else sel.selectedIndex = 0;
+  }
+
   function fillOptions(schema) {
     var base = editingItem || schema;
+    if (LISTS) {
+      // On for a new one, like in the apps' own form: Sonarr's schema says off.
+      el('auto').checked = editingItem ? !!base[autoAddKey(base)] : true;
+      selectStored(el('quality'), base.qualityProfileId);
+      selectStored(el('root'), base.rootFolderPath);
+      el('list-opts').classList.remove('d-none');
+    }
     var keys = optionKeys(base);
     var show = function(id, on){ el(id).classList.toggle('d-none', !on); };
     show('opt-enable', keys.enable !== null);
@@ -513,6 +563,14 @@
       }
       var priority = parseInt(el('priority').value, 10);
       if (keys.priority && !isNaN(priority)) flags.priority = priority;
+      if (LISTS) {
+        var base = editingItem || currentImpl;
+        if (!editingItem) Object.assign(flags, listDefaults(base));
+        flags[autoAddKey(base)] = el('auto').checked;
+        flags.qualityProfileId = parseInt(el('quality').value, 10) || 0;
+        flags.rootFolderPath = el('root').value;
+        if (!flags.qualityProfileId || !flags.rootFolderPath) { showFeedback(I18N.error_list_required, 'warning'); return null; }
+      }
     }
 
     return buildPayload(currentImpl, editingItem, name, inputs, flags);
@@ -556,6 +614,7 @@
             if (el('triggers')) el('triggers').classList.add('d-none');
           } else {
             el('global-opts').classList.add('d-none');
+            if (LISTS) el('list-opts').classList.add('d-none');
           }
           populateImplSelect(schemas);
         }

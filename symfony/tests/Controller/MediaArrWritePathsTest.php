@@ -299,6 +299,19 @@ class MediaArrWritePathsTest extends TestCase
         $this->controller(sonarr: $sonarr)->seriesBulkEdit(self::post(['seriesIds' => [4], 'rootFolderPath' => '/new', 'moveFiles' => true]));
     }
 
+    /** Review 2026-12-22, M28: the page tells a refusal from a timeout by the code. */
+    public function testAFailedSeriesBulkEditCarriesTheUpstreamCode(): void
+    {
+        foreach ([0, 400] as $code) {
+            $sonarr = $this->createMock(SonarrClient::class);
+            $sonarr->method('bulkEditSeries')->willReturn(['ok' => false, 'error' => 'E']);
+            $sonarr->method('getLastError')->willReturn(['code' => $code, 'method' => 'PUT', 'path' => '/', 'message' => 'E']);
+            $response = $this->controller(sonarr: $sonarr)->seriesBulkEdit(self::post(['seriesIds' => [4], 'monitored' => true]));
+            self::assertSame(502, $response->getStatusCode());
+            self::assertSame(['ok' => false, 'error' => 'E', 'http_code' => $code], json_decode((string) $response->getContent(), true));
+        }
+    }
+
     // ── MT-10: series bulk search / refresh go through one endpoint ─────────
 
     public function testSeriesBulkRefreshSendsOneCommandWithAllIds(): void

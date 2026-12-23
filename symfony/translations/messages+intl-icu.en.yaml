@@ -1934,6 +1934,7 @@ media:
     warnings_update: "Refresh started for {count} movie(s) — Radarr is updating metadata and scanning files."
     warnings_update_error: "Refresh error: {error}"
     warnings_network_error: "Network error."
+    warnings_unconfirmed: "Radarr did not confirm the change. It may still have gone through: reload the page to check."
     warnings_no_missing_filter: "No missing movie in the filtered selection."
     warnings_no_filter_match: "No movie matches the current filter."
     warnings_resolving_filter: "Resolving filtered movies…"
@@ -2526,6 +2527,8 @@ media:
       confirm_search_filtered_tpl: "Search for missing episodes of {count} filtered series?"
       searching_tpl: '🔍 Searching {count} series...'
       search_launched_tpl: 'Search started for {count} series.'
+      partial_tpl: "Sonarr accepted {done} of {total} series."
+      unconfirmed: "Sonarr did not confirm the change. It may still have gone through: reload the page to check."
       delete_ok_tpl: '{count} series deleted.'
       modified_ok_tpl: '{count} series updated.'
       tags_ok_tpl: 'Tags updated for {count} series.'
@@ -2911,6 +2914,8 @@ media:
       opt_auto_search: Auto Search
       opt_interactive_search: Interactive Search
       opt_priority: Priority
+      opt_auto_add: "Add automatically"
+      error_list_required: "Choose a quality profile and a root folder."
       cancel: Cancel
       test: Test
       save: Save
@@ -3172,6 +3177,7 @@ media:
         api_regen_title: Regenerate
         api_regen_confirm: Regenerate the API key? All applications using the old key will need to be updated.
         api_regen_done: New key generated. Save to apply.
+        api_key_help: "To change this key, regenerate it in {app} itself (Settings, General), then enter the new one in Prismarr's settings."
         certificate_validation: Certificate validation
         cert_enabled: Enabled
         cert_disabled_local: Disabled for local
@@ -3423,6 +3429,8 @@ media:
       restore_started_radarr: Restoration started. Radarr will restart.
       restore_started_sonarr: Restoration started. Sonarr will restart.
       restore_error: Error during restoration.
+      restore_no_restart: "Backup restored, but {app} did not confirm that it is restarting. Restart it yourself: the backup only applies then."
+      restore_key_hint: "If the backup had another API key, enter it in Prismarr's settings afterwards."
       confirm_delete: Delete this backup?
       error_delete: Error while deleting.
       error_network: Network error.
@@ -6048,6 +6056,7 @@ bazarr:
     searching: Searching…
     downloading: Downloading…
     success: Subtitle downloaded
+    queued: "Download queued in Bazarr"
     error: Could not complete the request
     columns:
       provider: Provider

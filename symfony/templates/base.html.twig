@@ -2254,6 +2254,12 @@
       // honors each instance's default instead of the first profile returned.
       var qaProfileDefaults = {};
 
+      // The modal is one element for every title: start each from its own type,
+      // not from what the previous one left (tests/js/false-success.test.mjs).
+      function resetQaFields(item) {
+        document.getElementById('qa-serie-type').value = item.seriesType === 'anime' ? 'anime' : 'standard';
+      }
+
       function loadProfilesFolders(isFilm, slug) {
         var cacheKey = (isFilm ? 'film:' : 'serie:') + slug;
         if (qaCache[cacheKey]) {
@@ -2349,6 +2355,7 @@
         document.getElementById('qa-form-film').style.display  = 'none';
         document.getElementById('qa-form-serie').style.display = 'none';
         document.getElementById('qa-result').className = 'mt-3 alert d-none';
+        resetQaFields(qaItem);
         var confirmBtn = document.getElementById(isFilm ? 'qa-film-confirm' : 'qa-serie-confirm');
         if (confirmBtn) {
           confirmBtn.disabled = false;
@@ -2392,10 +2399,6 @@
             qaSelectedSlug = slug;
             document.getElementById(isFilm ? 'qa-form-film' : 'qa-form-serie').style.display = '';
             loadProfilesFolders(isFilm, slug);
-            // Auto-detect anime
-            if (!isFilm && qaItem.seriesType === 'anime') {
-              document.getElementById('qa-serie-type').value = 'anime';
-            }
           })
           .catch(function () {
             if (seq !== qaSeq) return;

@@ -103,8 +103,12 @@ class SonarrController extends AbstractController
     public function backupRestore(int $id): JsonResponse
     {
         try {
-            $ok = $this->sonarr->restoreBackup($id);
-            return $ok ? $this->json(['ok' => true]) : $this->jsonClientError('Sonarr', $this->sonarr);
+            if (!$this->sonarr->restoreBackup($id)) {
+                return $this->jsonClientError('Sonarr', $this->sonarr);
+            }
+
+            // The backup only replaces the database at the next start.
+            return $this->json(['ok' => true, 'restarting' => $this->sonarr->restart()]);
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr backupRestore failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             return $this->jsonClientError('Sonarr', $this->sonarr, $e->getMessage());
@@ -876,14 +880,22 @@ class SonarrController extends AbstractController
     {
         $lists = [];
         $error = false;
+        $qualityProfiles = $rootFolders = [];
         try {
             $lists = $this->sonarr->getImportLists();
             $error = $this->readFailed($lists, $this->sonarr);
+            $qualityProfiles = $this->sonarr->getQualityProfiles();
+            $rootFolders     = $this->sonarr->getRootFolders();
         } catch (\Throwable $e) {
             $this->logger->warning('Sonarr importLists failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
             $error = true;
         }
-        return $this->render('sonarr/import_lists.html.twig', ['lists' => $lists, 'error' => $error]);
+        return $this->render('sonarr/import_lists.html.twig', [
+            'lists'           => $lists,
+            'qualityProfiles' => $qualityProfiles,
+            'rootFolders'     => $rootFolders,
+            'error'           => $error,
+        ]);
     }
 
     #[Route('/listes-import/schema', name: 'import_list_schema', methods: ['GET'])]

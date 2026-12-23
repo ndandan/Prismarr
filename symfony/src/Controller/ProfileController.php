@@ -103,7 +103,8 @@ class ProfileController extends AbstractController
             'watchlist_count' => $watchlistCount,
             'recent_watchlist' => $recentWatchlist,
             'days_since'      => $daysSince,
-        ]);
+            // Turbo drops a 200 answer to a form: the errors never showed.
+        ], new Response(status: $errors === [] ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
     }
 
     #[Route('/profil/avatar', name: 'app_profile_avatar_upload', methods: ['POST'])]

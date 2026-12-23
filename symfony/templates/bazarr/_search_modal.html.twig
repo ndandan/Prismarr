@@ -63,6 +63,7 @@
     downloading: {{ 'bazarr.modal.downloading'|trans|json_encode|raw }},
     success:     {{ 'bazarr.modal.success'|trans|json_encode|raw }},
     error:       {{ 'bazarr.modal.error'|trans|json_encode|raw }},
+    dlQueued:    {{ 'bazarr.modal.queued'|trans|json_encode|raw }},
     download:    {{ 'bazarr.modal.download'|trans|json_encode|raw }},
     autoStarted: {{ 'bazarr.auto.started'|trans|json_encode|raw }},
     current_title: {{ 'bazarr.actions.current_title'|trans|json_encode|raw }},
@@ -371,6 +372,32 @@
     if (quicklookOpen()) { document.body.classList.add('modal-open'); }
   });
 
+  /* ── Download job (tests/js/false-success.test.mjs) ──
+     Bazarr queues a manual download and works on it later. Asks how it went
+     every 2 s, for 2 minutes at most, then calls onDone('completed' |
+     'failed' | 'unknown', message). */
+  function watchDownload(job, url, onDone) {
+    var timers = window._prismarrBazarrDownloads = window._prismarrBazarrDownloads || {};
+    var left = 60;
+    function end(status, message) { delete timers[job]; onDone(status, message); }
+    function ask() {
+      if (left-- <= 0) { end('unknown'); return; }
+      fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!timers[job]) return; // the page was left
+          if (d.status === 'completed' || d.status === 'failed') end(d.status, d.message);
+          else timers[job] = setTimeout(ask, 2000);
+        })
+        .catch(function () { if (timers[job]) timers[job] = setTimeout(ask, 2000); });
+    }
+    timers[job] = setTimeout(ask, 1000);
+  }
+  document.addEventListener('turbo:before-render', function () {
+    var timers = window._prismarrBazarrDownloads || {};
+    Object.keys(timers).forEach(function (job) { clearTimeout(timers[job]); delete timers[job]; });
+  });
+
   function doDownload(kind, itemId, seriesId, row, btn) {
     var origHtml = btn.innerHTML;
     btn.disabled = true;
@@ -404,16 +431,27 @@
       })
       .then(function (data) {
         if (!data || data.ok !== true) { throw new Error((data && data.error) || 'download-failed'); }
-        setStatus('', false);
-        if (window._prismarrToast) window._prismarrToast(I18N.success, 'success');
-        closeModal();
+        if (!data.queued) { finish('completed'); return; }
+        if (!data.job) { finish('unknown'); return; }
+        setStatus(I18N.dlQueued, false);
+        watchDownload(data.job, (window.BASE_PATH || '') + '/bazarr/api/download/job/' + data.job
+          + '?type=' + kind + '&id=' + encodeURIComponent((kind === 'movie' ? itemId : seriesId) || ''), finish);
       })
-      .catch(function () {
-        setStatus('', false);
-        if (window._prismarrToast) window._prismarrToast(I18N.error, 'danger');
-        btn.disabled = false;
-        btn.innerHTML = origHtml;
-      });
+      .catch(function () { finish('failed'); });
+
+    function finish(status, message) {
+      if (window._prismarrToast) {
+        if (status === 'completed') window._prismarrToast(I18N.success, 'success');
+        else if (status === 'failed') window._prismarrToast(message || I18N.error, 'danger');
+        else window._prismarrToast(I18N.dlQueued, 'info');
+      }
+      // The modal may show another title by now: leave that one alone.
+      if (!btn.isConnected) return;
+      setStatus('', false);
+      if (status !== 'failed') { closeModal(); return; }
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
   }
 
   // Ask Bazarr to run its own "search missing" pass for a whole movie/series.

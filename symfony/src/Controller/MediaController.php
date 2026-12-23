@@ -1210,9 +1210,12 @@ class MediaController extends AbstractController
         if (isset($data['moveFiles'])) $payload['moveFiles'] = (bool) $data['moveFiles']; // AC-10
 
         $result = $this->sonarr->bulkEditSeries($payload);
-        if ($result['ok'] ?? false) {
-            $this->invalidateSonarrLibrary();
+        if (!($result['ok'] ?? false)) {
+            // The page needs the code: a timeout is not a refusal.
+            return $this->json($result + ['http_code' => (int) ($this->sonarr->getLastError()['code'] ?? 0)], 502);
         }
+        $this->invalidateSonarrLibrary();
+
         return $this->json($result);
     }
 

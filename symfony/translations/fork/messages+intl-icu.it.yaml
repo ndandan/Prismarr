@@ -326,7 +326,15 @@ media:
     media_management:
       naming:
         colon_delete: "Elimina"
+    settings:
+      security:
+        api_key_help: "Per cambiare questa chiave, rigenerala in {app} (Impostazioni, Generale), poi inserisci quella nuova nelle impostazioni di Prismarr."
+    backups:
+      restore_no_restart: "Backup ripristinato, ma {app} non ha confermato il riavvio. Riavvialo tu: il backup si applica solo allora."
+      restore_key_hint: "Se il backup conteneva un'altra chiave API, inseriscila poi nelle impostazioni di Prismarr."
     schema_modal:
+      opt_auto_add: "Aggiungi automaticamente"
+      error_list_required: "Scegli un profilo di qualità e una cartella principale."
       trigger:
         on_series_add: "Serie aggiunta"
         on_series_delete: "Serie eliminata"
@@ -335,7 +343,12 @@ media:
         on_import_complete: "Importazione completata"
   api:
     warning_format: "{message}"
+  series:
+    warnings:
+      partial_tpl: "Sonarr ha accettato {done} serie su {total}."
+      unconfirmed: "Sonarr non ha confermato la modifica. Potrebbe comunque essere avvenuta: ricarica la pagina per controllare."
   films:
+    warnings_unconfirmed: "Radarr non ha confermato la modifica. Potrebbe comunque essere avvenuta: ricarica la pagina per controllare."
     detail:
       tracks_more_tpl: "+__N__ altre"
 qbittorrent:
@@ -412,6 +425,8 @@ bazarr:
     running_tpl: "__N__ in corso"
     pending_tpl: "__N__ in coda"
     title: "Job di Bazarr"
+  modal:
+    queued: "Download in coda su Bazarr"
 wokeometer:
   title: "Wokeometer"
   score: "{score}/10"
