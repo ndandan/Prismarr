@@ -3286,6 +3286,7 @@ media:
         replace_illegal: Remplacer les caractères illégaux
         colon_replacement: Format remplacement deux-points
         colon_smart: Smart
+        colon_delete: Supprimer
         colon_dash: Dash
         colon_space_dash: Space Dash
         colon_space_dash_space: Space Dash Space
@@ -6205,6 +6206,8 @@ vpn_card:
   leak_ok: "Aucune fuite : {who} utilisent une autre IP que votre connexion ({ip})."
   leak_no_unifi: "La vérification de fuite a besoin de votre IP personnelle : configurez UniFi dans les paramètres pour la comparer au VPN."
   leak_no_ip: 'Vérification de fuite : aucune IP du VPN ou des clients à comparer pour le moment.'
+  leak_unchecked: 'Non vérifié : {who}.'
+  leak_wan_private: "Vérification de fuite impossible : UniFi indique {ip} pour votre connexion, ce qui n'est pas une adresse publique (votre routeur est derrière un autre routeur, ou votre fournisseur partage ses adresses)."
   alert_down: 'VPN en panne : {note}'
   alert_down_plain: 'VPN en panne'
   alert_leak: 'Alerte VPN : {note}'

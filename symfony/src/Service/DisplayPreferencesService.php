@@ -76,13 +76,15 @@ class DisplayPreferencesService implements ResetInterface
     /**
      * The one timezone rule: an IANA identifier from
      * \DateTimeZone::listIdentifiers() (the list the admin picker offers and
-     * AdminSettingsController::normalizeDisplayValue() accepts). Deliberately
-     * stricter than `new \DateTimeZone()`, which also swallows abbreviations
-     * ('EST') and UTC offsets ('+02:00') that the UI can never produce.
+     * AdminSettingsController::normalizeDisplayValue() accepts), or an older
+     * name for one (US/Eastern, Asia/Calcutta), which a container's $TZ often
+     * is. Deliberately stricter than `new \DateTimeZone()`, which also swallows
+     * abbreviations ('EST') and UTC offsets ('+02:00').
      */
     public static function isValidTimezone(string $tz): bool
     {
-        return in_array($tz, \DateTimeZone::listIdentifiers(), true);
+        return in_array($tz, \DateTimeZone::listIdentifiers(), true)
+            || (str_contains($tz, '/') && in_array($tz, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true));
     }
     public function getDateFormat(): string         { return $this->get('display_date_format'); }
     public function getTimeFormat(): string         { return $this->get('display_time_format'); }

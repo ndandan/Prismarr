@@ -3292,6 +3292,7 @@ media:
         replace_illegal: Replace illegal characters
         colon_replacement: Colon replacement format
         colon_smart: Smart
+        colon_delete: Delete
         colon_dash: Dash
         colon_space_dash: Space Dash
         colon_space_dash_space: Space Dash Space
@@ -6212,6 +6213,8 @@ vpn_card:
   leak_ok: 'No leak: {who} use a different IP than your home connection ({ip}).'
   leak_no_unifi: 'Leak check needs your home IP: set up UniFi in Settings to compare it with the VPN.'
   leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'
+  leak_unchecked: 'Could not check: {who}.'
+  leak_wan_private: 'Leak check not possible: UniFi reports {ip} for your connection, which is not a public address (your router is behind another router, or your provider shares addresses).'
   alert_down: 'VPN down: {note}'
   alert_down_plain: 'VPN down'
   alert_leak: 'VPN alert: {note}'

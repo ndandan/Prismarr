@@ -533,6 +533,19 @@
                 return '<button type="button" class="btn btn-sm pw-pill' + (on ? ' btn-primary' : '') + '" data-val="' + esc(String(o.value)) + '" aria-pressed="' + on + '">' + esc(o.name || o.value) + '</button>';
             }).join('') + '</div>';
     }
+    // The options of a single-choice field. A current value that isn't listed,
+    // or isn't set on an existing indexer, gets its own option: otherwise the
+    // browser shows the first one, and saving anything stores it.
+    function singleOptions(f, isNew) {
+        var options = (f.selectOptions || []).slice();
+        var unset = f.value === null || f.value === undefined || f.value === '';
+        if (unset && !isNew) options.unshift({ value: '', name: '—' });
+        else if (!unset && !options.some(function (o) { return String(o.value) === String(f.value); })) options.unshift({ value: f.value, name: f.value });
+        return options.map(function (o) {
+            var on = String(o.value) === (unset ? '' : String(f.value));
+            return '<option value="' + esc(String(o.value)) + '"' + (on ? ' selected' : '') + '>' + esc(o.name || o.value) + '</option>';
+        }).join('');
+    }
     // The option value with its original type (number or string).
     function typedValue(f, text) {
         var opt = (f.selectOptions || []).find(function (o) { return String(o.value) === text; });
@@ -547,6 +560,8 @@
         }
         if (el.type === 'checkbox') return el.checked;
         if (el.type === 'number') return el.value !== '' ? parseFloat(el.value) : null;
+        // Not set, and left that way.
+        if (el.value === '' && (f.value === null || f.value === undefined)) return f.value;
         if (Array.isArray(f.value)) {
             return el.value.split(',').map(function (v) { return v.trim(); }).filter(Boolean).map(function (v) { return typedValue(f, v); });
         }
@@ -598,10 +613,7 @@
                 h += multiField(f);
             } else if (f.type === 'select' && f.selectOptions) {
                 h += '<select class="form-select form-select-sm pw-field" data-name="' + name + '">';
-                (f.selectOptions || []).forEach(function (opt) {
-                    var sel = (opt.value !== undefined && String(opt.value) === String(f.value)) ? ' selected' : '';
-                    h += '<option value="' + esc(String(opt.value)) + '"' + sel + '>' + esc(opt.name || opt.value) + '</option>';
-                });
+                h += singleOptions(f, !(topLevel && topLevel.id));
                 h += '</select>';
             } else if (f.type === 'number') {
                 h += '<input type="number" class="form-control form-control-sm pw-field" data-name="' + name + '" value="' + (f.value ?? '') + '">';

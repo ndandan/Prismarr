@@ -1518,6 +1518,28 @@ Sonarr and Seerr replace the stored object with whatever they receive.
 - **Not repaired by the fix:** settings an earlier save already changed in the
   other apps stay as they are and have to be corrected there.
 
+### Review 2026-12-22, batch 2: leak check and silent overwrites — branch `fix/review-2026-12-22-batch2`
+
+M10–M13, M32, M33, M35, M36, and two leftovers of batch 1.
+
+- **`VpnHealth`** verdicts carry `leaks`, `checked`, `unchecked` and `wan_public`.
+  `leak: false` means at least one address was really compared; the tile is green
+  only when `unchecked` is empty. Two different IPv6 addresses count as "can't
+  tell". A client's last answer is kept for 10 minutes, and used only when it was
+  the home address and the client has stopped answering. UniFi's last address is
+  kept for a day: while UniFi is silent it can prove a leak, never its absence.
+- **`GluetunClient`** uses `ServiceHealthCache` (key `gluetun`) and stops at the
+  first call without an answer; only the IP route marks it down for other requests.
+  "Test connection" copies ignore both.
+- **Seerr forms** share `jellyseerr/_settings_helpers.html.twig`. Main settings
+  are merged by Seerr, so only changes are sent; a user's settings are replaced,
+  so the stored object goes back with the changes on top.
+- **`AdminSettingsController::loadedOrFail()` / `acceptedOrFail()`:** the clients
+  answer null when a service is down. Never turn that into `[]` before a save.
+- **Tests:** `VpnHealthTest`, `GluetunClientTest`, `DashboardVpnTest`,
+  `AdminSettingsLanguageTimezoneTest`, `SeerrSettingsPagesTest`,
+  `tests/js/seerr-settings-save.test.mjs`, `smoke/tests/services/seerr-settings.spec.ts`.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)

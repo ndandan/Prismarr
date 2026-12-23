@@ -51,8 +51,9 @@
       <div class="col-sm-6 col-md-3">
         <label class="form-label">{{ 'media.arr_admin.media_management.naming.colon_replacement'|trans }}</label>
         <select name="colonReplacementFormat" class="form-select">
-          {{ sel.current(namingConfig.colonReplacementFormat ?? '', ['smart', 'dash', 'spaceDash', 'spaceDashSpace']) }}
+          {{ sel.current(namingConfig.colonReplacementFormat ?? '', ['smart', 'delete', 'dash', 'spaceDash', 'spaceDashSpace']) }}
           <option value="smart" {{ (namingConfig.colonReplacementFormat ?? '') == 'smart' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_smart'|trans }}</option>
+          <option value="delete" {{ (namingConfig.colonReplacementFormat ?? '') == 'delete' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_delete'|trans }}</option>
           <option value="dash" {{ (namingConfig.colonReplacementFormat ?? '') == 'dash' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_dash'|trans }}</option>
           <option value="spaceDash" {{ (namingConfig.colonReplacementFormat ?? '') == 'spaceDash' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_space_dash'|trans }}</option>
           <option value="spaceDashSpace" {{ (namingConfig.colonReplacementFormat ?? '') == 'spaceDashSpace' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_space_dash_space'|trans }}</option>

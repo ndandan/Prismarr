@@ -14,6 +14,9 @@
 {% endblock %}
 
 {% block body %}
+{% import 'radarr/_select_macros.html.twig' as sel %}
+{% set langCodes = languages|map(l => l.iso_639_1 ?? '') %}
+{% set regionCodes = regions|map(r => r.iso_3166_1 ?? '') %}
 <div class="container-xl py-2">
     <div class="d-flex align-items-center justify-content-end">{% include 'jellyseerr/_nav.html.twig' %}</div>
 </div>
@@ -21,6 +24,8 @@
 
 <h3 style="font-weight:700;font-size:1.1rem;margin-bottom:.25rem;">{{ 'jellyseerr.settings.general.title'|trans }}</h3>
 <p class="text-secondary mb-3" style="font-size:.82rem;">{{ 'jellyseerr.settings.general.subtitle'|trans }}</p>
+
+{% if main is empty %}<div class="alert alert-danger">{{ 'jellyseerr.common.error_load'|trans }}</div>{% endif %}
 
 <div class="card mb-4">
     <div class="list-group list-group-flush">
@@ -67,6 +72,7 @@
             <div style="width:45%;">
                 <select class="form-select form-select-sm js-main-field" data-key="locale">
                     <option value="">{{ 'jellyseerr.settings.general.default_language'|trans }}</option>
+                    {{ sel.current(main.locale ?? '', langCodes) }}
                     {% for lang in languages %}<option value="{{ lang.iso_639_1 ?? '' }}" {{ (main.locale ?? '') == (lang.iso_639_1 ?? '') ? 'selected' }}>{{ lang.english_name ?? '?' }}{% if lang.name is defined and lang.name and lang.name != lang.english_name %} ({{ lang.name }}){% endif %}</option>{% endfor %}
                 </select>
             </div>
@@ -77,6 +83,7 @@
             <div style="width:45%;">
                 <select class="form-select form-select-sm js-main-field" data-key="discoverRegion">
                     <option value="">{{ 'jellyseerr.settings.general.all_countries'|trans }}</option>
+                    {{ sel.current(main.discoverRegion ?? '', regionCodes) }}
                     {% for r in regions %}<option value="{{ r.iso_3166_1 ?? '' }}" {{ (main.discoverRegion ?? '') == (r.iso_3166_1 ?? '') ? 'selected' }}>{{ r.english_name ?? '?' }}</option>{% endfor %}
                 </select>
             </div>
@@ -86,6 +93,7 @@
             <div><div class="js-label">{{ 'jellyseerr.settings.general.discover_language'|trans }}</div><div class="js-desc">{{ 'jellyseerr.settings.general.discover_language_desc'|trans }}</div></div>
             <div style="width:45%;">
                 {% set selectedLangs = (main.originalLanguage ?? '')|split('|') %}
+                {% set extraLangs = selectedLangs|filter(c => c != '' and c not in langCodes)|map(c => {iso_639_1: c, english_name: c}) %}
                 <div id="js-lang-picker" style="position:relative;">
                     <div id="js-lang-toggle" class="form-control form-control-sm d-flex align-items-center justify-content-between" style="cursor:pointer;min-height:31px;">
                         <span id="js-lang-display" class="text-truncate" style="font-size:.82rem;">{% if selectedLangs|first == '' %}{{ 'jellyseerr.settings.general.all_languages'|trans }}{% else %}{{ 'jellyseerr.settings.general.languages_count_tpl'|trans({count: selectedLangs|length}) }}{% endif %}</span>
@@ -95,7 +103,7 @@
                         <div style="padding:.25rem .5rem;position:sticky;top:0;background:var(--tblr-card-bg);z-index:1;">
                             <input type="text" class="form-control form-control-sm" id="js-lang-search" placeholder="{{ 'jellyseerr.settings.general.search_placeholder'|trans }}">
                         </div>
-                        {% for lang in languages %}
+                        {% for lang in extraLangs|merge(languages) %}
                             <div class="js-lang-option" data-name="{{ ((lang.english_name ?? '') ~ ' ' ~ (lang.name ?? '') ~ ' ' ~ (lang.iso_639_1 ?? ''))|lower }}">
                                 <label class="d-flex align-items-center gap-2 px-3 py-1" style="cursor:pointer;font-size:.82rem;">
                                     <input type="checkbox" class="form-check-input js-lang-cb" value="{{ lang.iso_639_1 ?? '' }}" {{ (lang.iso_639_1 ?? '') in selectedLangs ? 'checked' }} style="margin:0;">
@@ -113,6 +121,7 @@
             <div style="width:45%;">
                 <select class="form-select form-select-sm js-main-field" data-key="streamingRegion">
                     <option value="">{{ 'jellyseerr.settings.general.all_countries'|trans }}</option>
+                    {{ sel.current(main.streamingRegion ?? '', regionCodes) }}
                     {% for r in regions %}<option value="{{ r.iso_3166_1 ?? '' }}" {{ (main.streamingRegion ?? '') == (r.iso_3166_1 ?? '') ? 'selected' }}>{{ r.english_name ?? '?' }}</option>{% endfor %}
                 </select>
             </div>
@@ -161,7 +170,7 @@
 {# Save sticky #}
 <div style="position:sticky;bottom:0;z-index:10;padding:.75rem 0;background:var(--tblr-body-bg);border-top:1px solid var(--tblr-border-color);">
     <div class="d-flex justify-content-end">
-        <button class="btn btn-primary" id="js-save-main" style="background:#a259ff;border-color:#a259ff;">
+        <button class="btn btn-primary" id="js-save-main"{% if main is empty %} disabled{% endif %} style="background:#a259ff;border-color:#a259ff;">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5l10 -10"/></svg>
             {{ 'jellyseerr.common.save_changes_alt'|trans }}
         </button>
@@ -209,18 +218,30 @@
         document.querySelectorAll('.js-lang-cb').forEach(function(cb){ cb.addEventListener('change', updateLangDisplay); });
     }
 
+{% include 'jellyseerr/_settings_helpers.html.twig' %}
+    function readForm(loaded) {
+        var v = {};
+        document.querySelectorAll('.js-main-field, .js-main-toggle').forEach(function(el){ v[el.dataset.key] = fieldValue(el, loaded); });
+        v.originalLanguage = languageValue(document.querySelectorAll('.js-lang-cb'), loaded);
+        return v;
+    }
+    var savedValues = readForm(true);
+
     // Save
     var saveBtn = document.getElementById('js-save-main');
     var statusEl = document.getElementById('js-save-status');
     if (saveBtn) saveBtn.addEventListener('click', function(){
-        var payload = {};
-        document.querySelectorAll('.js-main-field').forEach(function(el){ payload[el.dataset.key] = el.value; });
-        document.querySelectorAll('.js-main-toggle').forEach(function(el){ payload[el.dataset.key] = el.checked; });
-        var langs = []; document.querySelectorAll('.js-lang-cb:checked').forEach(function(cb){ langs.push(cb.value); }); payload.originalLanguage = langs.join('|');
+        var values = readForm(false);
+        var payload = changedValues(savedValues, values);
+        if (!Object.keys(payload).length) {
+            statusEl.innerHTML = '<span class="text-success">' + _I18N.saved + '</span>';
+            setTimeout(function(){ statusEl.innerHTML = ''; }, 3000);
+            return;
+        }
         if (payload.blacklistedTagsLimit) payload.blacklistedTagsLimit = parseInt(payload.blacklistedTagsLimit)||50;
         saveBtn.disabled = true; var orig = saveBtn.innerHTML; saveBtn.innerHTML = '<div class="spinner-border spinner-border-sm" style="width:16px;height:16px;"></div>';
         fetch(BASE + '/jellyseerr/parametres/save', { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}, body:JSON.stringify(payload) })
-        .then(function(r){ return r.json(); }).then(function(d){ saveBtn.disabled=false; saveBtn.innerHTML=orig; statusEl.innerHTML=d.ok?'<span class="text-success">' + _I18N.saved + '</span>':'<span class="text-danger">' + _I18N.error + '</span>'; setTimeout(function(){statusEl.innerHTML='';},3000); })
+        .then(function(r){ return r.json(); }).then(function(d){ if (d.ok) savedValues = values; saveBtn.disabled=false; saveBtn.innerHTML=orig; statusEl.innerHTML=d.ok?'<span class="text-success">' + _I18N.saved + '</span>':'<span class="text-danger">' + _I18N.error + '</span>'; setTimeout(function(){statusEl.innerHTML='';},3000); })
         .catch(function(){ saveBtn.disabled=false; saveBtn.innerHTML=orig; statusEl.innerHTML='<span class="text-danger">' + _I18N.error + '</span>'; });
     });
 })();

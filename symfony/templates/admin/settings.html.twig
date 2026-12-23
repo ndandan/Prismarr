@@ -380,6 +380,7 @@
 {% endblock %}
 
 {% block body %}
+{% import 'radarr/_select_macros.html.twig' as sel %}
   <div class="container-xl py-4">
     <div class="settings-page">
 
@@ -713,6 +714,7 @@
                          can then confirm/save explicitly. #}
                       {% set selected_tz = display_values[key] != '' ? display_values[key] : system_timezone %}
                       <select id="{{ key }}" name="{{ key }}" class="form-select form-select-sm">
+                        {{ sel.current(selected_tz, timezones) }}
                         {% for tz in timezones %}
                           <option value="{{ tz }}" {% if selected_tz == tz %}selected{% endif %}>{{ tz }}</option>
                         {% endfor %}
@@ -950,6 +952,8 @@
                           {% else %}
                             <td>
                               <select name="radarr_ui[{{ slug }}]" class="form-select form-select-sm">
+                                {{ sel.current(lang.current ?? '', lang.available|keys) }}
+                                {% if (lang.current ?? null) is null %}<option value="" selected>—</option>{% endif %}
                                 {% for id, name in lang.available %}
                                   <option value="{{ id }}" {% if lang.current == id %}selected{% endif %}>{{ name }}</option>
                                 {% endfor %}
@@ -957,6 +961,8 @@
                             </td>
                             <td>
                               <select name="radarr_info[{{ slug }}]" class="form-select form-select-sm">
+                                {{ sel.current(lang.current_info ?? '', lang.available|keys) }}
+                                {% if (lang.current_info ?? null) is null %}<option value="" selected>—</option>{% endif %}
                                 {% for id, name in lang.available %}
                                   <option value="{{ id }}" {% if lang.current_info == id %}selected{% endif %}>{{ name }}</option>
                                 {% endfor %}
@@ -998,6 +1004,8 @@
                           {% else %}
                             <td>
                               <select name="sonarr_ui[{{ slug }}]" class="form-select form-select-sm">
+                                {{ sel.current(lang.current ?? '', lang.available|keys) }}
+                                {% if (lang.current ?? null) is null %}<option value="" selected>—</option>{% endif %}
                                 {% for id, name in lang.available %}
                                   <option value="{{ id }}" {% if lang.current == id %}selected{% endif %}>{{ name }}</option>
                                 {% endfor %}
@@ -1037,6 +1045,8 @@
                         {% else %}
                           <td>
                             <select name="prowlarr_ui" class="form-select form-select-sm">
+                              {{ sel.current(languages.prowlarr.current ?? '', languages.prowlarr.available|keys) }}
+                              {% if (languages.prowlarr.current ?? null) is null %}<option value="" selected>—</option>{% endif %}
                               {% for code, name in languages.prowlarr.available %}
                                 <option value="{{ code }}" {% if languages.prowlarr.current == code %}selected{% endif %}>{{ name }}</option>
                               {% endfor %}
@@ -1073,6 +1083,8 @@
                         {% else %}
                           <td>
                             <select name="jellyseerr_ui" class="form-select form-select-sm">
+                              {{ sel.current(languages.jellyseerr.current ?? '', languages.jellyseerr.available|keys) }}
+                              {% if (languages.jellyseerr.current ?? null) is null %}<option value="" selected>—</option>{% endif %}
                               {% for code, name in languages.jellyseerr.available %}
                                 <option value="{{ code }}" {% if languages.jellyseerr.current == code %}selected{% endif %}>{{ name }}</option>
                               {% endfor %}

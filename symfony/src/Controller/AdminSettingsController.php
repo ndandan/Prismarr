@@ -164,6 +164,8 @@ class AdminSettingsController extends AbstractController
     ];
 
     /**
+     * Seerr's own locale codes: it has no plain 'pt' or 'zh'.
+     *
      * @var array<string, string>
      */
     private const JELLYSEERR_UI_LANGUAGES = [
@@ -172,10 +174,12 @@ class AdminSettingsController extends AbstractController
         'de' => 'Deutsch',
         'es' => 'Español',
         'it' => 'Italiano',
-        'pt' => 'Português',
+        'pt-PT' => 'Português (Portugal)',
+        'pt-BR' => 'Português (Brasil)',
         'ja' => '日本語',
         'ko' => '한국어',
-        'zh' => '中文',
+        'zh-CN' => '简体中文',
+        'zh-TW' => '繁體中文',
         'ru' => 'Русский',
     ];
 
@@ -808,7 +812,7 @@ class AdminSettingsController extends AbstractController
                 }
                 try {
                     $client   = $radarrTemplate->withInstance($inst);
-                    $ui       = $client->getUiConfig() ?? [];
+                    $ui       = self::loadedOrFail($client->getUiConfig());
                     $changed_ = false;
                     if ($hasUi) {
                         $newId = (int) $radarrUiPayload[$slug];
@@ -825,7 +829,7 @@ class AdminSettingsController extends AbstractController
                         }
                     }
                     if ($changed_) {
-                        $client->updateUiConfig($ui);
+                        self::acceptedOrFail($client->updateUiConfig($ui));
                     }
                 } catch (\Throwable $e) {
                     $failed[] = $inst->getName();
@@ -851,11 +855,11 @@ class AdminSettingsController extends AbstractController
                 }
                 try {
                     $client = $sonarrTemplate->withInstance($inst);
-                    $ui     = $client->getUiConfig() ?? [];
+                    $ui     = self::loadedOrFail($client->getUiConfig());
                     $newId  = (int) $sonarrUiPayload[$slug];
                     if ($newId > 0 && ($ui['uiLanguage'] ?? null) !== $newId) {
                         $ui['uiLanguage'] = $newId;
-                        $client->updateUiConfig($ui);
+                        self::acceptedOrFail($client->updateUiConfig($ui));
                     }
                 } catch (\Throwable $e) {
                     $failed[] = $inst->getName();
@@ -872,11 +876,11 @@ class AdminSettingsController extends AbstractController
             try {
                 /** @var ProwlarrClient $prowlarr */
                 $prowlarr = $this->container->get(ProwlarrClient::class);
-                $ui       = $prowlarr->getUiConfig() ?? [];
+                $ui       = self::loadedOrFail($prowlarr->getUiConfig());
                 $newCode  = (string) $payload['prowlarr_ui'];
                 if (isset(self::PROWLARR_UI_LANGUAGES[$newCode]) && ($ui['uiLanguage'] ?? null) !== $newCode) {
                     $ui['uiLanguage'] = $newCode;
-                    $prowlarr->updateUiConfig($ui);
+                    self::acceptedOrFail($prowlarr->updateUiConfig($ui));
                 }
             } catch (\Throwable $e) {
                 $failed[] = 'Prowlarr';
@@ -899,15 +903,16 @@ class AdminSettingsController extends AbstractController
                 $newCode    = (string) $payload['jellyseerr_ui'];
                 if (isset(self::JELLYSEERR_UI_LANGUAGES[$newCode])) {
                     // Global app default
-                    $globalCurrent = $jellyseerr->getMainSettings() ?? [];
+                    $globalCurrent = self::loadedOrFail($jellyseerr->getMainSettings());
                     if (($globalCurrent['locale'] ?? null) !== $newCode) {
-                        $jellyseerr->updateMainSettings(['locale' => $newCode]);
-                    }
-                    // User 1 (admin) per-user — drives metadata language for API calls
-                    $userCurrent = $jellyseerr->getUserSettingsMain(1) ?? [];
-                    if (($userCurrent['locale'] ?? null) !== $newCode) {
-                        $userCurrent['locale'] = $newCode;
-                        $jellyseerr->updateUserSettings(1, $userCurrent);
+                        self::acceptedOrFail($jellyseerr->updateMainSettings(['locale' => $newCode]));
+                        // User 1 (admin) per-user — drives metadata language for API calls.
+                        // Only on a real change: the page doesn't show the owner's own choice.
+                        $userCurrent = self::loadedOrFail($jellyseerr->getUserSettingsMain(1));
+                        if (($userCurrent['locale'] ?? null) !== $newCode) {
+                            $userCurrent['locale'] = $newCode;
+                            self::acceptedOrFail($jellyseerr->updateUserSettings(1, $userCurrent));
+                        }
                     }
                 }
             } catch (\Throwable $e) {
@@ -923,6 +928,28 @@ class AdminSettingsController extends AbstractController
         }
 
         return $this->redirectToRoute('admin_settings_index');
+    }
+
+    /**
+     * The clients answer null when the service didn't: show it as unreachable,
+     * and never save a configuration that was not read first.
+     *
+     * @param array<string, mixed>|null $config
+     * @return array<string, mixed>
+     */
+    private static function loadedOrFail(?array $config): array
+    {
+        return $config ?? throw new \RuntimeException('the current settings could not be read');
+    }
+
+    /**
+     * @param array<string, mixed>|null $result null, or {ok: false, error}, when the service refused
+     */
+    private static function acceptedOrFail(?array $result): void
+    {
+        if ($result === null || ($result['ok'] ?? true) === false) {
+            throw new \RuntimeException(is_string($result['error'] ?? null) ? $result['error'] : 'the change was refused');
+        }
     }
 
     /**
@@ -960,7 +987,7 @@ class AdminSettingsController extends AbstractController
             $row = ['name' => $inst->getName(), 'current' => null, 'current_info' => null, 'available' => [], 'error' => false];
             try {
                 $client = $radarrTemplate->withInstance($inst);
-                $ui     = $client->getUiConfig() ?? [];
+                $ui     = self::loadedOrFail($client->getUiConfig());
                 $langs  = $client->getLanguages();
                 $row['current']      = isset($ui['uiLanguage']) ? (int) $ui['uiLanguage'] : null;
                 $row['current_info'] = isset($ui['movieInfoLanguage']) ? (int) $ui['movieInfoLanguage'] : null;
@@ -987,7 +1014,7 @@ class AdminSettingsController extends AbstractController
             $row = ['name' => $inst->getName(), 'current' => null, 'available' => [], 'error' => false];
             try {
                 $client = $sonarrTemplate->withInstance($inst);
-                $ui     = $client->getUiConfig() ?? [];
+                $ui     = self::loadedOrFail($client->getUiConfig());
                 $langs  = $client->getLanguages();
                 $row['current'] = isset($ui['uiLanguage']) ? (int) $ui['uiLanguage'] : null;
                 foreach ($langs as $l) {
@@ -1011,7 +1038,7 @@ class AdminSettingsController extends AbstractController
             try {
                 /** @var ProwlarrClient $prowlarr */
                 $prowlarr = $this->container->get(ProwlarrClient::class);
-                $ui = $prowlarr->getUiConfig() ?? [];
+                $ui = self::loadedOrFail($prowlarr->getUiConfig());
                 $out['prowlarr']['current'] = $ui['uiLanguage'] ?? null;
             } catch (\Throwable $e) {
                 $out['prowlarr']['error'] = true;
@@ -1025,7 +1052,7 @@ class AdminSettingsController extends AbstractController
             try {
                 /** @var JellyseerrClient $jellyseerr */
                 $jellyseerr = $this->container->get(JellyseerrClient::class);
-                $main = $jellyseerr->getMainSettings() ?? [];
+                $main = self::loadedOrFail($jellyseerr->getMainSettings());
                 $out['jellyseerr']['current'] = $main['locale'] ?? null;
             } catch (\Throwable $e) {
                 $out['jellyseerr']['error'] = true;
@@ -1988,7 +2015,7 @@ class AdminSettingsController extends AbstractController
         }
 
         if ($spec['type'] === 'timezone') {
-            return in_array($raw, \DateTimeZone::listIdentifiers(), true) ? $raw : null;
+            return DisplayPreferencesService::isValidTimezone($raw) ? $raw : null;
         }
 
         if (isset($spec['options']) && isset($spec['options'][$raw])) {

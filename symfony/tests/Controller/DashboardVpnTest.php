@@ -105,6 +105,29 @@ class DashboardVpnTest extends AbstractWebTestCase
         yield 'french'  => ['fr'];
     }
 
+    /** Review 2026-12-22, M32: no green "No leak" on an address that can't be compared. */
+    public function testTileSaysWhenTheHomeAddressIsNotPublic(): void
+    {
+        $this->arrange(self::SUMMARY, '192.168.1.20');
+
+        $this->client->request('GET', '/tableau-de-bord/widget/vpn');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('.vpn-tile-leak.is-ok');
+        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', '192.168.1.20');
+        $this->assertNoLeakedKeys((string) $this->client->getResponse()->getContent());
+    }
+
+    public function testTileNamesAClientThatCouldNotBeChecked(): void
+    {
+        $this->arrange(self::SUMMARY, self::HOME_IP, null);
+
+        $this->client->request('GET', '/tableau-de-bord/widget/vpn');
+
+        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'Deluge');
+        $this->assertNoLeakedKeys((string) $this->client->getResponse()->getContent());
+    }
+
     #[DataProvider('locales')]
     public function testTileShowsTheVpnAndAPassingLeakCheck(string $locale): void
     {
