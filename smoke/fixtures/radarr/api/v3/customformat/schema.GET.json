@@ -1,0 +1,19 @@
+[
+  {
+    "implementation": "ReleaseTitleSpecification",
+    "implementationName": "Release Title",
+    "infoLink": "",
+    "negate": false,
+    "required": false,
+    "name": "",
+    "fields": [
+      {
+        "order": 0,
+        "name": "value",
+        "label": "Regular Expression",
+        "type": "textbox",
+        "value": ""
+      }
+    ]
+  }
+]

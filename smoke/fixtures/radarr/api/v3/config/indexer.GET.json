@@ -1,0 +1,11 @@
+{
+  "id": 1,
+  "minimumAge": 0,
+  "maximumSize": 0,
+  "retention": 0,
+  "rssSyncInterval": 60,
+  "preferIndexerFlags": false,
+  "availabilityDelay": 0,
+  "allowHardcodedSubs": false,
+  "whitelistedHardcodedSubs": ""
+}

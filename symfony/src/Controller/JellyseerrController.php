@@ -997,23 +997,28 @@ class JellyseerrController extends AbstractController
             default  => [],
         };
 
+        // Seerr has one default server for 4K requests and one for the others.
+        $is4k = $request->query->get('is4k') === '1';
+        $sameKind = array_values(array_filter($servers, static fn(array $srv): bool => (bool) ($srv['is4k'] ?? false) === $is4k));
+        $candidates = $sameKind !== [] ? $sameKind : $servers;
         $defaultServer = null;
-        foreach ($servers as $srv) {
+        foreach ($candidates as $srv) {
             if ($srv['isDefault'] ?? false) {
                 $defaultServer = $srv;
                 break;
             }
         }
-        if (!$defaultServer && !empty($servers)) {
-            $defaultServer = $servers[0];
+        if (!$defaultServer && !empty($candidates)) {
+            $defaultServer = $candidates[0];
         }
 
         $serverId = $defaultServer['id'] ?? 0;
         // MS-8 (review 2026-11-06): the request edit modal must load the
         // profiles / root folders of the request's OWN server (4K, secondary
         // instance), not the default one it then saves against.
-        $wanted = $request->query->getInt('serverId', 0);
-        if ($wanted > 0) {
+        // Seerr numbers its servers from 0, so 0 is a real id.
+        $wanted = $request->query->getInt('serverId', -1);
+        if ($wanted >= 0) {
             foreach ($servers as $srv) {
                 if ((int) ($srv['id'] ?? 0) === $wanted) {
                     $serverId = $wanted;

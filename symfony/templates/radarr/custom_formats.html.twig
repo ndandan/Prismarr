@@ -167,6 +167,7 @@
 <script nonce="{{ csp_nonce() }}">
 (function(){
   var BASE = window.BASE_PATH;
+  var esc = window.escHtml;
   var I18N = {
     modal_new: {{ 'media.arr_admin.custom_formats.modal_new'|trans|json_encode|raw }},
     modal_edit_tpl: {{ 'media.arr_admin.custom_formats.modal_edit_tpl'|trans({name: '__NAME__'})|json_encode|raw }},
@@ -196,6 +197,7 @@
   var schemaCache = null;
   var editingItem = null;
   var specIndex   = 0;
+  var specsShown  = false; // the item's conditions are in the form
 
   function showPageFeedback(msg, type) {
     feedback.className = 'alert alert-' + type + ' mb-3';
@@ -236,39 +238,45 @@
     }
   }
 
-  // Render a field from a spec schema
+  // Render a field from a spec schema. Everything here goes through esc(): a
+  // raw double quote ends the value attribute, and the cut value gets saved.
   function renderSpecField(field, specIdx, existingValue) {
     if (field.hidden) return '';
-    var id = 'cf-spec-' + specIdx + '-f-' + field.name;
+    var id = esc('cf-spec-' + specIdx + '-f-' + field.name);
+    var name = esc(field.name);
+    var label = esc(field.label || field.name);
     var val = existingValue !== undefined ? existingValue : (field.value ?? '');
     var html = '';
 
     if (field.type === 'checkbox') {
       html = '<div class="mb-2 d-flex align-items-center gap-2">'
-        + '<input class="form-check-input spec-field" type="checkbox" id="' + id + '" data-name="' + field.name + '" data-field-type="checkbox"' + (val ? ' checked' : '') + '>'
-        + '<label class="form-check-label" for="' + id + '">' + (field.label || field.name) + '</label>'
-        + (field.helpText ? '<small class="text-muted ms-2">' + field.helpText + '</small>' : '')
+        + '<input class="form-check-input spec-field" type="checkbox" id="' + id + '" data-name="' + name + '" data-field-type="checkbox"' + (val ? ' checked' : '') + '>'
+        + '<label class="form-check-label" for="' + id + '">' + label + '</label>'
+        + (field.helpText ? '<small class="text-muted ms-2">' + esc(field.helpText) + '</small>' : '')
         + '</div>';
     } else if (field.type === 'select' && field.selectOptions && field.selectOptions.length > 0) {
       var opts = field.selectOptions.map(function(o) {
-        return '<option value="' + o.value + '"' + (o.value == val ? ' selected' : '') + '>' + (o.name || o.value) + '</option>';
+        return '<option value="' + esc(o.value) + '"' + (o.value == val ? ' selected' : '') + '>' + esc(o.name || o.value) + '</option>';
       }).join('');
+      if (val !== '' && val !== null && !field.selectOptions.some(function(o) { return o.value == val; })) {
+        opts += '<option value="' + esc(val) + '" selected>' + esc(val) + '</option>';
+      }
       html = '<div class="mb-2">'
-        + '<label class="form-label small" for="' + id + '">' + (field.label || field.name) + '</label>'
-        + '<select class="form-select form-select-sm spec-field" id="' + id + '" data-name="' + field.name + '" data-field-type="select">' + opts + '</select>'
-        + (field.helpText ? '<small class="text-muted">' + field.helpText + '</small>' : '')
+        + '<label class="form-label small" for="' + id + '">' + label + '</label>'
+        + '<select class="form-select form-select-sm spec-field" id="' + id + '" data-name="' + name + '" data-field-type="select">' + opts + '</select>'
+        + (field.helpText ? '<small class="text-muted">' + esc(field.helpText) + '</small>' : '')
         + '</div>';
     } else if (field.type === 'number') {
       html = '<div class="mb-2">'
-        + '<label class="form-label small" for="' + id + '">' + (field.label || field.name) + '</label>'
-        + '<input class="form-control form-control-sm spec-field" type="number" id="' + id + '" data-name="' + field.name + '" data-field-type="number" value="' + (val ?? '') + '">'
-        + (field.helpText ? '<small class="text-muted">' + field.helpText + '</small>' : '')
+        + '<label class="form-label small" for="' + id + '">' + label + '</label>'
+        + '<input class="form-control form-control-sm spec-field" type="number" id="' + id + '" data-name="' + name + '" data-field-type="number" value="' + esc(val) + '">'
+        + (field.helpText ? '<small class="text-muted">' + esc(field.helpText) + '</small>' : '')
         + '</div>';
     } else {
       html = '<div class="mb-2">'
-        + '<label class="form-label small" for="' + id + '">' + (field.label || field.name) + '</label>'
-        + '<input class="form-control form-control-sm spec-field" type="text" id="' + id + '" data-name="' + field.name + '" data-field-type="text" value="' + (val ?? '') + '">'
-        + (field.helpText ? '<small class="text-muted">' + field.helpText + '</small>' : '')
+        + '<label class="form-label small" for="' + id + '">' + label + '</label>'
+        + '<input class="form-control form-control-sm spec-field" type="text" id="' + id + '" data-name="' + name + '" data-field-type="text" value="' + esc(val) + '">'
+        + (field.helpText ? '<small class="text-muted">' + esc(field.helpText) + '</small>' : '')
         + '</div>';
     }
     return html;
@@ -281,12 +289,19 @@
     card.className = 'spec-card';
     card.dataset.specIdx = idx;
 
+    var known = !existingSpec || schemas.some(function(s){ return s.implementation === existingSpec.implementation; });
+    card._spec = existingSpec || null;
+
     // Build implementation select
     var implOptions = '<option value="">' + I18N.condition_type_placeholder + '</option>';
     schemas.forEach(function(s, i) {
       var selected = (existingSpec && existingSpec.implementation === s.implementation) ? ' selected' : '';
-      implOptions += '<option value="' + i + '"' + selected + '>' + (s.implementationName || s.implementation || '?') + '</option>';
+      implOptions += '<option value="' + i + '"' + selected + '>' + esc(s.implementationName || s.implementation || '?') + '</option>';
     });
+
+    if (!known) {
+      implOptions += '<option value="stored" selected>' + esc(existingSpec.implementationName || existingSpec.implementation || '?') + '</option>';
+    }
 
     var nameVal = existingSpec ? (existingSpec.name || '') : '';
     var negateChecked = (existingSpec && existingSpec.negate) ? ' checked' : '';
@@ -305,7 +320,7 @@
       + '</div>'
       + '<div class="col-md-6">'
       + '<label class="form-label small">' + I18N.condition_name + '</label>'
-      + '<input type="text" class="form-control form-control-sm spec-name-input" value="' + nameVal + '" placeholder="' + I18N.condition_name_placeholder + '">'
+      + '<input type="text" class="form-control form-control-sm spec-name-input" value="' + esc(nameVal) + '" placeholder="' + esc(I18N.condition_name_placeholder) + '">'
       + '</div>'
       + '</div>'
       + '<div class="d-flex gap-3 mb-2">'
@@ -368,9 +383,20 @@
     var specs = [];
     cards.forEach(function(card) {
       var implSelect = card.querySelector('.spec-impl-select');
+      var stored = card._spec;
+      if (stored && implSelect.value === 'stored') {
+        // A type this schema doesn't list: keep it as it is.
+        specs.push(Object.assign({}, stored, {
+          name: card.querySelector('.spec-name-input').value.trim() || stored.name,
+          negate: card.querySelector('.spec-negate-check').checked,
+          required: card.querySelector('.spec-required-check').checked
+        }));
+        return;
+      }
       var implIdx = parseInt(implSelect.value);
       if (isNaN(implIdx)) return;
       var schema = schemas[implIdx];
+      var storedFields = stored && stored.implementation === schema.implementation ? (stored.fields || []) : [];
       var name = card.querySelector('.spec-name-input').value.trim() || schema.implementationName || schema.implementation;
       var negate = card.querySelector('.spec-negate-check').checked;
       var required = card.querySelector('.spec-required-check').checked;
@@ -378,7 +404,8 @@
       // Collect field values
       var fields = (schema.fields || []).map(function(f) {
         var fieldEl = card.querySelector('.spec-field[data-name="' + f.name + '"]');
-        var val = f.value;
+        var old = storedFields.find(function(sf){ return sf.name === f.name; });
+        var val = old ? old.value : f.value;
         if (fieldEl) {
           var ft = fieldEl.dataset.fieldType;
           if (ft === 'checkbox') val = fieldEl.checked;
@@ -405,10 +432,26 @@
     return specs;
   }
 
+  // Put the item's conditions in the form, once the schema is there. Save
+  // stays off until then: it would delete the conditions that are not shown.
+  async function showSpecs() {
+    var schemas = await loadSchema();
+    if (schemas.length > 0 && !specsShown) {
+      specsShown = true;
+      ((editingItem && editingItem.specifications) || []).forEach(function(spec) {
+        createSpecCard(schemas, spec);
+      });
+      document.getElementById('btn-cf-save').disabled = false;
+    }
+    return schemas;
+  }
+
   // Modal show event
   document.getElementById('modal-cf').addEventListener('show.bs.modal', async function(e) {
     hideModalFeedback();
     specIndex = 0;
+    specsShown = false;
+    document.getElementById('btn-cf-save').disabled = true;
     document.getElementById('cf-specs-container').innerHTML = '';
 
     var raw = e.relatedTarget ? (e.relatedTarget.dataset.editItem || null) : null;
@@ -426,27 +469,21 @@
       document.getElementById('btn-cf-save').textContent = I18N.create;
     }
 
-    var schemas = await loadSchema();
+    var schemas = await showSpecs();
     if (schemas.length === 0) {
       showModalFeedback(I18N.error_load_schema_full, 'warning');
-    }
-
-    // Populate existing specs if editing
-    if (editingItem && editingItem.specifications && editingItem.specifications.length > 0) {
-      editingItem.specifications.forEach(function(spec) {
-        createSpecCard(schemas, spec);
-      });
     }
     updateNoSpecsMsg();
   });
 
   // Add spec button
   document.getElementById('btn-add-spec').addEventListener('click', async function() {
-    var schemas = await loadSchema();
+    var schemas = await showSpecs();
     if (schemas.length === 0) {
       showModalFeedback(I18N.error_load_schema_short, 'warning');
       return;
     }
+    hideModalFeedback();
     createSpecCard(schemas, null);
   });
 
@@ -460,6 +497,7 @@
     }
 
     var schemas = await loadSchema();
+    if (!specsShown) return;
     var specifications = collectSpecs(schemas);
 
     var payload = {
@@ -500,21 +538,22 @@
     }
   });
 
-  // Delete handlers (event delegation)
-  document.addEventListener('click', function(e) {
-    var btn = e.target.closest('.btn-cf-delete');
-    if (!btn) return;
-    if (!confirm(I18N.confirm_delete_tpl.replace('__NAME__', btn.dataset.name))) return;
-    fetch(BASE + '/medias/' + INSTANCE_SLUG + '/radarr/formats/' + btn.dataset.id + '/supprimer', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
-      body: '{}',
-    }).then(function(r){ return r.json(); })
-      .then(function(data){
-        if (data.ok) location.reload();
-        else showPageFeedback(I18N.error_delete, 'danger');
-      })
-      .catch(function(){ showPageFeedback(I18N.error_network, 'danger'); });
+  // Delete buttons: bound one by one. A listener on document outlives a Turbo
+  // visit and would also catch the Custom filters page's delete buttons.
+  document.querySelectorAll('.btn-cf-delete').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      if (!confirm(I18N.confirm_delete_tpl.replace('__NAME__', btn.dataset.name))) return;
+      fetch(BASE + '/medias/' + INSTANCE_SLUG + '/radarr/formats/' + btn.dataset.id + '/supprimer', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+        body: '{}',
+      }).then(function(r){ return r.json(); })
+        .then(function(data){
+          if (data.ok) location.reload();
+          else showPageFeedback(I18N.error_delete, 'danger');
+        })
+        .catch(function(){ showPageFeedback(I18N.error_network, 'danger'); });
+    });
   });
 })();
 </script>

@@ -1,0 +1,24 @@
+{
+  "id": 5,
+  "name": "DV",
+  "includeCustomFormatWhenRenaming": false,
+  "specifications": [
+    {
+      "implementation": "ReleaseTitleSpecification",
+      "implementationName": "Release Title",
+      "infoLink": "",
+      "negate": false,
+      "required": false,
+      "name": "DV",
+      "fields": [
+        {
+          "order": 0,
+          "name": "value",
+          "label": "Regular Expression",
+          "type": "textbox",
+          "value": "\\b(DV|\"Dolby Vision\")\\b"
+        }
+      ]
+    }
+  ]
+}

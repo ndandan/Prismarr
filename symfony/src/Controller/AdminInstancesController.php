@@ -25,10 +25,11 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Twig template (modale add/edit + inline buttons for delete /
  * set-default / toggle-enabled).
  *
- * Cache invalidation: every mutation drops the in-request provider cache
- * (the provider does it itself), the response-cache pools (so stale Radarr
- * data fetched with the previous URL doesn't linger), and the HealthService
- * cache (so the next ping uses the new URL).
+ * Cache invalidation: every mutation drops the in-request provider cache and
+ * the instance's library list (the provider does both itself), the
+ * response-cache pool (so stale Radarr data fetched with the previous URL
+ * doesn't linger), and the HealthService cache (so the next ping uses the new
+ * URL).
  */
 #[IsGranted('ROLE_ADMIN')]
 #[Route('/admin/instances', name: 'admin_instances_')]

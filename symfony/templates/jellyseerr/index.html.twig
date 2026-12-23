@@ -727,6 +727,44 @@
                 body.innerHTML = '<div class="alert alert-danger m-3">' + {{ 'jellyseerr.common.error_load'|trans|json_encode|raw }} + '</div>';
             });
     });
+    // ── Request edit: server, profile, folder (tests/js/seerr-request-edit.test.mjs) ──
+    // A request without its own profile or folder follows its server's
+    // defaults. Show those, and send a value only when the request already had
+    // one or the user picked another: Seerr applies whatever it receives.
+    function serviceQuery(req) {
+        var q = [];
+        if (req.serverId != null) q.push('serverId=' + encodeURIComponent(req.serverId));
+        if (req.is4k) q.push('is4k=1');
+        return q.length ? '?' + q.join('&') : '';
+    }
+    function requestDefaults(req, svc) {
+        var server = svc.server || {};
+        return {
+            profile: req.profileId != null ? req.profileId : (server.activeProfileId != null ? server.activeProfileId : null),
+            folder: req.rootFolder || server.activeDirectory || null
+        };
+    }
+    function requestTarget(req, svc, pickedProfile, pickedFolder) {
+        var shown = requestDefaults(req, svc);
+        var changed = false;
+        function choice(stored, shownValue, picked) {
+            if (picked === '' || String(picked) === String(shownValue)) return stored;
+            changed = true;
+            return picked;
+        }
+        var profileId = choice(req.profileId, shown.profile, pickedProfile);
+        var rootFolder = choice(req.rootFolder, shown.folder, pickedFolder);
+        var serverId = req.serverId;
+        // A picked profile only means something on the server it was listed for.
+        if (serverId == null && changed && svc.server) serverId = svc.server.id;
+        // Seerr's API refuses null here: leave out what is not set.
+        var out = {};
+        if (serverId != null) out.serverId = serverId;
+        if (profileId != null) out.profileId = parseInt(profileId, 10);
+        if (rootFolder) out.rootFolder = rootFolder;
+        return out;
+    }
+
     // ── Edit modal via show.bs.modal ──
     var editModalEl = document.getElementById('modal-request-edit');
     if (editModalEl) editModalEl.addEventListener('show.bs.modal', function(e){
@@ -751,7 +789,7 @@
             titleEl.textContent = tpl(_I18N.editRequestTitleTpl, {TITLE: tmdb.title || tpl(_I18N.editRequestFallbackTpl, {ID: req.id})});
 
             // MS-8: load the profiles / root folders of the request's OWN server.
-            var svcP = fetch(BASE + '/jellyseerr/service/' + serviceType + (req.serverId != null ? '?serverId=' + encodeURIComponent(req.serverId) : ''), { credentials:'same-origin', headers:{'Accept':'application/json'} }).then(function(r){ return r.json(); }).catch(function(){ return {}; });
+            var svcP = fetch(BASE + '/jellyseerr/service/' + serviceType + serviceQuery(req), { credentials:'same-origin', headers:{'Accept':'application/json'} }).then(function(r){ return r.json(); }).catch(function(){ return {}; });
             var usersP = fetch(BASE + '/jellyseerr/users', { credentials:'same-origin', headers:{'Accept':'application/json'} }).then(function(r){ return r.json(); }).catch(function(){ return []; });
 
             Promise.all([svcP, usersP]).then(function(results){
@@ -759,6 +797,14 @@
                 var users = results[1];
                 var profiles = svc.profiles || [];
                 var rootFolders = svc.rootFolders || [];
+                var shown = requestDefaults(req, svc);
+                // Keep the current value selectable when the server no longer lists it.
+                if (shown.profile != null && !profiles.some(function(p){ return p.id === shown.profile; })) {
+                    profiles = profiles.concat([{ id: shown.profile, name: '#' + shown.profile }]);
+                }
+                if (shown.folder && !rootFolders.some(function(rf){ return rf.path === shown.folder; })) {
+                    rootFolders = rootFolders.concat([{ path: shown.folder }]);
+                }
                 var requestedSeasons = {};
                 (req.seasons || []).forEach(function(s){ requestedSeasons[s.seasonNumber] = s; });
                 var currentUserId = (req.requestedBy && req.requestedBy.id) || null;
@@ -797,7 +843,7 @@
                 html += '<label class="form-label">' + _I18N.rootFolderLabel + '</label>';
                 html += '<select class="form-select" id="js-edit-rootfolder">';
                 rootFolders.forEach(function(rf){
-                    html += '<option value="' + esc(rf.path) + '" ' + (rf.path === req.rootFolder ? 'selected' : '') + '>' + esc(rf.path) + '</option>';
+                    html += '<option value="' + esc(rf.path) + '" ' + (rf.path === shown.folder ? 'selected' : '') + '>' + esc(rf.path) + '</option>';
                 });
                 html += '</select></div>';
 
@@ -806,7 +852,7 @@
                 html += '<label class="form-label">' + _I18N.qualityProfileLabel + '</label>';
                 html += '<select class="form-select" id="js-edit-profile">';
                 profiles.forEach(function(p){
-                    html += '<option value="' + p.id + '" ' + (p.id === req.profileId ? 'selected' : '') + '>' + esc(p.name) + '</option>';
+                    html += '<option value="' + p.id + '" ' + (p.id === shown.profile ? 'selected' : '') + '>' + esc(p.name) + '</option>';
                 });
                 html += '</select></div>';
 
@@ -880,14 +926,9 @@
                 // Save handler
                 var saveBtn = document.getElementById('js-edit-save');
                 if (saveBtn) saveBtn.addEventListener('click', function(){
-                    var defaultServerId = (svc.server && svc.server.id != null) ? svc.server.id : 0;
-                    var payload = {
-                        mediaType: req.type,
-                        serverId: req.serverId != null ? req.serverId : defaultServerId,
-                        profileId: parseInt(document.getElementById('js-edit-profile').value) || null,
-                        rootFolder: document.getElementById('js-edit-rootfolder').value || null,
-                        userId: parseInt(document.getElementById('js-edit-user').value) || null
-                    };
+                    var payload = requestTarget(req, svc, document.getElementById('js-edit-profile').value, document.getElementById('js-edit-rootfolder').value);
+                    payload.mediaType = req.type;
+                    payload.userId = parseInt(document.getElementById('js-edit-user').value) || null;
 
                     if (req.type === 'tv') {
                         var seasons = [];

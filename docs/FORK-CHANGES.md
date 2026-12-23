@@ -1495,6 +1495,29 @@ passed on both: 1,700 and 1,649 tests on upstream's code. Still to send: the
 qBittorrent add-request fix (`7f62a52`), once #150 merges, since both edit
 `validateTorrentUrls()`.
 
+### Review 2026-12-22, batch 1: forms that saved the wrong thing — branch `fix/review-2026-12-22-batch1`
+
+The three HIGH findings and M1–M9 of the second whole-codebase review. Most had
+one cause: an edit form rebuilt the object from its own inputs, while Radarr,
+Sonarr and Seerr replace the stored object with whatever they receive.
+
+- **Rule for edit forms:** start from the object the service sent, overlay only
+  what changed, and always render the stored value as an option. See
+  `buildPayload()` in `radarr/_schema_modal.html.twig` (used by both apps for
+  download clients, indexers, import lists and notifications),
+  `changedDefinition()` in `quality.html.twig`, `requestTarget()` and
+  `serverPayload()` in the Seerr pages, `readField()` in `prowlarr/index.html.twig`,
+  and the `sel.current()` macro in `radarr/_select_macros.html.twig`.
+- **Rule for long-running modal actions:** capture the item id at the click and
+  stop when the modal leaves it (`movieGuard()` in `media/films.html.twig`).
+- **Library cache:** `ServiceInstanceProvider` drops `MediaLibraryCache` entries
+  itself on every change of URL, key or slug, so no caller can forget it.
+- **Tests:** `tests/js/{arr-schema-modal,arr-quality,arr-custom-formats,film-search,bulk-rename,seerr-request-edit,seerr-services,prowlarr-fields}.test.mjs`,
+  `InstanceChangeClearsLibraryTest`, `ArrSettingsFormGuardTest`, and the smoke
+  spec `smoke/tests/arr-forms.spec.ts`, which checks the request each form sends.
+- **Not repaired by the fix:** settings an earlier save already changed in the
+  other apps stay as they are and have to be corrected there.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)

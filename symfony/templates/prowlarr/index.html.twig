@@ -518,6 +518,41 @@
 
     var appProfilesCache = null;
 
+    // ── Fields with several values (tests/js/prowlarr-fields.test.mjs) ──
+    // Shown as toggle buttons, like the categories on the Apps page. A plain
+    // dropdown holds one value, so saving it dropped all the others.
+    function multiField(f) {
+        var vals = f.value.map(String);
+        var options = (f.selectOptions || []).slice();
+        vals.forEach(function (v) {
+            if (!options.some(function (o) { return String(o.value) === v; })) options.push({ value: v, name: v });
+        });
+        return '<div class="pw-field d-flex flex-wrap gap-1 p-1" data-multi="1" data-name="' + esc(f.name) + '" role="group" aria-label="' + esc(f.label || f.name) + '" style="max-height:150px;overflow-y:auto;border:1px solid var(--tblr-border-color);border-radius:.35rem;">'
+            + options.map(function (o) {
+                var on = vals.indexOf(String(o.value)) !== -1;
+                return '<button type="button" class="btn btn-sm pw-pill' + (on ? ' btn-primary' : '') + '" data-val="' + esc(String(o.value)) + '" aria-pressed="' + on + '">' + esc(o.name || o.value) + '</button>';
+            }).join('') + '</div>';
+    }
+    // The option value with its original type (number or string).
+    function typedValue(f, text) {
+        var opt = (f.selectOptions || []).find(function (o) { return String(o.value) === text; });
+        if (opt) return opt.value;
+        var stored = (Array.isArray(f.value) ? f.value : [f.value]).find(function (v) { return String(v) === text; });
+        if (stored !== undefined) return stored;
+        return Array.isArray(f.value) && f.value.length && typeof f.value[0] === 'number' && !isNaN(text) ? Number(text) : text;
+    }
+    function readField(f, el) {
+        if (el.dataset.multi) {
+            return Array.prototype.map.call(el.querySelectorAll('.pw-pill[aria-pressed="true"]'), function (b) { return typedValue(f, b.dataset.val); });
+        }
+        if (el.type === 'checkbox') return el.checked;
+        if (el.type === 'number') return el.value !== '' ? parseFloat(el.value) : null;
+        if (Array.isArray(f.value)) {
+            return el.value.split(',').map(function (v) { return v.trim(); }).filter(Boolean).map(function (v) { return typedValue(f, v); });
+        }
+        return f.type === 'select' ? typedValue(f, el.value) : el.value;
+    }
+
     function renderFields(fields, container, topLevel) {
         var h = '';
         // Champs de niveau indexeur (Name, Enabled, Redirect, App Profile, Priority)
@@ -559,6 +594,8 @@
             h += '<label class="form-label small mb-1">' + label + '</label>';
             if (f.type === 'checkbox') {
                 h += '<div><label class="form-check form-switch"><input class="form-check-input pw-field" data-name="' + name + '" type="checkbox"' + (f.value ? ' checked' : '') + '><span class="form-check-label small">' + label + '</span></label></div>';
+            } else if (f.type === 'select' && Array.isArray(f.value) && f.selectOptions && f.selectOptions.length) {
+                h += multiField(f);
             } else if (f.type === 'select' && f.selectOptions) {
                 h += '<select class="form-select form-select-sm pw-field" data-name="' + name + '">';
                 (f.selectOptions || []).forEach(function (opt) {
@@ -577,6 +614,13 @@
         });
         h += '</div>';
         container.innerHTML = h;
+        container.querySelectorAll('.pw-pill').forEach(function (pill) {
+            pill.addEventListener('click', function () {
+                var on = pill.getAttribute('aria-pressed') !== 'true';
+                pill.setAttribute('aria-pressed', String(on));
+                pill.classList.toggle('btn-primary', on);
+            });
+        });
     }
 
     function fillAppProfileSelect(selectedId) {
@@ -684,14 +728,7 @@
             var name = el.dataset.name;
             var field = fields.find(function (f) { return f.name === name; });
             if (!field) return;
-            if (el.type === 'checkbox') field.value = el.checked;
-            else if (el.type === 'number') field.value = el.value !== '' ? parseFloat(el.value) : null;
-            else if (field.type === 'select' && field.selectOptions && field.selectOptions.length) {
-                // Garder le type original de la valeur (int vs string)
-                var origOpt = field.selectOptions.find(function(o) { return String(o.value) === el.value; });
-                field.value = origOpt ? origOpt.value : el.value;
-            }
-            else field.value = el.value;
+            field.value = readField(field, el);
         });
         return fields;
     }

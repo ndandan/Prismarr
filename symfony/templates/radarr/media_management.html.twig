@@ -3,6 +3,7 @@
 {% block title %}{{ 'media.arr_admin.media_management.title_radarr'|trans }}{% endblock %}
 
 {% block body %}
+{% import 'radarr/_select_macros.html.twig' as sel %}
 <div class="page-header d-print-none">
   <div class="container-xl">
     <div class="row g-2 align-items-center">
@@ -50,6 +51,7 @@
       <div class="col-sm-6 col-md-3">
         <label class="form-label">{{ 'media.arr_admin.media_management.naming.colon_replacement'|trans }}</label>
         <select name="colonReplacementFormat" class="form-select">
+          {{ sel.current(namingConfig.colonReplacementFormat ?? '', ['smart', 'dash', 'spaceDash', 'spaceDashSpace']) }}
           <option value="smart" {{ (namingConfig.colonReplacementFormat ?? '') == 'smart' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_smart'|trans }}</option>
           <option value="dash" {{ (namingConfig.colonReplacementFormat ?? '') == 'dash' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_dash'|trans }}</option>
           <option value="spaceDash" {{ (namingConfig.colonReplacementFormat ?? '') == 'spaceDash' ? 'selected' }}>{{ 'media.arr_admin.media_management.naming.colon_space_dash'|trans }}</option>
@@ -182,6 +184,7 @@
       <div class="col-sm-6 col-md-4">
         <label class="form-label">{{ 'media.arr_admin.media_management.mm.propers_repacks'|trans }}</label>
         <select name="downloadPropersAndRepacks" class="form-select">
+          {{ sel.current(mmConfig.downloadPropersAndRepacks ?? '', ['preferAndUpgrade', 'doNotUpgrade', 'doNotPrefer']) }}
           <option value="preferAndUpgrade" {{ (mmConfig.downloadPropersAndRepacks ?? '') == 'preferAndUpgrade' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.prefer_upgrade'|trans }}</option>
           <option value="doNotUpgrade" {{ (mmConfig.downloadPropersAndRepacks ?? '') == 'doNotUpgrade' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.do_not_upgrade'|trans }}</option>
           <option value="doNotPrefer" {{ (mmConfig.downloadPropersAndRepacks ?? '') == 'doNotPrefer' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.do_not_prefer'|trans }}</option>
@@ -190,6 +193,7 @@
       <div class="col-sm-6 col-md-4">
         <label class="form-label">{{ 'media.arr_admin.media_management.mm.file_date'|trans }}</label>
         <select name="fileDate" class="form-select">
+          {{ sel.current(mmConfig.fileDate ?? '', ['none', 'cinemas', 'release']) }}
           <option value="none" {{ (mmConfig.fileDate ?? '') == 'none' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.file_date_none'|trans }}</option>
           <option value="cinemas" {{ (mmConfig.fileDate ?? '') == 'cinemas' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.file_date_cinemas'|trans }}</option>
           <option value="release" {{ (mmConfig.fileDate ?? '') == 'release' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.file_date_release'|trans }}</option>
@@ -198,6 +202,7 @@
       <div class="col-sm-6 col-md-4">
         <label class="form-label">{{ 'media.arr_admin.media_management.mm.rescan_after_refresh'|trans }}</label>
         <select name="rescanAfterRefresh" class="form-select">
+          {{ sel.current(mmConfig.rescanAfterRefresh ?? '', ['always', 'afterManual', 'never']) }}
           <option value="always" {{ (mmConfig.rescanAfterRefresh ?? '') == 'always' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.rescan_always'|trans }}</option>
           <option value="afterManual" {{ (mmConfig.rescanAfterRefresh ?? '') == 'afterManual' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.rescan_after_manual'|trans }}</option>
           <option value="never" {{ (mmConfig.rescanAfterRefresh ?? '') == 'never' ? 'selected' }}>{{ 'media.arr_admin.media_management.mm.rescan_never'|trans }}</option>

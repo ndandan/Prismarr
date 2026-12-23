@@ -1,0 +1,38 @@
+[
+  {
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 1,
+    "removeCompletedDownloads": true,
+    "removeFailedDownloads": false,
+    "implementationName": "qBittorrent",
+    "implementation": "QBittorrent",
+    "configContract": "QBittorrentSettings",
+    "tags": [],
+    "id": 3,
+    "name": "Smoke qBit",
+    "fields": [
+      {
+        "order": 0,
+        "name": "host",
+        "label": "Host",
+        "value": "qbit \"lan\"",
+        "type": "textbox"
+      },
+      {
+        "order": 1,
+        "name": "port",
+        "label": "Port",
+        "value": 8080,
+        "type": "number"
+      },
+      {
+        "order": 2,
+        "name": "movieCategory",
+        "label": "Category",
+        "value": "radarr",
+        "type": "textbox"
+      }
+    ]
+  }
+]

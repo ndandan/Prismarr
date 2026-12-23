@@ -247,28 +247,30 @@
                      value="{{ def.title ?? def.quality.name ?? '' }}">
             </div>
             <div class="quality-def-slider-wrap">
-              <div class="dual-range" data-min="{{ def.minSize ?? 0 }}" data-pref="{{ def.preferredSize ?? 0 }}" data-max="{{ def.maxSize ?? 0 }}">
+              {# A null size is "unlimited" (not 0): it sits at the end of the
+                 slider, whose range is the app's own limit. #}
+              {% set sliderMax = max(limits.max ?? 400, def.minSize ?? 0, def.preferredSize ?? 0, def.maxSize ?? 0) %}
+              {% set mn = def.minSize ?? 0 %}
+              {% set pf = def.preferredSize ?? sliderMax %}
+              {% set mx = def.maxSize ?? sliderMax %}
+              <div class="dual-range">
                 <div class="dual-range-track"></div>
                 <div class="dual-range-fill-green"></div>
                 <div class="dual-range-fill-blue"></div>
-                {% set sliderMax = (limits.maxQualitySize ?? 400)|round(0) %}
-                <input type="range" class="range-min" min="0" max="{{ sliderMax }}" step="0.1" value="{{ def.minSize ?? 0 }}">
-                <input type="range" class="range-preferred preferred-slider" min="0" max="{{ sliderMax }}" step="0.1" value="{{ def.preferredSize ?? 0 }}">
-                <input type="range" class="range-max" min="0" max="{{ sliderMax }}" step="0.1" value="{{ def.maxSize ?? 0 }}">
+                <input type="range" class="range-min" min="0" max="{{ sliderMax }}" step="0.1" value="{{ mn }}">
+                <input type="range" class="range-preferred preferred-slider" min="0" max="{{ sliderMax }}" step="0.1" value="{{ pf }}">
+                <input type="range" class="range-max" min="0" max="{{ sliderMax }}" step="0.1" value="{{ mx }}">
               </div>
             </div>
             <div class="quality-def-values d-flex align-items-center gap-1">
-              {% set mn = def.minSize ?? 0 %}
-              {% set pf = def.preferredSize ?? 0 %}
-              {% set mx = def.maxSize ?? 0 %}
               <input type="number" class="form-control form-control-sm val-input val-input-min" step="0.1" min="0"
-                     value="{{ (mn * 60 / 1024)|number_format(1) }}" style="width:70px;text-align:center;">
+                     value="{{ (mn * 60 / 1024)|number_format(1, '.', '') }}" style="width:70px;text-align:center;">
               <span>/</span>
               <input type="number" class="form-control form-control-sm val-input val-input-pref text-warning fw-medium" step="0.1" min="0"
-                     value="{{ (pf * 60 / 1024)|number_format(1) }}" style="width:70px;text-align:center;">
+                     value="{{ (pf * 60 / 1024)|number_format(1, '.', '') }}" placeholder="∞" style="width:70px;text-align:center;">
               <span>/</span>
               <input type="number" class="form-control form-control-sm val-input val-input-max" step="0.1" min="0"
-                     value="{{ (mx * 60 / 1024)|number_format(1) }}" style="width:70px;text-align:center;">
+                     value="{{ (mx * 60 / 1024)|number_format(1, '.', '') }}" placeholder="∞" style="width:70px;text-align:center;">
               <span class="text-muted" style="font-size:.75rem;">GiB/h</span>
             </div>
           </div>
@@ -422,7 +424,53 @@ var allProfiles = {{ profiles|json_encode|raw }};
 var allDefinitions = {{ definitions|json_encode|raw }};
 var allCustomFormats = {{ customFormats|json_encode|raw }};
 var allLanguages = {{ languages|json_encode|raw }};
-var qualityLimits = {{ (limits ?? {})|json_encode|raw }};
+
+/* ── Size limits (pure; tests/js/arr-quality.test.mjs) ──
+   A null size means "unlimited" to the app and sits at the end of the slider.
+   A handle that did not move keeps the exact stored number. */
+function sliderSize(stored, rendered, current, total, unlimitedAtEnd) {
+  if (current === rendered) return stored === undefined ? null : stored;
+  return unlimitedAtEnd && current >= total ? null : current;
+}
+
+/* The definition to save for a row, or null when nothing on it changed:
+   saving one row must not rewrite the others. */
+function changedDefinition(orig, title, rendered, current, total) {
+  var next = Object.assign({}, orig, {
+    title: title,
+    minSize: sliderSize(orig.minSize, rendered.min, current.min, total, false),
+    preferredSize: sliderSize(orig.preferredSize, rendered.pref, current.pref, total, true),
+    maxSize: sliderSize(orig.maxSize, rendered.max, current.max, total, true)
+  });
+  var moved = rendered.min !== current.min || rendered.pref !== current.pref || rendered.max !== current.max;
+  return moved || title !== (orig.title || (orig.quality && orig.quality.name) || '') ? next : null;
+}
+
+/* The three sizes after one of them moved. A dragged handle stops at its
+   neighbour, a typed value pushes the neighbour along. prefFollows: preferred
+   is "unlimited", so it goes down with max and comes back up with it. */
+function moveSize(sizes, which, value, total, prefFollows, push) {
+  var next = { min: sizes.min, pref: sizes.pref, max: sizes.max };
+  next[which] = Math.min(Math.max(value, 0), total);
+  if (which === 'min') {
+    if (!push) next.min = Math.min(next.min, next.pref);
+  } else if (which === 'pref') {
+    if (!push) next.pref = Math.min(next.pref, next.max);
+  } else if (prefFollows) {
+    next.pref = next.max;
+  }
+  next.pref = Math.max(next.pref, next.min);
+  next.max = Math.max(next.max, next.pref);
+  return next;
+}
+
+function readSliders(row) {
+  return {
+    min:  parseFloat(row.querySelector('.range-min').value),
+    pref: parseFloat(row.querySelector('.range-preferred').value),
+    max:  parseFloat(row.querySelector('.range-max').value)
+  };
+}
 
 /* ── Dual-range slider logic ─────────────────────────────────────────── */
 
@@ -437,7 +485,7 @@ function initSlider(row) {
   var inMin  = row.querySelector('.val-input-min');
   var inPref = row.querySelector('.val-input-pref');
   var inMax  = row.querySelector('.val-input-max');
-  var total = qualityLimits.maxQualitySize || 400;
+  var total = parseFloat(rMax.max);
 
   function toGiBh(v) { return v * 60 / 1024; }
   function fromGiBh(v) { return v * 1024 / 60; }
@@ -447,7 +495,8 @@ function initSlider(row) {
     if (gib < 0.1) return '0';
     return gib.toFixed(1) + ' GiB';
   }
-  function buildTooltip(label, mbPerMin) {
+  function buildTooltip(label, mbPerMin, unlimited) {
+    if (unlimited) return label + '\n' + '∞';
     return label + '\n60 min : ' + sizeForDuration(mbPerMin, 60) +
            '\n90 min : ' + sizeForDuration(mbPerMin, 90) +
            '\n120 min : ' + sizeForDuration(mbPerMin, 120);
@@ -469,59 +518,42 @@ function initSlider(row) {
     fillBlue.style.left   = pctPref + '%';
     fillBlue.style.width  = Math.max(0, pctMax - pctPref) + '%';
     inMin.value  = toGiBh(mn).toFixed(1);
-    inPref.value = toGiBh(pf).toFixed(1);
-    inMax.value  = toGiBh(mx).toFixed(1);
+    showUnlimited(pf, mx);
     inMin.title  = buildTooltip(I18N.size_min_tooltip, mn);
-    inPref.title = buildTooltip(I18N.size_pref_tooltip, pf);
-    inMax.title  = buildTooltip(I18N.size_max_tooltip, mx);
   }
 
-  /* Update sliders + fills from inputs */
-  function updateFromInputs() {
-    var mn = fromGiBh(parseFloat(inMin.value) || 0);
-    var pf = fromGiBh(parseFloat(inPref.value) || 0);
-    var mx = fromGiBh(parseFloat(inMax.value) || 0);
-    if (mn < 0) mn = 0;
-    if (pf < mn) pf = mn;
-    if (mx < pf) mx = pf;
-    if (mn > total) mn = total;
-    if (pf > total) pf = total;
-    if (mx > total) mx = total;
-    rMin.value = mn;
-    rPref.value = pf;
-    rMax.value = mx;
-    var pctMin  = (mn / total) * 100;
-    var pctPref = (pf / total) * 100;
-    var pctMax  = (mx / total) * 100;
-    fillGreen.style.left  = pctMin + '%';
-    fillGreen.style.width = Math.max(0, pctPref - pctMin) + '%';
-    fillBlue.style.left   = pctPref + '%';
-    fillBlue.style.width  = Math.max(0, pctMax - pctPref) + '%';
-    inMin.title  = buildTooltip(I18N.size_min_tooltip, mn);
-    inPref.title = buildTooltip(I18N.size_pref_tooltip, pf);
-    inMax.title  = buildTooltip(I18N.size_max_tooltip, mx);
+  /* An empty box (∞) is "no limit", the end of the slider. */
+  function showUnlimited(pf, mx) {
+    inPref.value = pf >= total ? '' : toGiBh(pf).toFixed(1);
+    inMax.value  = mx >= total ? '' : toGiBh(mx).toFixed(1);
+    inPref.title = buildTooltip(I18N.size_pref_tooltip, pf, pf >= total);
+    inMax.title  = buildTooltip(I18N.size_max_tooltip, mx, mx >= total);
   }
 
-  rMin.addEventListener('input', function() {
-    if (parseFloat(rMin.value) > parseFloat(rPref.value)) rMin.value = rPref.value;
-    updateFromSliders();
-  });
-  rPref.addEventListener('input', function() {
-    var pf = parseFloat(rPref.value);
-    if (pf < parseFloat(rMin.value)) rPref.value = rMin.value;
-    if (pf > parseFloat(rMax.value)) rPref.value = rMax.value;
-    updateFromSliders();
-  });
-  rMax.addEventListener('input', function() {
-    if (parseFloat(rMax.value) < parseFloat(rPref.value)) rMax.value = rPref.value;
-    updateFromSliders();
-  });
+  var prefFollows = parseFloat(rPref.value) >= total;
+  var shown = readSliders(row);
 
-  inMin.addEventListener('change', updateFromInputs);
-  inPref.addEventListener('change', updateFromInputs);
-  inMax.addEventListener('change', updateFromInputs);
+  /* Only the box or handle that changed sets a value. The boxes show rounded
+     GiB/h, so reading the other two back would change sizes nobody touched. */
+  function move(which, value, push) {
+    shown = moveSize(shown, which, value, total, prefFollows, push);
+    if (which === 'pref') prefFollows = shown.pref >= total;
+    rMin.value = shown.min;
+    rPref.value = shown.pref;
+    rMax.value = shown.max;
+    updateFromSliders();
+  }
+
+  rMin.addEventListener('input', function() { move('min', parseFloat(rMin.value), false); });
+  rPref.addEventListener('input', function() { move('pref', parseFloat(rPref.value), false); });
+  rMax.addEventListener('input', function() { move('max', parseFloat(rMax.value), false); });
+
+  inMin.addEventListener('change', function() { move('min', fromGiBh(parseFloat(inMin.value) || 0), true); });
+  inPref.addEventListener('change', function() { move('pref', inPref.value === '' ? total : fromGiBh(parseFloat(inPref.value) || 0), true); });
+  inMax.addEventListener('change', function() { move('max', inMax.value === '' ? total : fromGiBh(parseFloat(inMax.value) || 0), true); });
 
   updateFromSliders();
+  row._renderedSizes = readSliders(row);
 }
 
 document.querySelectorAll('.quality-def-row[data-def-id]').forEach(initSlider);
@@ -534,14 +566,16 @@ document.getElementById('btn-save-definitions').addEventListener('click', functi
   var rows = document.querySelectorAll('.quality-def-row[data-def-id]');
   var payload = [];
   rows.forEach(function(row) {
-    var orig = JSON.parse(row.getAttribute('data-def-json'));
-    var wrap = row.querySelector('.dual-range');
-    orig.title         = row.querySelector('.def-title').value;
-    orig.minSize       = parseFloat(wrap.querySelector('.range-min').value);
-    orig.preferredSize = parseFloat(wrap.querySelector('.range-preferred').value);
-    orig.maxSize       = parseFloat(wrap.querySelector('.range-max').value);
-    payload.push(orig);
+    var changed = changedDefinition(
+      JSON.parse(row.getAttribute('data-def-json')),
+      row.querySelector('.def-title').value,
+      row._renderedSizes,
+      readSliders(row),
+      parseFloat(row.querySelector('.range-max').max)
+    );
+    if (changed) payload.push(changed);
   });
+  if (!payload.length) { location.reload(); return; }
   fetch(BASE + '/medias/' + INSTANCE_SLUG + '/radarr/qualite/definitions/sauvegarder', {
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
@@ -890,13 +924,14 @@ document.getElementById('btn-profile-save').addEventListener('click', function()
     upgradeAllowed: upgradeAllowed,
     minFormatScore: minFormatScore,
     cutoffFormatScore: cutoffFormatScore,
-    minUpgradeFormatScore: 1,
     formatItems: formatItems,
     language: { id: langId, name: langName }
   };
 
   /* If editing, merge with existing profile data to preserve unknown fields */
-  if (isEdit) {
+  if (!isEdit) {
+    payload.minUpgradeFormatScore = 1; // required by the app; an edit keeps the profile's own value
+  } else {
     var origProfile = null;
     allProfiles.forEach(function(p) { if (p.id == editId) origProfile = p; });
     if (origProfile) {

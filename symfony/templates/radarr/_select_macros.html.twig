@@ -1,0 +1,6 @@
+{# The option for a stored value the page doesn't know (a newer Radarr/Sonarr):
+   without it no option is selected, the browser submits the first one, and
+   saving any other field changes the setting (OIDC login became "none"). #}
+{% macro current(value, known) %}
+  {% if value is not empty and value not in known %}<option value="{{ value }}" selected>{{ value }}</option>{% endif %}
+{% endmacro %}
