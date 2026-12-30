@@ -4,5 +4,7 @@
   "dl_info_data": 8589934592,
   "up_info_data": 2147483648,
   "connection_status": "connected",
+  "last_external_address_v4": "203.0.113.7",
+  "last_external_address_v6": "",
   "dht_nodes": 120
 }

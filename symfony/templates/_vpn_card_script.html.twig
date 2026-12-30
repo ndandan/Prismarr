@@ -32,6 +32,9 @@
     var secret = ip && ip.closest('.ip-secret');
     if (secret) secret.classList.toggle('is-empty', blank(d.public_ip));
     set('vpn-provider', d.organization, d.organization);
+    hide('vpn-provider', d.show_provider === false);
+    set('vpn-bound', d.interface_text);
+    hide('vpn-bound', blank(d.interface_text));
     set('vpn-country', d.country);
     var city = el('vpn-city');
     if (city) city.textContent = blank(d.city) ? '' : ' · ' + d.city;

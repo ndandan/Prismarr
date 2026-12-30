@@ -1037,6 +1037,17 @@ admin:
   display:
     title: Display
     description: 'Personal display preferences (timezone, date format, theme, density) and sidebar section visibility.'
+    vpn_client:
+      qbittorrent: qBittorrent behind a VPN
+      deluge: Deluge behind a VPN
+      sabnzbd: SABnzbd behind a VPN
+      auto: Automatic (when Gluetun is set up)
+      yes: 'Yes'
+      no: 'No'
+      help: Prismarr warns you when this client uses your home IP address.
+    vpn_home_ip_lookup:
+      label: Look up my home IP online
+      help: "Asks api.ipify.org for your address when UniFi can't give it. Leave off if Prismarr itself runs behind the VPN."
     preferences:
       title: Preferences
       subtitle: Default UI behaviour
@@ -6241,10 +6252,23 @@ vpn_card:
   leak_detail_deluge: 'Deluge peers see your home IP: Deluge is not going through Gluetun. Check that its container uses the Gluetun network.'
   leak_detail_sabnzbd: 'SABnzbd sees your home IP: SABnzbd is not going through Gluetun. Check that its container uses the Gluetun network.'
   leak_ok: 'No leak: {who} use a different IP than your home connection.'
-  leak_no_unifi: 'Leak check needs your home IP: set up UniFi in Settings to compare it with the VPN.'
   leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'
   leak_unchecked: 'Could not check: {who}.'
-  leak_wan_private: 'Leak check not possible: UniFi reports a home address that is not public (your router is behind another router, or your provider shares addresses).'
+  leak_note_qbittorrent: 'Leak: qBittorrent is not using the VPN'
+  leak_detail_qbittorrent: 'qBittorrent peers see your home IP: its traffic is not going through the VPN.'
+  leak_detail_client: '{who} uses your home IP: its traffic is not going through the VPN.'
+  state_clear: 'Not using your home IP'
+  why_no_home_ip: 'Prismarr does not know your home IP. Set up UniFi, or turn on the home IP lookup in Settings → Display.'
+  why_home_private: 'UniFi reports a home address that is not public. Turn on the home IP lookup in Settings → Display.'
+  why_home_is_vpn: "The home IP lookup found the VPN's address, so Prismarr itself is probably behind the VPN. Turn the lookup off and use UniFi."
+  why_lookup_failed: "The home IP lookup gave no address Prismarr can use. Setting up UniFi is more reliable."
+  why_old_home_ip: "The client still reports your previous home IP address."
+  why_too_old: 'Needs qBittorrent 5.1 or later.'
+  why_no_peer: 'No peer has reported an address yet.'
+  why_offline: 'qBittorrent is offline, so its last known address may be out of date.'
+  why_other_family: "The two addresses can't be compared (IPv4 and IPv6)."
+  why_no_answer: 'The client did not give its address.'
+  bound_to: "Bound to {name}"
   home_ip: "Home IP"
   show_ip: "Show IP addresses"
   hide_ip: "Hide IP addresses"

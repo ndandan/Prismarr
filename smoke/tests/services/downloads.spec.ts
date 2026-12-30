@@ -25,6 +25,37 @@ for (const { path, torrent, modal } of TORRENT_PAGES) {
   });
 }
 
+// Without Gluetun: qBittorrent reports 203.0.113.7 (transfer/info fixture),
+// UniFi says home is 203.0.113.10.
+test('a client marked as behind a VPN gets a leak check without Gluetun', async ({ page }) => {
+  const choose = async (value: string) => {
+    await page.goto('/admin/settings#section-display');
+    const field = page.locator('select[name="vpn_client_qbittorrent"]');
+    await expect(field).toBeVisible();
+    // The online home IP lookup is off unless someone turns it on.
+    await expect(page.locator('input[type="checkbox"][name="vpn_home_ip_lookup"]')).not.toBeChecked();
+    await field.selectOption(value);
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/admin/settings');
+    await field.evaluate((e) => (e as HTMLSelectElement).form!.requestSubmit());
+    await saved;
+    await page.waitForLoadState('networkidle');
+  };
+
+  await choose('yes');
+  await page.goto('/qbittorrent');
+  await expect(page.locator('#qbt-vpn-card')).toHaveAttribute('data-vpn-state', 'clear');
+  await expect(page.locator('#qbt-vpn-state')).toHaveText('Not using your home IP');
+  await expect(page.locator('#qbt-vpn-ip')).toHaveText('203.0.113.7');
+  await expect(page.locator('#qbt-vpn-ip')).toBeHidden();
+  await page.goto('/tableau-de-bord');
+  await expect(page.locator('[data-dash-widget="vpn"] .vpn-tile-client')).toContainText('qBittorrent');
+
+  await choose('auto');
+  await page.goto('/qbittorrent');
+  await expect(page.locator('[data-hash]').first()).toBeAttached();
+  await expect(page.locator('#qbt-vpn-card')).toHaveCount(0);
+});
+
 test('sabnzbd shows the queue and the recent history', async ({ page }) => {
   await page.goto('/usenet/sabnzbd');
   await expect(page.getByText('Usenet.Smoke.One').filter({ visible: true }).first()).toBeVisible();

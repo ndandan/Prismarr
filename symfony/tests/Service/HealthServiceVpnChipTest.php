@@ -66,6 +66,20 @@ class HealthServiceVpnChipTest extends TestCase
         $this->assertSame([], $this->health($vpn)->chips(true));
     }
 
+    /** Without Gluetun there is only a leak check, and nothing says it failed on a leak. */
+    public function testAFailingCheckWithoutGluetunIsNeutral(): void
+    {
+        $vpn = $this->createMock(VpnHealth::class);
+        $vpn->method('isConfigured')->willReturn(true);
+        $vpn->method('hasGluetun')->willReturn(false);
+        $vpn->method('chip')->willThrowException(new \RuntimeException('boom'));
+
+        $chips = $this->health($vpn)->chips(true);
+
+        $this->assertSame('vpn', $chips[0]['id']);
+        $this->assertSame('unknown', $chips[0]['status']);
+    }
+
     /** The Settings "Test connection" button for Gluetun goes through VpnHealth. */
     public function testDiagnoseGluetunDelegatesToVpnHealth(): void
     {
@@ -81,6 +95,7 @@ class HealthServiceVpnChipTest extends TestCase
     {
         $vpn = $this->createMock(VpnHealth::class);
         $vpn->method('isConfigured')->willReturn(true);
+        $vpn->method('hasGluetun')->willReturn(true);
         $vpn->method('chip')->willThrowException(new \RuntimeException('boom'));
 
         $chips = $this->health($vpn)->chips(true);

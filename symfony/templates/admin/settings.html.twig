@@ -698,6 +698,7 @@
                     <label class="display-label" for="{{ key }}">{{ spec.label|trans }}</label>
 
                     {% if spec.type == 'switch' %}
+                      {% if key in vpn_options %}<input type="hidden" name="_present_{{ key }}" value="1"/>{% endif %}
                       <label class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox"
                                id="{{ key }}" name="{{ key }}" value="1"

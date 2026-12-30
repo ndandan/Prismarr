@@ -5,6 +5,7 @@ namespace App\Tests\Service;
 use App\Service\ConfigService;
 use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\QBittorrentClient;
 use App\Service\Media\UnifiClient;
 use App\Service\Media\Usenet\SabnzbdClient;
 use App\Service\VpnCard;
@@ -37,11 +38,13 @@ class VpnCardTest extends TestCase
 
     /**
      * @param array<string, mixed>|null $summary null = Gluetun not configured
+     * @param array<string, string>     $settings
+     * @param array{ip: ?string, supported: bool, connected: bool}|null $qbt getExternalAddress()
      */
-    private function make(?array $summary, string $delugeIp = self::VPN_IP, bool $healthThrows = false): VpnCard
+    private function make(?array $summary, ?string $delugeIp = self::VPN_IP, bool $healthThrows = false, array $settings = [], ?array $qbt = null): VpnCard
     {
         $config = $this->createMock(ConfigService::class);
-        $config->method('get')->willReturnCallback(static fn (string $k): ?string => match ($k) {
+        $config->method('get')->willReturnCallback(static fn (string $k): ?string => $settings[$k] ?? match ($k) {
             'gluetun_url'   => $summary === null ? null : 'http://gluetun:8000',
             'deluge_url'    => 'http://deluge:8112',
             'unifi_url'     => 'https://unifi',
@@ -62,9 +65,15 @@ class VpnCardTest extends TestCase
             return ['wan' => ['ip' => self::HOME_IP]];
         });
         $deluge = $this->createMock(DelugeClient::class);
-        $deluge->method('getExternalIp')->willReturnCallback(function () use ($delugeIp): string {
+        $deluge->method('getExternalIp')->willReturnCallback(function () use ($delugeIp): ?string {
             $this->outsideCalls++;
             return $delugeIp;
+        });
+
+        $qbittorrent = $this->createMock(QBittorrentClient::class);
+        $qbittorrent->method('getExternalAddress')->willReturnCallback(function () use ($qbt): ?array {
+            $this->outsideCalls++;
+            return $qbt;
         });
 
         $translator = $this->createMock(TranslatorInterface::class);
@@ -73,10 +82,11 @@ class VpnCardTest extends TestCase
             . (str_contains($id, 'desync') ? ' __VPN__ __DELUGE__ __QBT__' : '')
             . ($p !== [] ? ' ' . implode(' ', $p) : ''));
 
-        $this->health = new VpnHealth($gluetun, $config, $translator, new ArrayAdapter(), $unifi, $deluge, $this->createMock(SabnzbdClient::class));
+        $this->health = new VpnHealth($gluetun, $config, $translator, new ArrayAdapter(), $unifi, $deluge, $this->createMock(SabnzbdClient::class), $qbittorrent);
         $health = $this->health;
         if ($healthThrows) {
             $health = $this->createMock(VpnHealth::class);
+            $health->method('isExpected')->willReturn(true);
             $health->method('check')->willThrowException(new \RuntimeException('cache down'));
         }
 
@@ -184,6 +194,87 @@ class VpnCardTest extends TestCase
 
         $this->assertSame('connected', $card['state']);
         $this->assertNull($card['leak']);
+    }
+
+    // ── Which clients ────────────────────────────────────────────────────────
+
+    /** Set to "No": outside the VPN on purpose, so its page says nothing about one. */
+    public function testAClientSetToNoHasNoCard(): void
+    {
+        $vpnCard = $this->make(self::UP, self::HOME_IP, settings: ['vpn_client_deluge' => 'no']);
+
+        $this->assertNull($vpnCard->build('deluge'));
+        $this->assertSame('connected', $vpnCard->build('qbittorrent')['state'], 'only that client');
+    }
+
+    public function testWithGluetunAQbittorrentLeakShowsOnItsCard(): void
+    {
+        $card = $this->make(self::UP, settings: ['qbittorrent_url' => 'http://qbt:8080'], qbt: ['ip' => self::HOME_IP, 'supported' => true, 'connected' => true])->build('qbittorrent');
+
+        $this->assertSame('leak', $card['state']);
+        $this->assertSame('vpn_card.leak_note_qbittorrent', $card['leak_text']);
+    }
+
+    // ── Without Gluetun ──────────────────────────────────────────────────────
+
+    private const DELUGE_YES = ['vpn_client_deluge' => 'yes'];
+
+    public function testNzbgetHasNoCardWithoutGluetun(): void
+    {
+        $this->assertNull($this->make(null, settings: ['vpn_client_nzbget' => 'yes', 'nzbget_url' => 'http://nzb:6789'])->build('nzbget'));
+    }
+
+    /** @return iterable<string, array{?string, array<string, ?string>}> */
+    public static function withoutGluetun(): iterable
+    {
+        yield 'clear'      => ['198.51.100.4', ['state' => 'clear', 'dot' => 'connected', 'text' => 'vpn_card.state_clear', 'hint' => '', 'public_ip' => '198.51.100.4', 'leak' => null]];
+        yield 'leak'       => [self::HOME_IP, ['state' => 'leak', 'dot' => 'disconnected', 'text' => 'vpn_card.leak_title', 'hint' => 'vpn_card.leak_detail_client Deluge', 'public_ip' => self::HOME_IP, 'leak' => 'leak_deluge']];
+        yield 'unverified' => [null, ['state' => 'unverified', 'dot' => 'unknown', 'text' => 'vpn_card.state_unverified', 'hint' => 'vpn_card.why_no_answer', 'public_ip' => null, 'leak' => null]];
+    }
+
+    /** @param array<string, ?string> $expected */
+    #[DataProvider('withoutGluetun')]
+    public function testStateWithoutGluetun(?string $delugeIp, array $expected): void
+    {
+        $card = $this->make(null, $delugeIp, settings: self::DELUGE_YES)->build('deluge', self::port(6881));
+
+        $this->assertEquals($expected, array_intersect_key($card, $expected));
+        $this->assertTrue($card['configured']);
+        $this->assertFalse($card['show_ports'], 'no forwarded port to compare with');
+        $this->assertFalse($card['show_provider']);
+        $this->assertNull($card['country']);
+    }
+
+    public function testWithoutGluetunARenderIsCheckingAndAsksNobody(): void
+    {
+        $card = $this->make(null, settings: self::DELUGE_YES)->build('deluge', null, true);
+
+        $this->assertSame('checking', $card['state']);
+        $this->assertNull($card['public_ip']);
+        $this->assertSame(0, $this->outsideCalls);
+    }
+
+    public function testWithoutGluetunAFailingCheckIsUnverified(): void
+    {
+        $card = $this->make(null, healthThrows: true, settings: self::DELUGE_YES)->build('deluge');
+
+        $this->assertSame('unverified', $card['state']);
+        $this->assertSame('vpn_card.refresh_failed', $card['hint']);
+    }
+
+    public function testTheBoundInterfaceIsShownWithoutGluetunOnly(): void
+    {
+        $yes  = ['qbittorrent_url' => 'http://qbt:8080', 'vpn_client_qbittorrent' => 'yes'];
+        $on   = static fn (?string $name): callable => static fn (): array => ['port' => 6881, 'interface' => $name];
+
+        $card = $this->make(null, settings: $yes)->build('qbittorrent', $on('wg0'));
+        $this->assertSame('wg0', $card['interface']);
+        $this->assertSame('vpn_card.bound_to wg0', $card['interface_text']);
+        $this->assertNull($this->make(null, settings: $yes)->build('qbittorrent', $on(null))['interface']);
+
+        $card = $this->make(self::UP, settings: $yes)->build('qbittorrent', $on('wg0'));
+        $this->assertNull($card['interface']);
+        $this->assertTrue($card['show_provider']);
     }
 
     // ── Ports ────────────────────────────────────────────────────────────────

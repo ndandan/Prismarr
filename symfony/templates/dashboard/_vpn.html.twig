@@ -1,12 +1,39 @@
-{# Fork: Gluetun VPN tile body, rendered by DashboardController::widgetVpn
-   into the card's [data-dash-body]. `v` is VpnHealth::check():
+{# Fork: VPN tile body, rendered by DashboardController::widgetVpn into the
+   card's [data-dash-body]. `why` / `why_home`: why a client, or everything,
+   could not be checked, in words. `v` is VpnHealth::check(); without Gluetun
+   it is only the leak check, one line per client. With Gluetun:
      state  up | degraded (VPN not running) | down (see vpn.error) | unverified (no IP yet) | leak
-     leak   true / false / null (can't tell: no UniFi, or no IP to compare)
+     leak   true / false / null (can't tell: no home IP, or no IP to compare)
    Styles: .vpn-tile-* in dashboard/index.html.twig. #}
 {% import '_gluetun_reason.html.twig' as gr %}
 {% import '_ip.html.twig' as ip %}
+{% set names = {gluetun: 'Gluetun', qbittorrent: 'qBittorrent', deluge: 'Deluge', sabnzbd: 'SABnzbd'} %}
 {% if v is null %}
-  <div class="text-center text-secondary py-3">{{ 'vpn_card.error_unreachable'|trans }}</div>
+  <div class="text-center text-secondary py-3">{{ has_gluetun ? 'vpn_card.error_unreachable'|trans : 'vpn_card.refresh_failed'|trans }}</div>
+{% elseif not v.gluetun %}
+  <div class="vpn-tile">
+    {% for who, address in v.ips %}
+      {% set leaking = who in v.leaks %}
+      {% set clear = who in v.checked and not leaking %}
+      <div class="vpn-tile-client">
+        <span class="vpn-tile-dot {{ leaking ? 'disconnected' : (clear ? 'connected' : 'unknown') }}" aria-hidden="true"></span>
+        <span class="vpn-tile-client-name">{{ names[who] }}</span>
+        <span class="vpn-tile-ip">{{ ip.secret(address) }}</span>
+        {% if leaking %}
+          <span class="vpn-tile-state is-bad">{{ 'vpn_card.leak_title'|trans }}</span>
+          <div class="vpn-tile-client-why is-leak" role="alert">{{ 'vpn_card.leak_detail_client'|trans({'{who}': names[who]}) }}</div>
+        {% elseif clear %}
+          <span class="vpn-tile-state is-ok">{{ 'vpn_card.state_clear'|trans }}</span>
+        {% else %}
+          <span class="vpn-tile-state">{{ 'vpn_card.state_unverified'|trans }}</span>
+          <div class="vpn-tile-client-why">{{ why[who] ?? '' }}</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+    {% if v.wan_ip is not null %}
+      <div class="vpn-tile-home">{{ 'vpn_card.home_ip'|trans }} {{ ip.secret(v.wan_ip) }}</div>
+    {% endif %}
+  </div>
 {% else %}
   {% set vpn = v.vpn %}
   {% set dot = v.state == 'up' ? 'connected' : ({degraded: 'degraded', unverified: 'unknown'}[v.state] ?? 'disconnected') %}
@@ -51,26 +78,25 @@
     {% if v.wan_ip is not null %}
       <div class="vpn-tile-home">{{ 'vpn_card.home_ip'|trans }} {{ ip.secret(v.wan_ip) }}</div>
     {% endif %}
-    {# Leak check: the home IP (UniFi) vs every outside view we can get. #}
+    {# Leak check: the home IP vs every outside view we can get. #}
     {% if v.leak is same as(true) %}
       {% for who in v.leaks %}
         <div class="vpn-tile-leak is-leak" role="alert">
           {% if who == 'deluge' %}{{ 'vpn_card.leak_detail_deluge'|trans }}
+          {% elseif who == 'qbittorrent' %}{{ 'vpn_card.leak_detail_qbittorrent'|trans }}
           {% elseif who == 'sabnzbd' %}{{ 'vpn_card.leak_detail_sabnzbd'|trans }}
           {% else %}{{ 'vpn_card.leak_detail_gluetun'|trans }}{% endif %}
         </div>
       {% endfor %}
     {% elseif v.leak is same as(false) %}
-      {% set names = {gluetun: 'Gluetun', deluge: 'Deluge', sabnzbd: 'SABnzbd'} %}
       {# Green only when everyone was compared. #}
       <div class="vpn-tile-leak {{ v.unchecked is empty ? 'is-ok' : 'is-unknown' }}">
         {{ 'vpn_card.leak_ok'|trans({'{who}': v.checked|map(w => names[w])|join(', ')}) }}
-        {% if v.unchecked is not empty %}{{ 'vpn_card.leak_unchecked'|trans({'{who}': v.unchecked|map(w => names[w])|join(', ')}) }}{% endif %}
+        {% if v.unchecked is not empty %}{{ 'vpn_card.leak_unchecked'|trans({'{who}': v.unchecked|map(w => names[w])|join(', ')}) }}
+          {% for text in why|filter((t, w) => w in v.unchecked)|reduce((all, t) => t in all ? all : all|merge([t]), []) %}{{ text }} {% endfor %}{% endif %}
       </div>
-    {% elseif v.wan_ip is not null and not v.wan_public %}
-      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_wan_private'|trans }}</div>
-    {% elseif v.wan_ip is null %}
-      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_unifi'|trans }}</div>
+    {% elseif why_home is not null %}
+      <div class="vpn-tile-leak is-unknown">{{ why_home }}</div>
     {% else %}
       <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_ip'|trans }}</div>
     {% endif %}

@@ -36,8 +36,11 @@ class QBittorrentVpnRenderTest extends WebTestCase
         'organization' => null, 'timezone' => null, 'forwarded_port' => null,
     ];
 
-    /** @param array<string, mixed>|null $summary null = Gluetun not configured */
-    private function boot(?array $summary): void
+    /**
+     * @param array<string, mixed>|null $summary null = Gluetun not configured
+     * @param array<string, string>     $settings
+     */
+    private function boot(?array $summary, array $settings = []): void
     {
         $this->client = static::createClient();
         static::getContainer()->get('cache.app')->clear();
@@ -56,6 +59,7 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $qbt->method('getCategories')->willReturn([]);
         $qbt->method('getTags')->willReturn([]);
         $qbt->method('getListenPort')->willReturn(6881);
+        $qbt->method('getBoundInterface')->willReturn('wg0');
         static::getContainer()->set(QBittorrentClient::class, $qbt);
 
         $gluetun = $this->createMock(GluetunClient::class);
@@ -74,6 +78,9 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $em->persist(new Setting('qbittorrent_user', 'admin'));
         if ($summary !== null) {
             $em->persist(new Setting('gluetun_url', 'http://gluetun.test:8000'));
+        }
+        foreach ($settings as $key => $value) {
+            $em->persist(new Setting($key, $value));
         }
         $em->flush();
 
@@ -94,6 +101,24 @@ class QBittorrentVpnRenderTest extends WebTestCase
     {
         yield 'english' => ['en'];
         yield 'french'  => ['fr'];
+    }
+
+    public function testTheCardWithoutGluetun(): void
+    {
+        $this->boot(null, ['vpn_client_qbittorrent' => 'yes']);
+
+        $this->client->request('GET', '/qbittorrent');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('#qbt-vpn-card[data-vpn-state="checking"]');
+        $this->assertSelectorTextSame('#qbt-vpn-bound', 'Bound to wg0');
+        foreach (['#qbt-vpn-provider', '#qbt-vpn-ports', '#qbt-vpn-loc'] as $id) {
+            $this->assertSelectorExists($id . '[hidden]');
+        }
+
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame('unverified', $data['state']);
+        $this->assertSame('Bound to wg0', $data['interface_text']);
     }
 
     #[DataProvider('locales')]

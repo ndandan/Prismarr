@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\QBittorrentClient;
 use App\Service\Media\UnifiClient;
 use App\Service\Media\Usenet\SabnzbdClient;
 use Psr\Cache\CacheItemPoolInterface;
@@ -12,27 +13,36 @@ use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Gluetun verdict for the health chip (topbar + dashboard health card) and
- * the dashboard VPN tile.
+ * VPN verdict for the health chip (topbar + dashboard health card) and the
+ * dashboard VPN tile: Gluetun's state, and a leak check that works with or
+ * without Gluetun.
  *
- *  - state:  up | degraded (Gluetun answers, VPN not running) | down
- *            (unreachable / login refused / HTTP error) | unverified (Gluetun
- *            answers but has no public IP yet) | leak
- *  - leak:   the home WAN IP (from UniFi) compared with every IP we can see
- *            from the outside: Gluetun's own, the one Deluge's peers see, and
- *            the one SABnzbd looks up from its own network. Gluetun's kill
- *            switch makes "Gluetun reports the home IP" rare; the common leak
- *            is a download client that isn't routed through Gluetun at all,
- *            which only the clients' own view reveals. null = can't tell: no
- *            UniFi, no IP to compare, or a home address the outside never sees
+ *  - state:  with Gluetun: up | degraded (Gluetun answers, VPN not running) |
+ *            down (unreachable / login refused / HTTP error) | unverified
+ *            (Gluetun answers but has no public IP yet) | leak
+ *            without: clear (not on the home IP) | unverified | leak
+ *  - leak:   the home WAN IP (from UniFi, or the optional online lookup)
+ *            compared with every IP we can see from the outside: Gluetun's
+ *            own, the one qBittorrent's and Deluge's peers see, and the one
+ *            SABnzbd looks up from its own network. Gluetun's kill switch
+ *            makes "Gluetun reports the home IP" rare; the common leak is a
+ *            download client that isn't routed through the VPN at all, which
+ *            only the clients' own view reveals. null = can't tell: no home
+ *            IP, no IP to compare, or a home address the outside never sees
  *            (private or CGNAT: a router behind another router). `checked` and
- *            `unchecked` say who was really compared.
+ *            `unchecked` say who was really compared, `why` says why a client
+ *            wasn't.
+ *
+ * Which clients count is the admin's choice (vpn_client_*): `yes`, `no`, or
+ * `auto` = only when Gluetun is set up, so nobody without a VPN is warned.
  *
  * The verdict is cached briefly (topbar + dashboard poll it); the clients'
  * IPs longer, since SABnzbd looks its address up from an outside server.
  *
- * @phpstan-type Verdict array{state: string, reason: ?string, http: ?int, latencyMs: ?int, vpn: array<mixed>,
- *                              wan_ip: ?string, leak: ?bool, deluge_ip: ?string, sabnzbd_ip: ?string,
+ * @phpstan-type Why 'no_home_ip'|'home_private'|'home_is_vpn'|'lookup_failed'|'old_home_ip'|'too_old'|'no_peer'|'offline'|'other_family'|'no_answer'
+ * @phpstan-type Home array{ip: ?string, known: ?string, why: Why|null, looked_up: bool}
+ * @phpstan-type Verdict array{gluetun: bool, state: string, reason: ?string, http: ?int, latencyMs: ?int, vpn: array<mixed>,
+ *                              wan_ip: ?string, leak: ?bool, ips: array<string, ?string>, why: array<string, Why>, why_home: Why|null,
  *                              deluge_port: ?int, port_sync: ?bool, wan_public: bool,
  *                              leaks: list<string>, checked: list<string>, unchecked: list<string>}
  */
@@ -49,6 +59,8 @@ class VpnHealth
     /** How long the last home address can still prove a leak while UniFi is silent. */
     private const LAST_WAN_TTL = 86400;
 
+    private const CLIENT_NAMES = ['qbittorrent' => 'qBittorrent', 'deluge' => 'Deluge', 'sabnzbd' => 'SABnzbd'];
+
     /** Chip colour: the VPN cards' teal. */
     private const COLOR = '#14b8a6';
 
@@ -60,25 +72,62 @@ class VpnHealth
         private readonly ?UnifiClient $unifi = null,
         private readonly ?DelugeClient $deluge = null,
         private readonly ?SabnzbdClient $sabnzbd = null,
+        private readonly ?QBittorrentClient $qbittorrent = null,
+        private readonly ?HomeIpLookup $homeIp = null,
     ) {}
 
-    public function isConfigured(): bool
+    public function hasGluetun(): bool
     {
         return ($this->config->get('gluetun_url') ?? '') !== '';
     }
 
+    /** Is there anything to say about a VPN: Gluetun, or a client expected behind one. */
+    public function isConfigured(): bool
+    {
+        if ($this->hasGluetun()) {
+            return true;
+        }
+        foreach (array_keys(self::CLIENT_NAMES) as $client) {
+            if ($this->isExpected($client)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Is this download client set up, and meant to be behind the VPN? */
+    public function isExpected(string $client): bool
+    {
+        $service = match ($client) {
+            'qbittorrent' => $this->qbittorrent,
+            'deluge'      => $this->deluge,
+            'sabnzbd'     => $this->sabnzbd,
+            default       => null,
+        };
+        if ($service === null || !$this->serviceConfigured($client)) {
+            return false;
+        }
+        return match ($this->config->get('vpn_client_' . $client)) {
+            'yes'   => true,
+            'no'    => false,
+            default => $this->hasGluetun(), // auto
+        };
+    }
+
     /**
-     * @return Verdict|null null when Gluetun is not configured
+     * @return Verdict|null null when there is no VPN to check, see isConfigured()
      */
     public function check(): ?array
     {
         if (!$this->isConfigured()) {
             return null;
         }
-        return $this->cache->get('vpn_health.verdict.' . $this->identity(), function (ItemInterface $item): array {
+        /** @var Verdict $verdict */
+        $verdict = $this->cache->get('vpn_health.verdict.' . $this->identity(), function (ItemInterface $item): array {
             $item->expiresAfter(self::VERDICT_TTL);
             return $this->compute();
         });
+        return $verdict;
     }
 
     /**
@@ -101,7 +150,7 @@ class VpnHealth
     }
 
     /**
-     * The Gluetun row for HealthService::chips(), or null when not configured.
+     * The VPN row for HealthService::chips(), or null when not configured.
      *
      * @return array{id: string, name: string, status: string, latencyMs: ?int, color: string, note: ?string,
      *               leak: bool, forwardedPort: ?int, portSync: ?bool}|null
@@ -114,9 +163,10 @@ class VpnHealth
         }
         $up = $v['state'] === 'up';
         return [
-            'id'        => 'gluetun',
-            'name'      => 'Gluetun',
+            'id'        => $v['gluetun'] ? 'gluetun' : 'vpn',
+            'name'      => $v['gluetun'] ? 'Gluetun' : 'VPN',
             'status'    => match ($v['state']) {
+                'clear'    => 'up',
                 'up'       => HealthService::classifyLatency($v['latencyMs'] ?? 0),
                 'degraded' => 'degraded',
                 'unverified' => 'unknown', // neutral: not counted, raises no alert
@@ -137,8 +187,7 @@ class VpnHealth
      * or Gluetun itself reporting the home IP (which affects every client
      * behind it). Null when there's none (or no verdict).
      *
-     * @param 'qbittorrent'|'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak
-     *                                                          applies (qBittorrent: not checked yet)
+     * @param 'qbittorrent'|'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak applies
      * @param Verdict|null $v from check() or cached()
      * @return array{reason: string, text: string, hint: string}|null
      */
@@ -155,7 +204,14 @@ class VpnHealth
         if ($reason === null) {
             return null;
         }
+        $who = self::CLIENT_NAMES[$client] ?? null;
+        if (!$v['gluetun'] && $who !== null) {
+            return ['reason' => $reason, 'text' => (string) $this->leakNote($reason),
+                    'hint' => $this->translator->trans('vpn_card.leak_detail_client', ['{who}' => $who])];
+        }
         return match ($reason) {
+            'leak_qbittorrent' => ['reason' => 'leak_qbittorrent', 'text' => $this->translator->trans('vpn_card.leak_note_qbittorrent'),
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_qbittorrent')],
             'leak_deluge'  => ['reason' => 'leak_deluge', 'text' => $this->translator->trans('vpn_card.leak_note_deluge'),
                                'hint' => $this->translator->trans('vpn_card.leak_detail_deluge')],
             'leak_sabnzbd' => ['reason' => 'leak_sabnzbd', 'text' => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
@@ -177,7 +233,7 @@ class VpnHealth
     public function diagnose(?array $overrides): array
     {
         $typedUrl = ($overrides['gluetun_url'] ?? '') !== '';
-        if (!$this->isConfigured() && !$typedUrl) {
+        if (!$this->hasGluetun() && !$typedUrl) {
             return ['ok' => false, 'category' => 'unconfigured', 'http' => null];
         }
         // Same SSRF guard as every other service's Test (HealthService::httpProbe):
@@ -214,14 +270,16 @@ class VpnHealth
     /**
      * Short reason for the chip (null when all is well).
      *
-     * @param array{reason: ?string, http: ?int, vpn: array<mixed>, leaks?: list<string>} $v
+     * @param Verdict $v
      */
     public function note(array $v): ?string
     {
         // Every client that leaks, not just the first one found.
-        $leaks = $v['leaks'] ?? [];
-        if (count($leaks) > 1) {
-            return implode(' · ', array_map(fn (string $who): string => (string) $this->note(['reason' => 'leak_' . $who, 'http' => null, 'vpn' => []]), $leaks));
+        if ($v['leaks'] !== []) {
+            return implode(' · ', array_filter(array_map(fn (string $who): ?string => $this->leakNote('leak_' . $who), $v['leaks'])));
+        }
+        if (!$v['gluetun']) {
+            return $this->noteWithoutGluetun($v);
         }
         return match ($v['reason']) {
             null                => null,
@@ -229,49 +287,125 @@ class VpnHealth
             'unreachable'       => $this->translator->trans('vpn_card.error_unreachable'),
             'vpn_stopped'       => $this->translator->trans('vpn_card.vpn_stopped', ['{status}' => (string) ($v['vpn']['status'] ?? '?')]),
             'unverified'        => $this->translator->trans('vpn_card.hint_unverified'),
-            'leak_gluetun'      => $this->translator->trans('vpn_card.leak_note_gluetun'),
-            'leak_deluge'       => $this->translator->trans('vpn_card.leak_note_deluge'),
-            'leak_sabnzbd'      => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
             default             => str_replace('__CODE__', (string) ($v['http'] ?? ''), $this->translator->trans('vpn_card.error_http')),
         };
     }
 
+    private function leakNote(string $reason): ?string
+    {
+        return match ($reason) {
+            'leak_gluetun'     => $this->translator->trans('vpn_card.leak_note_gluetun'),
+            'leak_qbittorrent' => $this->translator->trans('vpn_card.leak_note_qbittorrent'),
+            'leak_deluge'      => $this->translator->trans('vpn_card.leak_note_deluge'),
+            'leak_sabnzbd'     => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
+            default            => null,
+        };
+    }
+
+    /** @param Verdict $v */
+    private function noteWithoutGluetun(array $v): ?string
+    {
+        if ($v['state'] === 'clear') {
+            return $v['unchecked'] === [] ? null
+                : $this->translator->trans('vpn_card.leak_unchecked', ['{who}' => implode(', ', $this->names($v['unchecked']))]);
+        }
+        return implode(' ', array_unique(array_map($this->whyText(...), array_values($v['why'])))) ?: null;
+    }
+
+    /**
+     * Why a client could not be checked, in words.
+     *
+     * @param Why $why
+     */
+    public function whyText(string $why): string
+    {
+        return match ($why) {
+            'no_home_ip'   => $this->translator->trans('vpn_card.why_no_home_ip'),
+            'home_private' => $this->translator->trans('vpn_card.why_home_private'),
+            'home_is_vpn'  => $this->translator->trans('vpn_card.why_home_is_vpn'),
+            'lookup_failed' => $this->translator->trans('vpn_card.why_lookup_failed'),
+            'old_home_ip'  => $this->translator->trans('vpn_card.why_old_home_ip'),
+            'too_old'      => $this->translator->trans('vpn_card.why_too_old'),
+            'no_peer'      => $this->translator->trans('vpn_card.why_no_peer'),
+            'offline'      => $this->translator->trans('vpn_card.why_offline'),
+            'other_family' => $this->translator->trans('vpn_card.why_other_family'),
+            'no_answer'    => $this->translator->trans('vpn_card.why_no_answer'),
+        };
+    }
+
+    /**
+     * @param list<string> $clients
+     * @return list<string>
+     */
+    private function names(array $clients): array
+    {
+        return array_map(static fn (string $c): string => self::CLIENT_NAMES[$c] ?? 'Gluetun', $clients);
+    }
+
+    /** Every setting the verdict depends on: changing one must not show the old verdict. */
     private function identity(): string
     {
-        return hash('xxh128', (string) $this->config->get('gluetun_url'));
+        $values = [];
+        foreach (['gluetun_url', 'vpn_client_qbittorrent', 'vpn_client_deluge', 'vpn_client_sabnzbd', 'vpn_home_ip_lookup'] as $key) {
+            $values[] = (string) $this->config->get($key);
+        }
+        return hash('xxh128', implode("\n", $values));
     }
 
     /** @return Verdict */
     private function compute(): array
     {
-        $start = hrtime(true);
-        try {
-            $vpn = $this->gluetun->getSummary();
-        } catch (\Throwable) {
-            $vpn = ['ok' => false, 'error' => 'unreachable', 'http' => null];
+        $gluetun   = $this->hasGluetun();
+        $vpn       = [];
+        $latencyMs = null;
+        if ($gluetun) {
+            $start = hrtime(true);
+            try {
+                $vpn = $this->gluetun->getSummary();
+            } catch (\Throwable) {
+                $vpn = ['ok' => false, 'error' => 'unreachable', 'http' => null];
+            }
+            $latencyMs = (int) round((hrtime(true) - $start) / 1e6);
         }
-        $latencyMs = (int) round((hrtime(true) - $start) / 1e6);
+        $vpnIp = self::validIp($vpn['public_ip'] ?? null);
 
-        $wan       = $this->wanIp();
-        // UniFi silent: its last address can still show a leak, but no longer
-        // that there is none (it may have changed since).
-        $known     = $wan ?? $this->lastWanIp();
+        // With a `why`, `known` is an earlier home address: it can still show a
+        // leak, but no longer that there is none (it may have changed since).
+        $home    = $this->home($vpnIp);
+        $clients = $this->clientIps($home['known']);
+        if ($home['looked_up'] && $this->hasNewAddress($clients, $home['ip'])) {
+            // The lookup can be 15 minutes old, and the home address may have
+            // changed since: a client on the new one must not pass for a VPN.
+            $home    = $this->home($vpnIp, true);
+            $clients = $this->clientIps($home['known']);
+            $this->rememberAddresses($clients, $home['ip']);
+        }
+        ['ip' => $wan, 'known' => $known, 'why' => $whyHome] = $home;
         $wanPublic = $known !== null && self::isPublicIp($known);
-        $seen      = ['gluetun' => self::validIp($vpn['public_ip'] ?? null)] + $this->clientIps($known);
+        $previous  = $this->remembered('vpn_health.previous_home');
+        $seen      = ($gluetun ? ['gluetun' => ['ip' => $vpnIp, 'why' => null]] : []) + $clients;
 
         // Leak: any outside view of us that equals the home connection.
         $leaks = $checked = $unchecked = [];
-        if ($known !== null && $wanPublic) {
-            foreach ($seen as $who => $ip) {
-                $same = $ip === null ? null : self::sameConnection($ip, $known);
-                if ($same === null || ($wan === null && !$same)) {
-                    $unchecked[] = $who;
-                    continue;
-                }
+        /** @var array<string, Why> $why */
+        $why = [];
+        foreach ($seen as $who => ['ip' => $ip, 'why' => $whyClient]) {
+            $same = $ip === null || !$wanPublic ? null : self::sameConnection($ip, $known);
+            // Peers can go on naming the home address of before a change.
+            $old  = $ip !== null && $ip === $previous;
+            // An address that may be out of date proves a leak, not its absence.
+            if ($same === true || ($same === false && $whyHome === null && $whyClient === null && !$old)) {
                 $checked[] = $who;
                 if ($same) {
                     $leaks[] = $who;
                 }
+                continue;
+            }
+            if ($wanPublic) {
+                $unchecked[] = $who;
+            }
+            if ($who !== 'gluetun') {
+                $why[$who] = $whyClient ?? $whyHome ?? ($old ? 'old_home_ip' : 'other_family');
             }
         }
         // Gluetun on the home IP takes every client behind it along: one cause.
@@ -280,15 +414,20 @@ class VpnHealth
         }
         $leak = $leaks !== [] ? true : ($checked !== [] ? false : null);
 
-        [$state, $reason] = $leak === true ? ['leak', 'leak_' . $leaks[0]] : match (GluetunClient::stateOf($vpn)) {
-            'error'      => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
-            'stopped'    => ['degraded', 'vpn_stopped'],
-            'unverified' => ['unverified', 'unverified'],
-            'connected'  => ['up', null],
+        [$state, $reason] = match (true) {
+            $leak === true => ['leak', 'leak_' . $leaks[0]],
+            !$gluetun      => $leak === false ? ['clear', null] : ['unverified', 'unverified'],
+            default        => match (GluetunClient::stateOf($vpn)) {
+                'error'      => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
+                'stopped'    => ['degraded', 'vpn_stopped'],
+                'unverified' => ['unverified', 'unverified'],
+                'connected'  => ['up', null],
+            },
         };
 
+        // Only means something next to Gluetun's forwarded port.
         $delugePort = null;
-        if ($this->delugeConfigured()) {
+        if ($gluetun && $this->isExpected('deluge')) {
             try {
                 $delugePort = $this->deluge?->getListenPort();
             } catch (\Throwable) {
@@ -297,6 +436,7 @@ class VpnHealth
         $forwarded = $vpn['forwarded_port'] ?? null;
 
         return [
+            'gluetun'     => $gluetun,
             'state'       => $state,
             'reason'      => $reason,
             'http'        => is_int($vpn['http'] ?? null) ? $vpn['http'] : null,
@@ -304,35 +444,117 @@ class VpnHealth
             'vpn'         => $vpn,
             'wan_ip'      => $leak === true ? $known : $wan,
             'leak'        => $leak,
-            'wan_public'  => $wanPublic && ($wan !== null || $leak === true),
+            'wan_public'  => $wanPublic && ($whyHome === null || $leak === true),
             'leaks'       => $leaks,
             'checked'     => $checked,
             'unchecked'   => $unchecked,
-            'deluge_ip'   => $seen['deluge'] ?? null,
-            'sabnzbd_ip'  => $seen['sabnzbd'] ?? null,
+            'why'         => $why,
+            'why_home'    => $whyHome,
+            'ips'         => array_map(static fn (array $s): ?string => $s['ip'], array_diff_key($seen, ['gluetun' => true])),
             'deluge_port' => $delugePort,
             'port_sync'   => $forwarded !== null && $delugePort !== null ? $forwarded === $delugePort : null,
         ];
     }
 
+    /**
+     * The home address: UniFi's when it is a public one, otherwise the online
+     * lookup's. `known` is `ip`, or else the last one we had; `why` says why
+     * there is nothing current to compare with.
+     *
+     * @param bool $refresh don't settle for a looked-up address from the cache
+     * @return Home
+     */
+    private function home(?string $vpnIp, bool $refresh = false): array
+    {
+        $unifi = $this->unifiWanIp();
+        if ($unifi !== null && self::isPublicIp($unifi)) {
+            return $this->acceptHome('vpn_health.last_wan', $unifi, false);
+        }
+
+        $why = $unifi !== null ? 'home_private' : 'no_home_ip';
+        if ($this->homeIp?->isEnabled() === true) {
+            $why = 'lookup_failed';
+            try {
+                $ip = $refresh ? $this->homeIp->refresh($vpnIp) : $this->homeIp->get($vpnIp);
+            } catch (\Throwable) {
+                $ip = null;
+            }
+            if ($ip !== null && $ip === $vpnIp) {
+                // Prismarr itself is behind the VPN, so nothing looked up before counts either.
+                $why = 'home_is_vpn';
+                $this->cache->delete('vpn_health.last_lookup');
+                $this->cache->delete('vpn_health.previous_home');
+            } elseif ($ip !== null && self::isPublicIp($ip) && $this->isNotTheVpn($ip, $vpnIp)) {
+                return $this->acceptHome('vpn_health.last_lookup', $ip, true);
+            }
+        }
+        return ['ip' => $unifi, 'known' => $this->lastHomeIp() ?? $unifi, 'why' => $why, 'looked_up' => false];
+    }
+
+    /**
+     * Prismarr may be behind the VPN itself, so with Gluetun a looked-up
+     * address needs an IPv4 one from Gluetun to tell it from, or must have been
+     * told apart before.
+     */
+    private function isNotTheVpn(string $ip, ?string $vpnIp): bool
+    {
+        if (!$this->hasGluetun() || $this->remembered('vpn_health.last_lookup') === $ip) {
+            return true;
+        }
+        return $vpnIp !== null && self::sameConnection($ip, $vpnIp) === false;
+    }
+
+    /** @return Home */
+    private function acceptHome(string $lastKey, string $ip, bool $lookedUp): array
+    {
+        $last = $this->remembered($lastKey);
+        if ($last !== null && $last !== $ip) {
+            $this->remember('vpn_health.previous_home', $last, self::LAST_WAN_TTL);
+        }
+        $this->remember($lastKey, $ip, self::LAST_WAN_TTL);
+        return ['ip' => $ip, 'known' => $ip, 'why' => null, 'looked_up' => $lookedUp];
+    }
+
+    /**
+     * Does a client report an address other than home that no lookup has been
+     * made for yet?
+     *
+     * @param array<string, array{ip: ?string, why: Why|null}> $clients
+     */
+    private function hasNewAddress(array $clients, ?string $home): bool
+    {
+        foreach ($clients as $who => ['ip' => $ip]) {
+            if ($ip !== null && $ip !== $home && $this->remembered('vpn_health.looked_up_for.' . $who) !== $ip . ' ' . $home) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string, array{ip: ?string, why: Why|null}> $clients */
+    private function rememberAddresses(array $clients, ?string $home): void
+    {
+        foreach ($clients as $who => ['ip' => $ip]) {
+            if ($ip !== null && $home !== null) {
+                $this->remember('vpn_health.looked_up_for.' . $who, $ip . ' ' . $home, self::LAST_WAN_TTL);
+            }
+        }
+    }
+
     /** Home WAN IP from UniFi (null without UniFi, or when it doesn't say). */
-    private function wanIp(): ?string
+    private function unifiWanIp(): ?string
     {
         try {
-            $ip = $this->unifi?->overview()['wan']['ip'] ?? null;
+            return self::validIp($this->unifi?->overview()['wan']['ip'] ?? null);
         } catch (\Throwable) {
             return null;
         }
-        $ip = self::validIp($ip);
-        if ($ip !== null) {
-            $this->remember('vpn_health.last_wan', $ip, self::LAST_WAN_TTL);
-        }
-        return $ip;
     }
 
-    private function lastWanIp(): ?string
+    private function lastHomeIp(): ?string
     {
-        return $this->serviceConfigured('unifi') ? $this->remembered('vpn_health.last_wan') : null;
+        return ($this->serviceConfigured('unifi') ? $this->remembered('vpn_health.last_wan') : null)
+            ?? ($this->homeIp?->isEnabled() === true ? $this->remembered('vpn_health.last_lookup') : null);
     }
 
     private function remember(string $key, string $value, int $ttl): void
@@ -385,53 +607,76 @@ class VpnHealth
     }
 
     /**
-     * What each configured download client sees as its own address, null when
-     * it didn't say.
+     * What each client meant to be behind the VPN sees as its own address, or
+     * why it can't say (`offline` comes with its last one).
      *
-     * @return array<'deluge'|'sabnzbd', ?string>
+     * @return array<'qbittorrent'|'deluge'|'sabnzbd', array{ip: ?string, why: Why|null}>
      */
     private function clientIps(?string $wan): array
     {
         $ips = [];
-        if ($this->delugeConfigured()) {
-            $ips['deluge'] = $this->clientIp('deluge', fn (): ?string => $this->deluge?->getExternalIp(), $wan);
+        if ($this->isExpected('qbittorrent')) {
+            $ips['qbittorrent'] = $this->clientIp('qbittorrent', fn (): array => self::qbittorrentIp($this->qbittorrent?->getExternalAddress()), $wan);
         }
-        if ($this->sabnzbd !== null && $this->serviceConfigured('sabnzbd')) {
-            $ips['sabnzbd'] = $this->clientIp('sabnzbd', fn (): ?string => $this->sabnzbd->getPublicIp(), $wan);
+        if ($this->isExpected('deluge')) {
+            $ips['deluge'] = $this->clientIp('deluge', fn (): array => self::plainIp($this->deluge?->getExternalIp()), $wan);
+        }
+        if ($this->isExpected('sabnzbd')) {
+            $ips['sabnzbd'] = $this->clientIp('sabnzbd', fn (): array => self::plainIp($this->sabnzbd?->getPublicIp()), $wan);
         }
         return $ips;
     }
 
-    /** @param callable(): ?string $lookup */
-    private function clientIp(string $who, callable $lookup, ?string $wan): ?string
+    /** @return array{ip: ?string, why: Why|null} */
+    private static function plainIp(?string $ip): array
+    {
+        return ['ip' => $ip, 'why' => $ip === null ? 'no_answer' : null];
+    }
+
+    /**
+     * @param array{ip: ?string, supported: bool, connected: bool}|null $answer
+     * @return array{ip: ?string, why: Why|null}
+     */
+    private static function qbittorrentIp(?array $answer): array
+    {
+        return ['ip' => $answer['ip'] ?? null, 'why' => match (true) {
+            $answer === null       => 'no_answer',
+            !$answer['supported']  => 'too_old',
+            $answer['ip'] === null => 'no_peer',
+            !$answer['connected']  => 'offline',
+            default                => null,
+        }];
+    }
+
+    /**
+     * @param callable(): array{ip: ?string, why: Why|null} $lookup
+     * @return array{ip: ?string, why: Why|null}
+     */
+    private function clientIp(string $who, callable $lookup, ?string $wan): array
     {
         $lastKey = 'vpn_health.last_ip.' . $who;
         // Per home address: after a change, an older answer proves nothing.
-        $key = 'vpn_health.client_ip.' . $who . '.' . hash('xxh128', (string) $wan);
+        $key = 'vpn_health.client_ip.v2.' . $who . '.' . hash('xxh128', (string) $wan);
         $retry = $who === 'sabnzbd' ? self::SAB_IP_RETRY_TTL : self::CLIENT_IP_RETRY_TTL;
-        $ip = $this->cache->get($key, function (ItemInterface $item) use ($lookup, $lastKey, $retry): ?string {
+        /** @var array{ip: ?string, why: Why|null} $seen */
+        $seen = $this->cache->get($key, function (ItemInterface $item) use ($lookup, $lastKey, $retry): array {
             try {
-                $ip = $lookup();
+                $seen = $lookup();
             } catch (\Throwable) {
-                $ip = null;
+                $seen = ['ip' => null, 'why' => 'no_answer'];
             }
-            $item->expiresAfter($ip === null ? $retry : self::CLIENT_IP_TTL);
-            if ($ip !== null) {
-                $this->remember($lastKey, $ip, self::LAST_IP_TTL);
+            $item->expiresAfter($seen['why'] !== null ? $retry : self::CLIENT_IP_TTL);
+            if ($seen['ip'] !== null) {
+                $this->remember($lastKey, $seen['ip'], self::LAST_IP_TTL);
             }
-            return $ip;
+            return $seen;
         });
-        if ($ip !== null || $wan === null) {
-            return $ip;
+        if ($seen['ip'] !== null || $wan === null) {
+            return $seen;
         }
         // One lookup that failed is no proof that a leak is over.
         $last = $this->remembered($lastKey);
-        return $last === $wan ? $last : null;
-    }
-
-    private function delugeConfigured(): bool
-    {
-        return $this->deluge !== null && $this->serviceConfigured('deluge');
+        return $last === $wan ? ['ip' => $last, 'why' => null] : $seen;
     }
 
     /** Configured and not switched off in Settings (same rule as HealthService::isConfigured). */

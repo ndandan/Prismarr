@@ -80,10 +80,16 @@ class QBittorrentController extends AbstractController
         }
     }
 
-    /** @return callable(): array{port: ?int} */
+    /**
+     * With Gluetun the port matters, without it the interface: one request either way.
+     *
+     * @return callable(bool): array{port?: ?int, interface?: ?string}
+     */
     private function vpnInfo(): callable
     {
-        return fn (): array => ['port' => $this->qbt->getListenPort()];
+        return fn (bool $gluetun): array => $gluetun
+            ? ['port' => $this->qbt->getListenPort()]
+            : ['interface' => $this->qbt->getBoundInterface($this->qbt->getPreferences())];
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -117,7 +123,7 @@ class QBittorrentController extends AbstractController
             $this->logger->warning('QBittorrent index failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
 
-        // VPN card — null without Gluetun. Doesn't wait for the leak check (the page asks for it).
+        // VPN card — null when there is no VPN to show. Doesn't wait for the leak check (the page asks for it).
         $vpn = null;
         try {
             $vpn = $this->vpnCard->build('qbittorrent', $this->vpnInfo(), true);

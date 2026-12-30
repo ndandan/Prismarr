@@ -79,6 +79,9 @@ test('IP addresses stay hidden until asked for', async ({ page }) => {
   await eye.click();
   await expect(tile.getByText(HOME)).toBeVisible();
   await expect(eye).toHaveAccessibleName('Hide IP addresses');
+  // The button stays inside its own box, not over the text that follows.
+  const spill = await eye.evaluate((e) => e.getBoundingClientRect().right - e.closest('.ip-secret')!.getBoundingClientRect().right);
+  expect(spill).toBeLessThanOrEqual(1);
 
   // One choice for the whole app: kept across a Turbo visit and a reload.
   await viaTurbo(page, () => page.locator('a.nav-link[href="/unifi"]').first().click());

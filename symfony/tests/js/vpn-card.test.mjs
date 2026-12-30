@@ -52,6 +52,24 @@ const VPN = {
 };
 
 describe('VPN card', () => {
+  it('shows the client alone without Gluetun', async () => {
+    const { ctx, els } = load(json({ ...VPN, state: 'clear', country: null, organization: null, show_ports: false, show_provider: false, interface: 'wg0', interface_text: 'Bound to wg0' }));
+    ctx.vpnCardRefresh('qbt', '/x');
+    await flush();
+    assert.equal(els['qbt-vpn-provider'].hidden, true);
+    assert.equal(els['qbt-vpn-loc'].hidden, true);
+    assert.equal(els['qbt-vpn-bound'].hidden, false);
+    assert.equal(els['qbt-vpn-bound'].textContent, 'Bound to wg0');
+  });
+
+  it('shows the provider, and no interface, with Gluetun', async () => {
+    const { ctx, els } = load(json({ ...VPN, show_provider: true, interface: null, interface_text: null }));
+    ctx.vpnCardRefresh('qbt', '/x');
+    await flush();
+    assert.equal(els['qbt-vpn-provider'].hidden, false);
+    assert.equal(els['qbt-vpn-bound'].hidden, true);
+  });
+
   for (const prefix of ['qbt', 'deluge']) {
     it(`fills the ${prefix} card`, async () => {
       const { ctx, els, urls } = load(json(VPN));

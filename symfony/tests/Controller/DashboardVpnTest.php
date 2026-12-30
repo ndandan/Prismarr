@@ -35,8 +35,9 @@ class DashboardVpnTest extends AbstractWebTestCase
      * @param array<string, mixed>|null $summary  null = Gluetun not configured
      * @param string|null|false         $wanIp    false = UniFi not configured
      * @param string|null|false         $delugeIp false = Deluge not configured
+     * @param array<string, string>     $settings
      */
-    private function arrange(?array $summary, string|null|false $wanIp = self::HOME_IP, string|null|false $delugeIp = '192.208.14.180'): void
+    private function arrange(?array $summary, string|null|false $wanIp = self::HOME_IP, string|null|false $delugeIp = '192.208.14.180', array $settings = []): void
     {
         $em = $this->em();
         if ($summary !== null) {
@@ -48,6 +49,9 @@ class DashboardVpnTest extends AbstractWebTestCase
         }
         if ($delugeIp !== false) {
             $em->persist(new Setting('deluge_url', 'http://deluge.test:8112'));
+        }
+        foreach ($settings as $key => $value) {
+            $em->persist(new Setting($key, $value));
         }
         $em->flush();
 
@@ -115,6 +119,7 @@ class DashboardVpnTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSelectorNotExists('.vpn-tile-leak.is-ok');
         $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'not public');
+        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'home IP lookup');
         $this->assertSelectorTextSame('.vpn-tile-home .ip-real', '192.168.1.20');
         $this->assertNoLeakedKeys((string) $this->client->getResponse()->getContent());
     }
@@ -197,6 +202,85 @@ class DashboardVpnTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSelectorTextContains('.vpn-tile-state', 'Login refused');
         $this->assertStringContainsString('401', (string) $this->client->getCrawler()->filter('.vpn-tile-state')->attr('title'));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function noteColours(): iterable
+    {
+        yield 'a client not checked' => ['up', '--tblr-secondary'];
+        yield 'nobody knows'         => ['unknown', '--tblr-secondary'];
+        yield 'a leak'               => ['down', '--tblr-danger'];
+    }
+
+    #[DataProvider('noteColours')]
+    public function testOnlyAProblemHasARedNote(string $status, string $colour): void
+    {
+        $health = $this->createMock(HealthService::class);
+        $health->method('isConfigured')->willReturn(false);
+        $health->method('chips')->willReturn([['id' => 'vpn', 'name' => 'VPN', 'status' => $status, 'latencyMs' => null, 'color' => '#14b8a6', 'note' => 'A note']]);
+        static::getContainer()->set(HealthService::class, $health);
+
+        $this->client->request('GET', '/tableau-de-bord/widget/health');
+
+        $this->assertStringContainsString($colour, (string) $this->client->getCrawler()->filter('.service-chip-note')->attr('style'));
+    }
+
+    // ── Without Gluetun ─────────────────────────────────────────────────────
+
+    /** @return iterable<string, array{array<string, string>, bool}> */
+    public static function sectionWithoutGluetun(): iterable
+    {
+        yield 'automatic'  => [[], false];
+        yield 'Deluge yes' => [['vpn_client_deluge' => 'yes'], true];
+    }
+
+    /** @param array<string, string> $settings */
+    #[DataProvider('sectionWithoutGluetun')]
+    public function testSectionWithoutGluetun(array $settings, bool $shown): void
+    {
+        $this->arrange(null, settings: $settings);
+
+        $this->client->request('GET', '/tableau-de-bord');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount($shown ? 1 : 0, $this->client->getCrawler()->filter('[data-dash-widget="vpn"]'));
+    }
+
+    /** @return iterable<string, array{?string, string, string, string}> */
+    public static function clientLines(): iterable
+    {
+        yield 'clear'      => ['198.51.100.4', 'connected', 'Not using your home IP', ''];
+        yield 'leak'       => [self::HOME_IP, 'disconnected', 'Possible leak', 'Deluge uses your home IP'];
+        yield 'unverified' => [null, 'unknown', 'Unverified', 'The client did not give its address.'];
+    }
+
+    #[DataProvider('clientLines')]
+    public function testTileListsTheClientsWithoutGluetun(?string $delugeIp, string $dot, string $state, string $detail): void
+    {
+        $this->arrange(null, self::HOME_IP, $delugeIp, ['vpn_client_deluge' => 'yes']);
+
+        $this->client->request('GET', '/tableau-de-bord/widget/vpn');
+        $html = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNoLeakedKeys($html);
+        $this->assertSelectorCount(1, '.vpn-tile-client');
+        $this->assertSelectorTextContains('.vpn-tile-client', 'Deluge');
+        $this->assertSelectorExists('.vpn-tile-client .vpn-tile-dot.' . $dot);
+        $this->assertSelectorTextSame('.vpn-tile-client .ip-real', $delugeIp ?? '—');
+        $this->assertSelectorTextContains('.vpn-tile-client .vpn-tile-state', $state);
+        $this->assertSelectorTextSame('.vpn-tile-home .ip-real', self::HOME_IP);
+        $this->assertStringContainsString($detail, $html);
+        $this->assertStringNotContainsString('Gluetun', $html);
+    }
+
+    public function testTileSaysWhyAClientCouldNotBeChecked(): void
+    {
+        $this->arrange(self::SUMMARY, self::HOME_IP, null);
+
+        $this->client->request('GET', '/tableau-de-bord/widget/vpn');
+
+        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'The client did not give its address.');
     }
 
     public function testTileIsEmptyForNonAdmins(): void

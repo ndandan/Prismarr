@@ -182,7 +182,7 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
   } %}
 {% endif %}
 
-{# ─── Gluetun VPN strip (only with Gluetun configured; shown even when the
+{# ─── VPN strip (see VpnCard for when there is one; shown even when the
        client is unreachable, since a dead VPN is a common reason) ──────── #}
 {% if vpn ?? null %}
   {% import '_ip.html.twig' as ip %}
@@ -195,7 +195,7 @@ body[data-bs-theme="dark"] .usenet-tmini { background:rgba(255,255,255,.08); }
       <span id="usenet-vpn-loc"{% if not vpn.country %} hidden{% endif %}><span id="usenet-vpn-country">{{ vpn.country }}</span><span id="usenet-vpn-city">{{ vpn.city ? ' · ' ~ vpn.city : '' }}</span></span>
       {# Leak check: SABnzbd (or Gluetun itself) sees the home IP. #}
       <span class="usenet-vpn-error" id="usenet-vpn-leak" role="alert" title="{{ vpn.leak_hint ?? '' }}"{% if not vpn.leak %} hidden{% endif %}>{{ vpn.leak_text ?? '' }}</span>
-      <span class="ms-auto text-truncate" id="usenet-vpn-provider" title="{{ vpn.organization ?? '' }}" style="max-width:50%;">{{ vpn.organization ?? '—' }}</span>
+      <span class="ms-auto text-truncate" id="usenet-vpn-provider" title="{{ vpn.organization ?? '' }}" style="max-width:50%;"{% if not vpn.show_provider %} hidden{% endif %}>{{ vpn.organization ?? '—' }}</span>
     </div>
   </div>
 {% endif %}

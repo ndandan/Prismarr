@@ -145,6 +145,23 @@ describe('vpnAlerts', () => {
     assert.deepEqual(second.toasts, [{ msg: 'VPN down: Gluetun unreachable', type: 'danger' }]);
   });
 
+  it('announces a leak without Gluetun, also as the first thing it finds out', () => {
+    const alone = (over) => chip({ id: 'vpn', name: 'VPN', latencyMs: null, forwardedPort: null, portSync: null, ...over });
+    for (const before of ['up', 'unknown']) {
+      const { ctx, toasts } = load();
+      ctx.vpnAlerts([alone({ status: before })]);
+      ctx.vpnAlerts([alone({ status: 'down', leak: true, note: 'qBittorrent' })]);
+      assert.deepEqual(toasts, [{ msg: 'VPN leak: qBittorrent', type: 'danger' }], before);
+    }
+  });
+
+  it('never says the VPN is back without Gluetun: nobody knows that', () => {
+    const { ctx, toasts } = load();
+    ctx.vpnAlerts([chip({ id: 'vpn', status: 'down', leak: true, note: 'qBittorrent' })]);
+    ctx.vpnAlerts([chip({ id: 'vpn', status: 'up' })]);
+    assert.deepEqual(toasts, []);
+  });
+
   it('does nothing without a Gluetun chip (non-admin, or not configured)', () => {
     const { ctx, toasts, storage } = load();
     ctx.vpnAlerts([other]);
