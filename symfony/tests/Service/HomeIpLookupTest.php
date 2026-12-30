@@ -70,6 +70,19 @@ class HomeIpLookupTest extends TestCase
         $this->assertSame(1, $this->requests);
     }
 
+    /** Gluetun reconnected: an answer from before says nothing about now. */
+    public function testEachVpnAddressHasItsOwnAnswer(): void
+    {
+        $lookup = $this->lookup('203.0.113.50');
+        $lookup->get('192.0.2.1');
+        $lookup->get('192.0.2.2');
+        $lookup->get('192.0.2.1');
+        $this->assertSame(2, $this->requests);
+
+        $this->assertSame('203.0.113.50', $lookup->refresh('192.0.2.1'));
+        $this->assertSame(3, $this->requests);
+    }
+
     /** @return iterable<string, array{string|false, int}> */
     public static function failures(): iterable
     {

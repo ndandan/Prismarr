@@ -6247,7 +6247,6 @@ vpn_card:
   leak_ok: "Aucune fuite : {who} utilisent une autre IP que votre connexion."
   leak_no_ip: 'Vérification de fuite : aucune IP du VPN ou des clients à comparer pour le moment.'
   leak_unchecked: 'Non vérifié : {who}.'
-  leak_wan_private: "Vérification de fuite impossible : UniFi indique une adresse personnelle qui n'est pas publique (votre routeur est derrière un autre routeur, ou votre fournisseur partage ses adresses)."
   leak_note_qbittorrent: "Fuite : qBittorrent n'utilise pas le VPN"
   leak_detail_qbittorrent: "Les pairs de qBittorrent voient votre IP personnelle : son trafic ne passe pas par le VPN."
   leak_detail_client: "{who} utilise votre IP personnelle : son trafic ne passe pas par le VPN."
@@ -6255,6 +6254,8 @@ vpn_card:
   why_no_home_ip: "Prismarr ne connaît pas votre IP personnelle. Configurez UniFi, ou activez la recherche de l'IP du domicile dans Paramètres → Affichage."
   why_home_private: "UniFi indique une adresse personnelle qui n'est pas publique. Activez la recherche de l'IP du domicile dans Paramètres → Affichage."
   why_home_is_vpn: "La recherche de l'IP du domicile a trouvé l'adresse du VPN : Prismarr est donc probablement lui-même derrière le VPN. Désactivez cette recherche et utilisez UniFi."
+  why_lookup_failed: "La recherche de l'IP du domicile n'a donné aucune adresse utilisable. Configurer UniFi est plus fiable."
+  why_old_home_ip: "Le client indique encore votre ancienne adresse IP personnelle."
   why_too_old: "Nécessite qBittorrent 5.1 ou plus récent."
   why_no_peer: "Aucun pair n'a encore signalé d'adresse."
   why_offline: "qBittorrent est hors ligne : sa dernière adresse connue n'est peut-être plus à jour."

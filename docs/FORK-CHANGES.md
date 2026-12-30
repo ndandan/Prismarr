@@ -1691,11 +1691,15 @@ IP?" is the same for every VPN.
   (qBittorrent 5.1+). It is the last one a peer reported, kept while offline: then it can
   prove a leak, never its absence.
 - **`HomeIpLookup`** (`vpn_home_ip_lookup`, off by default): api.ipify.org, only when UniFi
-  gives no public address, kept 15 minutes (a failure 5). When it finds Gluetun's address,
-  Prismarr itself is behind the VPN: the address is not used, and is remembered as the VPN's
-  for 30 minutes so a Gluetun reconnect isn't taken for a leak. While Gluetun gives no
-  address, a looked-up one counts only if it was told apart before. Behind a VPN without
-  Gluetun this can't be detected, hence the help text.
+  gives no public address, kept 15 minutes (a failure 5) for one Gluetun address, so a
+  reconnect asks again. When it finds Gluetun's address, Prismarr itself is behind the VPN and
+  the address is not used; while Gluetun gives no IPv4 address, a looked-up one counts only if
+  it was told apart before. Two limits: with the lookup alone, Gluetun itself using the home
+  IP looks the same as Prismarr being behind it, so only UniFi can show that leak; and behind
+  a VPN without Gluetun it can't be detected at all, hence the help text.
+- **A changing home IP** is no VPN: the previous home address is kept for a day and a client
+  that still reports it is "Unverified", and before a client's new address counts as "not the
+  home IP" the lookup is made again.
 - **`VpnHealth`**: verdict keys `gluetun`, `ips`, `why`, `why_home`; without Gluetun the state
   is `clear`, `unverified` or `leak` and the chip id is `vpn`. `clear` means "not the home IP",
   not "on a VPN".

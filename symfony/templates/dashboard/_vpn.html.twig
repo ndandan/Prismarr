@@ -95,10 +95,8 @@
         {% if v.unchecked is not empty %}{{ 'vpn_card.leak_unchecked'|trans({'{who}': v.unchecked|map(w => names[w])|join(', ')}) }}
           {% for text in why|filter((t, w) => w in v.unchecked)|reduce((all, t) => t in all ? all : all|merge([t]), []) %}{{ text }} {% endfor %}{% endif %}
       </div>
-    {% elseif v.wan_ip is not null and not v.wan_public %}
-      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_wan_private'|trans }}</div>
-    {% elseif v.wan_ip is null %}
-      <div class="vpn-tile-leak is-unknown">{{ why_home ?? 'vpn_card.leak_no_ip'|trans }}</div>
+    {% elseif why_home is not null %}
+      <div class="vpn-tile-leak is-unknown">{{ why_home }}</div>
     {% else %}
       <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_ip'|trans }}</div>
     {% endif %}

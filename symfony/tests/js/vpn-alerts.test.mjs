@@ -155,6 +155,13 @@ describe('vpnAlerts', () => {
     }
   });
 
+  it('never says the VPN is back without Gluetun: nobody knows that', () => {
+    const { ctx, toasts } = load();
+    ctx.vpnAlerts([chip({ id: 'vpn', status: 'down', leak: true, note: 'qBittorrent' })]);
+    ctx.vpnAlerts([chip({ id: 'vpn', status: 'up' })]);
+    assert.deepEqual(toasts, []);
+  });
+
   it('does nothing without a Gluetun chip (non-admin, or not configured)', () => {
     const { ctx, toasts, storage } = load();
     ctx.vpnAlerts([other]);

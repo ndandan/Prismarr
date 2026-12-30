@@ -30,13 +30,18 @@ class HomeIpLookup
         return $this->config->get('vpn_home_ip_lookup') === '1';
     }
 
-    /** Null when switched off, or when the service gave no IPv4 address. */
-    public function get(): ?string
+    /**
+     * Null when switched off, or when the service gave no IPv4 address.
+     *
+     * @param ?string $vpnIp the VPN's address right now, if known: an answer from
+     *                       before it changed may be that VPN's old address
+     */
+    public function get(?string $vpnIp = null): ?string
     {
         if (!$this->isEnabled()) {
             return null;
         }
-        return $this->cache->get('vpn_health.home_ip_lookup', function (ItemInterface $item): ?string {
+        return $this->cache->get(self::key($vpnIp), function (ItemInterface $item): ?string {
             $res = $this->request();
             $ip  = $res['code'] === 200 && is_string($res['body']) ? trim($res['body']) : '';
             if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
@@ -48,6 +53,18 @@ class HomeIpLookup
             $item->expiresAfter(self::TTL);
             return $ip;
         });
+    }
+
+    /** Asks again now, for when an answer that may be 15 minutes old isn't enough. */
+    public function refresh(?string $vpnIp = null): ?string
+    {
+        $this->cache->delete(self::key($vpnIp));
+        return $this->get($vpnIp);
+    }
+
+    private static function key(?string $vpnIp): string
+    {
+        return 'vpn_health.home_ip_lookup.' . hash('xxh128', (string) $vpnIp);
     }
 
     /**

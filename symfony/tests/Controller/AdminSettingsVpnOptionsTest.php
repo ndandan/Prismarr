@@ -72,6 +72,14 @@ final class AdminSettingsVpnOptionsTest extends AbstractWebTestCase
         self::assertStringContainsString('api.ipify.org', $page->filter('.display-grid')->text(), 'says who is asked');
     }
 
+    /** It asks an outside service: always possible to turn off. */
+    public function testALookupThatIsOnIsAlwaysOffered(): void
+    {
+        $this->store([self::LOOKUP => '1']);
+
+        self::assertCount(1, $this->settingsPage()->filter('input[type="checkbox"][name="' . self::LOOKUP . '"][checked]'));
+    }
+
     public function testAChoiceIsSavedAndShownAgain(): void
     {
         $this->store(['qbittorrent_url' => 'http://qbt.test:8080']);

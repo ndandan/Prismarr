@@ -39,7 +39,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * The verdict is cached briefly (topbar + dashboard poll it); the clients'
  * IPs longer, since SABnzbd looks its address up from an outside server.
  *
- * @phpstan-type Why 'no_home_ip'|'home_private'|'home_is_vpn'|'too_old'|'no_peer'|'offline'|'other_family'|'no_answer'
+ * @phpstan-type Why 'no_home_ip'|'home_private'|'home_is_vpn'|'lookup_failed'|'old_home_ip'|'too_old'|'no_peer'|'offline'|'other_family'|'no_answer'
+ * @phpstan-type Home array{ip: ?string, known: ?string, why: Why|null, looked_up: bool}
  * @phpstan-type Verdict array{gluetun: bool, state: string, reason: ?string, http: ?int, latencyMs: ?int, vpn: array<mixed>,
  *                              wan_ip: ?string, leak: ?bool, ips: array<string, ?string>, why: array<string, Why>, why_home: Why|null,
  *                              deluge_port: ?int, port_sync: ?bool, wan_public: bool,
@@ -57,8 +58,6 @@ class VpnHealth
     private const SAB_IP_RETRY_TTL = 120;
     /** How long the last home address can still prove a leak while UniFi is silent. */
     private const LAST_WAN_TTL = 86400;
-    /** How long a looked-up address stays known as the VPN's: outlives HomeIpLookup's own cache. */
-    private const LOOKUP_IS_VPN_TTL = 1800;
 
     private const CLIENT_NAMES = ['qbittorrent' => 'qBittorrent', 'deluge' => 'Deluge', 'sabnzbd' => 'SABnzbd'];
 
@@ -324,6 +323,8 @@ class VpnHealth
             'no_home_ip'   => $this->translator->trans('vpn_card.why_no_home_ip'),
             'home_private' => $this->translator->trans('vpn_card.why_home_private'),
             'home_is_vpn'  => $this->translator->trans('vpn_card.why_home_is_vpn'),
+            'lookup_failed' => $this->translator->trans('vpn_card.why_lookup_failed'),
+            'old_home_ip'  => $this->translator->trans('vpn_card.why_old_home_ip'),
             'too_old'      => $this->translator->trans('vpn_card.why_too_old'),
             'no_peer'      => $this->translator->trans('vpn_card.why_no_peer'),
             'offline'      => $this->translator->trans('vpn_card.why_offline'),
@@ -370,9 +371,19 @@ class VpnHealth
 
         // With a `why`, `known` is an earlier home address: it can still show a
         // leak, but no longer that there is none (it may have changed since).
-        ['ip' => $wan, 'known' => $known, 'why' => $whyHome] = $this->home($vpnIp);
+        $home    = $this->home($vpnIp);
+        $clients = $this->clientIps($home['known']);
+        if ($home['looked_up'] && $this->hasNewAddress($clients, $home['ip'])) {
+            // The lookup can be 15 minutes old, and the home address may have
+            // changed since: a client on the new one must not pass for a VPN.
+            $home    = $this->home($vpnIp, true);
+            $clients = $this->clientIps($home['known']);
+            $this->rememberAddresses($clients, $home['ip']);
+        }
+        ['ip' => $wan, 'known' => $known, 'why' => $whyHome] = $home;
         $wanPublic = $known !== null && self::isPublicIp($known);
-        $seen      = ($gluetun ? ['gluetun' => ['ip' => $vpnIp, 'why' => null]] : []) + $this->clientIps($known);
+        $previous  = $this->remembered('vpn_health.previous_home');
+        $seen      = ($gluetun ? ['gluetun' => ['ip' => $vpnIp, 'why' => null]] : []) + $clients;
 
         // Leak: any outside view of us that equals the home connection.
         $leaks = $checked = $unchecked = [];
@@ -380,8 +391,10 @@ class VpnHealth
         $why = [];
         foreach ($seen as $who => ['ip' => $ip, 'why' => $whyClient]) {
             $same = $ip === null || !$wanPublic ? null : self::sameConnection($ip, $known);
+            // Peers can go on naming the home address of before a change.
+            $old  = $ip !== null && $ip === $previous;
             // An address that may be out of date proves a leak, not its absence.
-            if ($same === true || ($same === false && $whyHome === null && $whyClient === null)) {
+            if ($same === true || ($same === false && $whyHome === null && $whyClient === null && !$old)) {
                 $checked[] = $who;
                 if ($same) {
                     $leaks[] = $who;
@@ -392,7 +405,7 @@ class VpnHealth
                 $unchecked[] = $who;
             }
             if ($who !== 'gluetun') {
-                $why[$who] = $whyClient ?? $whyHome ?? 'other_family';
+                $why[$who] = $whyClient ?? $whyHome ?? ($old ? 'old_home_ip' : 'other_family');
             }
         }
         // Gluetun on the home IP takes every client behind it along: one cause.
@@ -448,42 +461,84 @@ class VpnHealth
      * lookup's. `known` is `ip`, or else the last one we had; `why` says why
      * there is nothing current to compare with.
      *
-     * @return array{ip: ?string, known: ?string, why: Why|null}
+     * @param bool $refresh don't settle for a looked-up address from the cache
+     * @return Home
      */
-    private function home(?string $vpnIp): array
+    private function home(?string $vpnIp, bool $refresh = false): array
     {
         $unifi = $this->unifiWanIp();
         if ($unifi !== null && self::isPublicIp($unifi)) {
-            $this->remember('vpn_health.last_wan', $unifi, self::LAST_WAN_TTL);
-            return ['ip' => $unifi, 'known' => $unifi, 'why' => null];
+            return $this->acceptHome('vpn_health.last_wan', $unifi, false);
         }
 
         $why = $unifi !== null ? 'home_private' : 'no_home_ip';
         if ($this->homeIp?->isEnabled() === true) {
+            $why = 'lookup_failed';
             try {
-                $ip = $this->homeIp->get();
+                $ip = $refresh ? $this->homeIp->refresh($vpnIp) : $this->homeIp->get($vpnIp);
             } catch (\Throwable) {
                 $ip = null;
             }
-            if ($ip !== null && self::isPublicIp($ip)) {
-                if ($ip === $vpnIp || $ip === $this->remembered('vpn_health.lookup_is_vpn')) {
-                    // Prismarr itself is behind the VPN. Remembered, because the
-                    // lookup is cached longer than Gluetun keeps an address.
-                    if ($ip === $vpnIp) {
-                        $this->remember('vpn_health.lookup_is_vpn', $ip, self::LOOKUP_IS_VPN_TTL);
-                    }
-                    if ($this->remembered('vpn_health.last_wan') === $ip) {
-                        $this->cache->delete('vpn_health.last_wan');
-                    }
-                    $why = 'home_is_vpn';
-                } elseif (!$this->hasGluetun() || $vpnIp !== null || $this->remembered('vpn_health.last_wan') === $ip) {
-                    $this->remember('vpn_health.last_wan', $ip, self::LAST_WAN_TTL);
-                    return ['ip' => $ip, 'known' => $ip, 'why' => null];
-                }
-                // Otherwise Gluetun gave no address to tell this one from.
+            if ($ip !== null && $ip === $vpnIp) {
+                // Prismarr itself is behind the VPN, so nothing looked up before counts either.
+                $why = 'home_is_vpn';
+                $this->cache->delete('vpn_health.last_lookup');
+                $this->cache->delete('vpn_health.previous_home');
+            } elseif ($ip !== null && self::isPublicIp($ip) && $this->isNotTheVpn($ip, $vpnIp)) {
+                return $this->acceptHome('vpn_health.last_lookup', $ip, true);
             }
         }
-        return ['ip' => $unifi, 'known' => $this->lastWanIp() ?? $unifi, 'why' => $why];
+        return ['ip' => $unifi, 'known' => $this->lastHomeIp() ?? $unifi, 'why' => $why, 'looked_up' => false];
+    }
+
+    /**
+     * Prismarr may be behind the VPN itself, so with Gluetun a looked-up
+     * address needs an IPv4 one from Gluetun to tell it from, or must have been
+     * told apart before.
+     */
+    private function isNotTheVpn(string $ip, ?string $vpnIp): bool
+    {
+        if (!$this->hasGluetun() || $this->remembered('vpn_health.last_lookup') === $ip) {
+            return true;
+        }
+        return $vpnIp !== null && self::sameConnection($ip, $vpnIp) === false;
+    }
+
+    /** @return Home */
+    private function acceptHome(string $lastKey, string $ip, bool $lookedUp): array
+    {
+        $last = $this->remembered($lastKey);
+        if ($last !== null && $last !== $ip) {
+            $this->remember('vpn_health.previous_home', $last, self::LAST_WAN_TTL);
+        }
+        $this->remember($lastKey, $ip, self::LAST_WAN_TTL);
+        return ['ip' => $ip, 'known' => $ip, 'why' => null, 'looked_up' => $lookedUp];
+    }
+
+    /**
+     * Does a client report an address other than home that no lookup has been
+     * made for yet?
+     *
+     * @param array<string, array{ip: ?string, why: Why|null}> $clients
+     */
+    private function hasNewAddress(array $clients, ?string $home): bool
+    {
+        foreach ($clients as $who => ['ip' => $ip]) {
+            if ($ip !== null && $ip !== $home && $this->remembered('vpn_health.looked_up_for.' . $who) !== $ip . ' ' . $home) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string, array{ip: ?string, why: Why|null}> $clients */
+    private function rememberAddresses(array $clients, ?string $home): void
+    {
+        foreach ($clients as $who => ['ip' => $ip]) {
+            if ($ip !== null && $home !== null) {
+                $this->remember('vpn_health.looked_up_for.' . $who, $ip . ' ' . $home, self::LAST_WAN_TTL);
+            }
+        }
     }
 
     /** Home WAN IP from UniFi (null without UniFi, or when it doesn't say). */
@@ -496,11 +551,10 @@ class VpnHealth
         }
     }
 
-    private function lastWanIp(): ?string
+    private function lastHomeIp(): ?string
     {
-        return $this->serviceConfigured('unifi') || $this->homeIp?->isEnabled() === true
-            ? $this->remembered('vpn_health.last_wan')
-            : null;
+        return ($this->serviceConfigured('unifi') ? $this->remembered('vpn_health.last_wan') : null)
+            ?? ($this->homeIp?->isEnabled() === true ? $this->remembered('vpn_health.last_lookup') : null);
     }
 
     private function remember(string $key, string $value, int $ttl): void

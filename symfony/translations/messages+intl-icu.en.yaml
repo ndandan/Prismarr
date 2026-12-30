@@ -6254,7 +6254,6 @@ vpn_card:
   leak_ok: 'No leak: {who} use a different IP than your home connection.'
   leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'
   leak_unchecked: 'Could not check: {who}.'
-  leak_wan_private: 'Leak check not possible: UniFi reports a home address that is not public (your router is behind another router, or your provider shares addresses).'
   leak_note_qbittorrent: 'Leak: qBittorrent is not using the VPN'
   leak_detail_qbittorrent: 'qBittorrent peers see your home IP: its traffic is not going through the VPN.'
   leak_detail_client: '{who} uses your home IP: its traffic is not going through the VPN.'
@@ -6262,6 +6261,8 @@ vpn_card:
   why_no_home_ip: 'Prismarr does not know your home IP. Set up UniFi, or turn on the home IP lookup in Settings → Display.'
   why_home_private: 'UniFi reports a home address that is not public. Turn on the home IP lookup in Settings → Display.'
   why_home_is_vpn: "The home IP lookup found the VPN's address, so Prismarr itself is probably behind the VPN. Turn the lookup off and use UniFi."
+  why_lookup_failed: "The home IP lookup gave no address Prismarr can use. Setting up UniFi is more reliable."
+  why_old_home_ip: "The client still reports your previous home IP address."
   why_too_old: 'Needs qBittorrent 5.1 or later.'
   why_no_peer: 'No peer has reported an address yet.'
   why_offline: 'qBittorrent is offline, so its last known address may be out of date.'

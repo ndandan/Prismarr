@@ -3579,7 +3579,8 @@
           toast(t('vpn.alert.leak', { NOTE: c.note || '' }), 'danger');
         } else if (!now.up && prev.up && !now.leak) {
           toast(c.note ? t('vpn.alert.down', { NOTE: c.note }) : t('vpn.alert.down_plain', {}), c.status === 'degraded' ? 'warning' : 'danger');
-        } else if (now.up && prev.up === false && !now.leak) {
+        } else if (now.up && prev.up === false && !now.leak && c.id === 'gluetun') {
+          // Without Gluetun, 'up' only means "not the home IP": no news about a VPN.
           toast(t('vpn.alert.up', {}), 'success');
         }
         if (port !== null && prev.port !== null && prev.port !== undefined && port !== prev.port) {

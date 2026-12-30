@@ -119,6 +119,7 @@ class DashboardVpnTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSelectorNotExists('.vpn-tile-leak.is-ok');
         $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'not public');
+        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'home IP lookup');
         $this->assertSelectorTextSame('.vpn-tile-home .ip-real', '192.168.1.20');
         $this->assertNoLeakedKeys((string) $this->client->getResponse()->getContent());
     }

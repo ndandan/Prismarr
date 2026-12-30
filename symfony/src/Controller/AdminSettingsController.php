@@ -1188,7 +1188,8 @@ class AdminSettingsController extends AbstractController
 
     /**
      * The VPN choices for the download clients that are set up, and the home IP
-     * lookup when there is at least one.
+     * lookup when there is at least one, or while it is on (it asks an outside
+     * service, so there must be a way to turn it off).
      *
      * @return array<string, array{label: string, type: string, default: string, options?: array<string|int, string>, help?: string, hidden?: bool}>
      */
@@ -1200,7 +1201,7 @@ class AdminSettingsController extends AbstractController
                 $out['vpn_client_' . $client] = self::VPN_OPTIONS['vpn_client_' . $client];
             }
         }
-        if ($out !== []) {
+        if ($out !== [] || $this->config->get('vpn_home_ip_lookup') === '1') {
             $out['vpn_home_ip_lookup'] = self::VPN_OPTIONS['vpn_home_ip_lookup'];
         }
         return $out;

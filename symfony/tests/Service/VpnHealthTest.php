@@ -13,6 +13,7 @@ use App\Service\VpnHealth;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -109,17 +110,28 @@ class VpnHealthTest extends TestCase
             $qbittorrent->method('getExternalAddress')->willReturn($qbt);
         }
 
-        $homeIp = $this->createMock(HomeIpLookup::class);
-        $homeIp->method('isEnabled')->willReturn($lookup !== false);
-        $homeIp->method('get')->willReturnCallback(function () use ($lookup): ?string {
+        // The real lookup with its own cache; only the outside request is replaced.
+        $cache ??= new ArrayAdapter();
+        $homeIp = new class($config, $cache, new NullLogger(), function () use ($lookup): string|false {
             $this->lookups++;
-            return $lookup === false ? null : $lookup;
-        });
+            return $lookup ?? false;
+        }) extends HomeIpLookup {
+            public function __construct(ConfigService $config, ArrayAdapter $cache, NullLogger $logger, private readonly \Closure $answer)
+            {
+                parent::__construct($config, $cache, $logger);
+            }
+
+            protected function request(): array
+            {
+                $body = ($this->answer)();
+                return ['body' => $body, 'code' => $body === false ? 0 : 200];
+            }
+        };
 
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(fn (string $id, array $p = []): string => $id . ($p !== [] ? json_encode($p) : ''));
 
-        return new VpnHealth($gluetun, $config, $translator, $cache ?? new ArrayAdapter(), $unifi, $deluge, $sab, $qbittorrent, $homeIp);
+        return new VpnHealth($gluetun, $config, $translator, $cache, $unifi, $deluge, $sab, $qbittorrent, $homeIp);
     }
 
     public function testNotConfiguredMeansNoVerdictAndNoChip(): void
@@ -623,9 +635,9 @@ class VpnHealthTest extends TestCase
     public static function noHomeIp(): iterable
     {
         yield 'neither'                    => [false, false, 'no_home_ip'];
-        yield 'both silent'                => [null, null, 'no_home_ip'];
+        yield 'both silent'                => [null, null, 'lookup_failed'];
         yield 'private, lookup off'        => ['192.168.1.20', false, 'home_private'];
-        yield 'private, lookup failing'    => ['192.168.1.20', null, 'home_private'];
+        yield 'private, lookup failing'    => ['192.168.1.20', null, 'lookup_failed'];
     }
 
     #[DataProvider('noHomeIp')]
@@ -649,10 +661,12 @@ class VpnHealthTest extends TestCase
         $this->assertNull($v['wan_ip']);
         $this->assertSame('home_is_vpn', $v['why']['deluge']);
 
-        // Gluetun reconnects with another address while the lookup is still cached.
+        // Gluetun reconnects with another address; Deluge's peers still name the old one.
         $this->expire($cache, 'vpn_health.verdict.');
         $new = ['public_ip' => '192.208.14.200'] + self::UP;
-        $this->assertNull($this->make($new, false, self::VPN_IP, lookup: self::VPN_IP, cache: $cache)->check()['leak']);
+        $v = $this->make($new, false, self::VPN_IP, lookup: '192.208.14.200', cache: $cache)->check();
+        $this->assertNull($v['leak']);
+        $this->assertSame('home_is_vpn', $v['why']['deluge']);
     }
 
     /**
@@ -672,6 +686,76 @@ class VpnHealthTest extends TestCase
         $this->assertTrue($this->make($refused, false, self::HOME_IP, lookup: self::HOME_IP, cache: $cache)->check()['leak']);
     }
 
+    /** Gluetun reports IPv6, the lookup is always IPv4: nobody can tell whether it is the VPN's. */
+    public function testALookupIsNotTheHomeIpWhileGluetunReportsIpv6(): void
+    {
+        $v6 = ['public_ip' => '2001:db8::77'] + self::UP;
+        $v  = $this->make($v6, false, self::VPN_IP, lookup: self::VPN_IP)->check();
+
+        $this->assertNull($v['leak']);
+        $this->assertSame('lookup_failed', $v['why']['deluge']);
+    }
+
+    /**
+     * Prismarr behind Gluetun. Its login is refused at first, then it comes back
+     * on another address while the lookup is still in the cache.
+     */
+    public function testALookupFromBeforeGluetunCouldBeReadIsAskedAgain(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->make(['ok' => false, 'error' => 'auth', 'http' => 401], false, self::VPN_IP, lookup: self::VPN_IP, cache: $cache)->check();
+
+        $back = ['public_ip' => '192.208.14.200'] + self::UP;
+        foreach ([$back, self::UP] as $gluetun) {
+            $this->expire($cache, 'vpn_health.verdict.');
+            $v = $this->make($gluetun, false, self::VPN_IP, lookup: $gluetun['public_ip'], cache: $cache)->check();
+            $this->assertNull($v['leak']);
+            $this->assertSame('home_is_vpn', $v['why_home']);
+        }
+    }
+
+    // ── The home IP changes ─────────────────────────────────────────────────
+
+    /** Peers can go on naming the old home address: that is no VPN. */
+    public function testTheOldHomeIpIsNotAVpn(): void
+    {
+        $cache = new ArrayAdapter();
+        $yes   = ['deluge' => 'yes'];
+        $this->assertTrue($this->make(null, self::HOME_IP, self::HOME_IP, cache: $cache, expect: $yes)->check()['leak']);
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $v = $this->make(null, '203.0.113.99', self::HOME_IP, cache: $cache, expect: $yes)->check();
+        $this->assertSame('unverified', $v['state']);
+        $this->assertSame('old_home_ip', $v['why']['deluge']);
+
+        $this->expire($cache, 'vpn_health.');
+        $this->assertSame('clear', $this->make(null, '203.0.113.99', '198.51.100.4', cache: $cache, expect: $yes)->check()['state']);
+    }
+
+    /** The looked-up address is kept for a while: before "not using your home IP", ask again. */
+    public function testALeakThatMovesWithTheHomeIpIsStillALeak(): void
+    {
+        $cache = new ArrayAdapter();
+        $yes   = ['deluge' => 'yes'];
+        $this->assertTrue($this->make(null, false, self::HOME_IP, lookup: self::HOME_IP, cache: $cache, expect: $yes)->check()['leak']);
+
+        $this->expire($cache, 'vpn_health.verdict.');
+        $this->expire($cache, 'vpn_health.client_ip.');
+        $v = $this->make(null, false, '203.0.113.99', lookup: '203.0.113.99', cache: $cache, expect: $yes)->check();
+        $this->assertTrue($v['leak']);
+        $this->assertSame('203.0.113.99', $v['wan_ip']);
+    }
+
+    public function testAnAddressIsOnlyLookedUpAgainOnce(): void
+    {
+        $cache = new ArrayAdapter();
+        for ($i = 0; $i < 3; $i++) {
+            $this->assertSame('clear', $this->make(null, false, '198.51.100.4', lookup: self::HOME_IP, cache: $cache, expect: ['deluge' => 'yes'])->check()['state']);
+            $this->expire($cache, 'vpn_health.verdict.');
+        }
+        $this->assertSame(2, $this->lookups, 'the lookup itself, and once more for this new client address');
+    }
+
     /** An address taken for the home one, then recognised as the VPN's, is forgotten. */
     public function testAnAddressRecognisedAsTheVpnIsForgotten(): void
     {
@@ -681,6 +765,7 @@ class VpnHealthTest extends TestCase
 
         foreach ([self::VPN_IP, null] as $lookup) {
             $this->expire($cache, 'vpn_health.verdict.');
+            $this->expire($cache, 'vpn_health.home_ip_lookup');
             $v = $this->make(self::UP, false, self::VPN_IP, lookup: $lookup, cache: $cache)->check();
             $this->assertNull($v['leak']);
         }
@@ -706,6 +791,7 @@ class VpnHealthTest extends TestCase
             $cache = new ArrayAdapter();
             $this->make(null, false, $delugeIp, lookup: self::HOME_IP, cache: $cache, expect: $yes)->check();
             $this->expire($cache, 'vpn_health.verdict.');
+            $this->expire($cache, 'vpn_health.home_ip_lookup');
 
             $v = $this->make(null, false, $delugeIp, lookup: null, cache: $cache, expect: $yes)->check();
             $this->assertSame($leak, $v['leak']);
