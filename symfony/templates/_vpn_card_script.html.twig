@@ -1,0 +1,92 @@
+{# Fork: refreshes the VPN card of the qBittorrent, Deluge and Usenet pages.
+   Include it before the page's own script, which keeps the timer handle:
+     window._prismarr…VpnTimer = window.prismarrVpnCard.start('deluge', BASE + '/api/vpn'); #}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  var VPN_CARD_I18N = {
+    unverified:     {{ 'vpn_card.state_unverified'|trans|json_encode|raw }},
+    refresh_failed: {{ 'vpn_card.refresh_failed'|trans|json_encode|raw }}
+  };
+
+  // ── VPN card ────────────────────────────────────────────────────────────
+  // Copies the fields of /api/vpn (VpnCard::build) into the card. The server
+  // decides the state and its wording. textContent / title only, never innerHTML.
+  function vpnCardFill(prefix, d) {
+    function el(id) { return document.getElementById(prefix + '-' + id); }
+    function blank(v) { return v === null || v === undefined || v === ''; }
+    function set(id, val, title) {
+      var e = el(id);
+      if (!e) return;
+      e.textContent = blank(val) ? '—' : String(val);
+      if (title !== undefined) e.title = title || '';
+    }
+    function hide(id, hidden) { var e = el(id); if (e) e.hidden = hidden; }
+
+    var card = el('vpn-card');
+    if (card) card.setAttribute('data-vpn-state', d.state);
+    var dot = el('vpn-dot');
+    if (dot) { dot.className = 'qbt-vpn-dot ' + d.dot; dot.title = d.hint || ''; }
+    set('vpn-state', d.text, d.hint);
+    set('vpn-ip', d.public_ip);
+    var ip = el('vpn-ip');
+    var secret = ip && ip.closest('.ip-secret');
+    if (secret) secret.classList.toggle('is-empty', blank(d.public_ip));
+    set('vpn-provider', d.organization, d.organization);
+    set('vpn-country', d.country);
+    var city = el('vpn-city');
+    if (city) city.textContent = blank(d.city) ? '' : ' · ' + d.city;
+    hide('vpn-loc', blank(d.country));
+    var leak = el('vpn-leak');
+    if (leak) {
+      leak.textContent = d.leak ? (d.leak_text || '') : '';
+      leak.title = d.leak ? (d.leak_hint || '') : '';
+      leak.hidden = !d.leak;
+    }
+    hide('vpn-ports', !d.show_ports);
+    set('vpn-port', d.forwarded_port);
+    set('client-port', d.client_port);
+    var sync = el('port-sync');
+    if (sync) {
+      sync.className = 'qbt-port-badge ' + d.sync_class;
+      sync.textContent = d.sync_text;
+      sync.title = d.sync_title || '';
+    }
+  }
+
+  // No usable answer: the last state is no longer known to be true. A leak
+  // stays on screen, since a failed check doesn't end it.
+  function vpnCardFailed(prefix) {
+    var card = document.getElementById(prefix + '-vpn-card');
+    if (card.getAttribute('data-vpn-state') === 'leak') return;
+    card.setAttribute('data-vpn-state', 'unverified');
+    var dot = document.getElementById(prefix + '-vpn-dot');
+    if (dot) { dot.className = 'qbt-vpn-dot unknown'; dot.title = VPN_CARD_I18N.refresh_failed; }
+    var state = document.getElementById(prefix + '-vpn-state');
+    if (state) { state.textContent = VPN_CARD_I18N.unverified; state.title = VPN_CARD_I18N.refresh_failed; }
+  }
+
+  function vpnCardRefresh(prefix, url) {
+    var card = document.getElementById(prefix + '-vpn-card');
+    if (!card || !card.isConnected) return;
+    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (d) {
+        if (!card.isConnected) return; // the page is gone (Turbo)
+        if (d && d.configured === false) return;
+        if (d && d.state) vpnCardFill(prefix, d); else vpnCardFailed(prefix);
+      });
+  }
+
+  // Asks at once when the page was drawn before the leak check answered,
+  // then every 30 s. Returns the timer, null without a card.
+  function vpnCardStart(prefix, url) {
+    var card = document.getElementById(prefix + '-vpn-card');
+    if (!card) return null;
+    if (card.getAttribute('data-vpn-state') === 'checking') vpnCardRefresh(prefix, url);
+    return setInterval(function () { vpnCardRefresh(prefix, url); }, 30000);
+  }
+
+  window.prismarrVpnCard = { start: vpnCardStart, refresh: vpnCardRefresh, fill: vpnCardFill };
+})();
+</script>

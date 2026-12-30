@@ -27,6 +27,9 @@ class DelugeVpnRenderTest extends WebTestCase
 {
     private KernelBrowser $client;
 
+    /** Calls the leak check makes: UniFi for the home IP, Deluge for the IP its peers see. */
+    private int $outsideCalls = 0;
+
     private const SUMMARY = [
         'ok' => true, 'status' => 'running', 'public_ip' => '203.0.113.7', 'country' => 'Netherlands',
         'city' => 'Amsterdam', 'region' => 'North Holland', 'organization' => 'Example <b>VPN</b>',
@@ -56,11 +59,17 @@ class DelugeVpnRenderTest extends WebTestCase
         $deluge->method('getStats')->willReturn([]);
         $deluge->method('getLabels')->willReturn([]);
         $deluge->method('getListenPort')->willReturn($delugePort);
-        $deluge->method('getExternalIp')->willReturn($externalIp);
+        $deluge->method('getExternalIp')->willReturnCallback(function () use ($externalIp): ?string {
+            $this->outsideCalls++;
+            return $externalIp;
+        });
         static::getContainer()->set(DelugeClient::class, $deluge);
 
         $unifi = $this->createMock(UnifiClient::class);
-        $unifi->method('overview')->willReturn($wanIp === null ? null : ['wan' => ['ip' => $wanIp]]);
+        $unifi->method('overview')->willReturnCallback(function () use ($wanIp): ?array {
+            $this->outsideCalls++;
+            return $wanIp === null ? null : ['wan' => ['ip' => $wanIp]];
+        });
         static::getContainer()->set(UnifiClient::class, $unifi);
 
         $gluetun = $this->createMock(GluetunClient::class);
@@ -113,6 +122,7 @@ class DelugeVpnRenderTest extends WebTestCase
     public function testCardRendersWithGluetunConfigured(string $locale): void
     {
         $this->boot(true);
+        $this->client->request('GET', '/deluge/api/vpn');
 
         $this->client->request('GET', '/deluge?_locale=' . $locale);
         $html = (string) $this->client->getResponse()->getContent();
@@ -124,7 +134,7 @@ class DelugeVpnRenderTest extends WebTestCase
         $this->assertSelectorExists('#deluge-vpn-card');
         $this->assertSelectorTextSame('#deluge-vpn-ip', '203.0.113.7');
         $this->assertSelectorTextSame('#deluge-vpn-port', '51413');
-        $this->assertSelectorTextSame('#deluge-listen-port', '6881');
+        $this->assertSelectorTextSame('#deluge-client-port', '6881');
         $this->assertSelectorExists('#deluge-vpn-dot.connected');
         $this->assertSelectorExists('#deluge-port-sync.desync');
         $title = (string) $this->client->getCrawler()->filter('#deluge-port-sync')->attr('title');
@@ -156,10 +166,9 @@ class DelugeVpnRenderTest extends WebTestCase
         }
         $crawler = $this->client->getCrawler();
         $this->assertSelectorExists('#deluge-vpn-dot.disconnected');
-        $this->assertNull($crawler->filter('#deluge-vpn-error')->attr('hidden'));
         $this->assertNotNull($crawler->filter('#deluge-vpn-loc')->attr('hidden'));
-        $this->assertSelectorTextSame('#deluge-vpn-error', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
-        $hint = (string) $crawler->filter('#deluge-vpn-error')->attr('title');
+        $this->assertSelectorTextSame('#deluge-vpn-state', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
+        $hint = (string) $crawler->filter('#deluge-vpn-state')->attr('title');
         $this->assertStringContainsString('401', $hint);
         $this->assertStringContainsString('/v1/publicip/ip', $hint);
         $this->assertSame($hint, $crawler->filter('#deluge-vpn-dot')->attr('title'));
@@ -177,18 +186,20 @@ class DelugeVpnRenderTest extends WebTestCase
         $this->client->request('GET', '/deluge');
 
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextSame('#deluge-vpn-error', 'Gluetun unreachable');
-        $this->assertStringContainsString('URL', (string) $this->client->getCrawler()->filter('#deluge-vpn-error')->attr('title'));
+        $this->assertSelectorTextSame('#deluge-vpn-state', 'Gluetun unreachable');
+        $this->assertStringContainsString('URL', (string) $this->client->getCrawler()->filter('#deluge-vpn-state')->attr('title'));
     }
 
-    public function testHealthyCardHidesTheReason(): void
+    public function testHealthyCardSaysConnected(): void
     {
         $this->boot(true);
+        $this->client->request('GET', '/deluge/api/vpn');
 
         $this->client->request('GET', '/deluge');
 
         $this->assertResponseIsSuccessful();
-        $this->assertNotNull($this->client->getCrawler()->filter('#deluge-vpn-error')->attr('hidden'));
+        $this->assertSelectorTextSame('#deluge-vpn-state', 'Connected');
+        $this->assertSelectorExists('.ip-secret:not(.is-empty) #deluge-vpn-ip');
         $this->assertNull($this->client->getCrawler()->filter('#deluge-vpn-loc')->attr('hidden'));
     }
 
@@ -197,6 +208,7 @@ class DelugeVpnRenderTest extends WebTestCase
     public function testDelugeLeakIsShownOnTheCard(string $locale): void
     {
         $this->boot(true, 51413, null, '198.51.100.9', '198.51.100.9');
+        $this->client->request('GET', '/deluge/api/vpn');
 
         $this->client->request('GET', '/deluge?_locale=' . $locale);
         $html = (string) $this->client->getResponse()->getContent();
@@ -208,13 +220,14 @@ class DelugeVpnRenderTest extends WebTestCase
         $crawler = $this->client->getCrawler();
         $this->assertNull($crawler->filter('#deluge-vpn-leak')->attr('hidden'));
         $this->assertSelectorTextContains('#deluge-vpn-leak', 'Deluge');
-        $this->assertStringContainsString('198.51.100.9', (string) $crawler->filter('#deluge-vpn-leak')->attr('title'));
+        $this->assertStringNotContainsString('198.51.100.9', $html, 'the home IP is not printed on this page');
         $this->assertSelectorExists('#deluge-vpn-dot.disconnected');
     }
 
     public function testNoLeakLineWhenDelugeUsesTheVpn(): void
     {
         $this->boot(true, 51413, null, '198.51.100.9', '203.0.113.7');
+        $this->client->request('GET', '/deluge/api/vpn');
 
         $this->client->request('GET', '/deluge');
 
@@ -256,12 +269,66 @@ class DelugeVpnRenderTest extends WebTestCase
         $this->assertStringNotContainsString('col-lg-3', $html, 'the three remaining cards keep their thirds');
     }
 
+    /** A leaking client on a cold cache: the render asks nobody, the refresh finds it. */
+    public function testRenderDoesNotRunTheLeakCheck(): void
+    {
+        $this->boot(true, 51413, null, '198.51.100.9', '198.51.100.9');
+
+        $this->client->request('GET', '/deluge');
+        $this->assertSelectorTextSame('#deluge-vpn-state', 'Checking…');
+        $this->assertSame(0, $this->outsideCalls);
+
+        $this->client->request('GET', '/deluge/api/vpn');
+        $this->assertSame('leak', json_decode((string) $this->client->getResponse()->getContent(), true)['state']);
+        $this->assertSame(2, $this->outsideCalls);
+    }
+
+    public function testPortsAreHiddenWithoutPortForwarding(): void
+    {
+        $this->boot(true, 6881, ['forwarded_port' => null] + self::SUMMARY);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertNotNull($this->client->getCrawler()->filter('#deluge-vpn-ports')->attr('hidden'));
+    }
+
+    /** Gluetun still answers with the VPN stopped: that used to stay green. */
+    public function testAStoppedVpnIsNotGreen(): void
+    {
+        $this->boot(true, 6881, ['status' => 'stopped', 'public_ip' => ''] + self::SUMMARY);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('#deluge-vpn-dot.connected');
+        $this->assertSelectorExists('#deluge-vpn-dot.warn');
+        $this->assertSelectorTextSame('#deluge-vpn-state', 'VPN not running (stopped)');
+
+        $this->client->request('GET', '/deluge/api/vpn');
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame('stopped', $data['state']);
+        $this->assertSame('warn', $data['dot']);
+    }
+
+    /** Page renders don't wait for the leak check: grey first, never green on a guess. */
+    public function testFirstRenderIsStillChecking(): void
+    {
+        $this->boot(true);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('#deluge-vpn-card[data-vpn-state="checking"]');
+        $this->assertSelectorExists('#deluge-vpn-dot.unknown');
+        $this->assertSelectorTextSame('#deluge-vpn-state', 'Checking…');
+    }
+
     public function testTurboCleanupClearsTheVpnPoller(): void
     {
         $base = (string) file_get_contents(__DIR__ . '/../../templates/base.html.twig');
         $page = (string) file_get_contents(__DIR__ . '/../../templates/deluge/index.html.twig');
 
         $this->assertStringContainsString("'_prismarrDelugeVpnTimer'", $base, 'turbo:before-render must clear the Deluge VPN poller');
-        $this->assertStringContainsString('window._prismarrDelugeVpnTimer = setInterval(refreshVpn', $page);
+        $this->assertStringContainsString('window._prismarrDelugeVpnTimer = window.prismarrVpnCard.start(', $page);
     }
 }

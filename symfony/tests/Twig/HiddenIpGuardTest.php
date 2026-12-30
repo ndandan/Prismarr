@@ -12,16 +12,13 @@ class HiddenIpGuardTest extends AbstractWebTestCase
 {
     private const TEMPLATE_ROOT = __DIR__ . '/../../templates/';
 
-    /** Pages not moved to the macro yet. */
-    private const PENDING = ['deluge/index.html.twig', 'qbittorrent/index.html.twig', 'usenet/index.html.twig'];
-
     public function testNoAddressIsPrintedOutsideTheMacro(): void
     {
         $offenders = [];
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(self::TEMPLATE_ROOT, \FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
             $relative = str_replace('\\', '/', substr($file->getPathname(), strlen(self::TEMPLATE_ROOT)));
-            if (!str_ends_with($relative, '.twig') || in_array($relative, self::PENDING, true)) {
+            if (!str_ends_with($relative, '.twig')) {
                 continue;
             }
             $src = (string) file_get_contents($file->getPathname());

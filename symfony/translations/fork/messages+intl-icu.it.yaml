@@ -456,6 +456,7 @@ vpn_card:
   state_connected: "Connessa"
   state_unverified: "Non verificata"
   checking: "Verifica in corso…"
+  refresh_failed: "Prismarr non ha potuto aggiornare lo stato della VPN."
   hint_unverified: "Gluetun risponde ma non fornisce ancora un indirizzo IP pubblico."
   leak_title: "Possibile fuga"
   leak_note_gluetun: "Fuga: Gluetun segnala il tuo IP di casa"
