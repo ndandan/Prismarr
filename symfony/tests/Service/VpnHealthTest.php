@@ -405,6 +405,32 @@ class VpnHealthTest extends TestCase
         $this->assertNull($this->make(null)->cached());
     }
 
+    /**
+     * CacheInterface::get() waits (up to 30 s, not under the CLI) for another
+     * request computing the same key, so a page render must not go through it.
+     */
+    public function testCachedNeverWaitsForARunningCheck(): void
+    {
+        $cache = new class extends ArrayAdapter {
+            public int $gets = 0;
+
+            public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
+            {
+                $this->gets++;
+                return parent::get($key, $callback, $beta, $metadata);
+            }
+        };
+        $vpn = $this->make(self::UP, cache: $cache);
+
+        $this->assertNull($vpn->cached());
+        $this->assertSame(0, $cache->gets);
+
+        $verdict = $vpn->check();
+        $gets    = $cache->gets;
+        $this->assertSame($verdict, $vpn->cached());
+        $this->assertSame($gets, $cache->gets);
+    }
+
     public function testChipShape(): void
     {
         $chip = $this->make(self::UP, false, null, 6881)->chip();

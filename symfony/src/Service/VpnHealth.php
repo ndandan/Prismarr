@@ -6,6 +6,7 @@ use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
 use App\Service\Media\UnifiClient;
 use App\Service\Media\Usenet\SabnzbdClient;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -83,19 +84,19 @@ class VpnHealth
     /**
      * The verdict if one is already cached, never computing it: for page
      * renders, which don't wait for the clients or an outside lookup.
+     * Read as a plain item: CacheInterface::get() would wait for another
+     * request that is computing it (LockRegistry, up to 30 s).
      *
      * @return Verdict|null
      */
     public function cached(): ?array
     {
-        if (!$this->isConfigured()) {
+        if (!$this->isConfigured() || !$this->cache instanceof CacheItemPoolInterface) {
             return null;
         }
+        $item = $this->cache->getItem('vpn_health.verdict.' . $this->identity());
         /** @var Verdict|null $verdict stored by check() */
-        $verdict = $this->cache->get('vpn_health.verdict.' . $this->identity(), static function (ItemInterface $item, bool &$save): ?array {
-            $save = false;
-            return null;
-        });
+        $verdict = $item->isHit() ? $item->get() : null;
         return $verdict;
     }
 

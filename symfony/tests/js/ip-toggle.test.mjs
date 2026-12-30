@@ -27,11 +27,12 @@ function load(localStorage) {
     },
     addEventListener: (type, fn) => listeners.push({ type, fn }),
   };
-  const window = {};
+  const onWindow = {};
+  const window = { addEventListener: (type, fn) => { onWindow[type] = fn; } };
   const ctx = runSlice('base.html.twig', '// ── Hidden IPs', 'initHiddenIps', { document, window, localStorage });
   ctx.initHiddenIps();
   const press = (hit = true) => listeners.forEach((l) => l.fn({ target: { closest: (s) => (hit && s === '[data-ip-toggle]' ? {} : null) } }));
-  return { ctx, attrs, listeners, press };
+  return { ctx, attrs, listeners, press, onWindow };
 }
 
 describe('hidden IPs', () => {
@@ -70,6 +71,32 @@ describe('hidden IPs', () => {
     press();
     assert.equal(attrs['data-show-ip'], '1');
     press();
+    assert.deepEqual(attrs, {});
+  });
+
+  it('follows the other open tabs', () => {
+    const storage = memoryStorage({ 'prismarr.showIp': '1' });
+    const { attrs, onWindow } = load(storage);
+    storage.removeItem('prismarr.showIp');
+    onWindow.storage({ key: 'something.else' });
+    assert.equal(attrs['data-show-ip'], '1');
+    onWindow.storage({ key: 'prismarr.showIp' });
+    assert.deepEqual(attrs, {}, 'hidden in another tab');
+    storage.setItem('prismarr.showIp', '1');
+    onWindow.storage({ key: 'prismarr.showIp' });
+    assert.equal(attrs['data-show-ip'], '1');
+    storage.removeItem('prismarr.showIp');
+    onWindow.storage({ key: null });
+    assert.deepEqual(attrs, {}, 'site data cleared');
+  });
+
+  it('catches up when the browser brings a page back', () => {
+    const storage = memoryStorage({ 'prismarr.showIp': '1' });
+    const { attrs, onWindow } = load(storage);
+    storage.removeItem('prismarr.showIp');
+    onWindow.pageshow({ persisted: false });
+    assert.equal(attrs['data-show-ip'], '1');
+    onWindow.pageshow({ persisted: true });
     assert.deepEqual(attrs, {});
   });
 

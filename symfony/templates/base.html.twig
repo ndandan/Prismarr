@@ -37,7 +37,15 @@
       window._prismarrIpToggleBound = true;
       var root = document.documentElement;
       var KEY = 'prismarr.showIp';
-      try { if (localStorage.getItem(KEY) === '1') root.setAttribute('data-show-ip', '1'); } catch (e) {}
+      function apply() {
+        try {
+          if (localStorage.getItem(KEY) === '1') root.setAttribute('data-show-ip', '1'); else root.removeAttribute('data-show-ip');
+        } catch (e) {}
+      }
+      apply();
+      // Hidden in one tab = hidden in all, and on a page the browser brings back.
+      window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) apply(); });
+      window.addEventListener('pageshow', function (e) { if (e.persisted) apply(); });
       document.addEventListener('click', function (e) {
         if (!e.target || !e.target.closest || !e.target.closest('[data-ip-toggle]')) return;
         var show = !root.hasAttribute('data-show-ip');

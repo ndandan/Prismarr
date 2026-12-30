@@ -1659,7 +1659,9 @@ green with the VPN stopped.
   scripts no longer decide anything. `/api/vpn` now has `client_port` instead of
   `qbt_port` / `deluge_port`.
 - **Page renders no longer run the leak check.** They use a cached verdict, or say
-  "Checking…" with a grey dot and ask `/api/vpn` at once. A failed refresh says
+  "Checking…" with a grey dot and ask `/api/vpn` at once. `VpnHealth::cached()` reads a plain
+  cache item: `CacheInterface::get()` waits for whoever is computing the key (not under the
+  CLI, so PHPUnit can't show it). A failed refresh says
   "Unverified"; a known leak stays on screen.
 - **The qBittorrent card is gone without Gluetun** (it was a red dot and a dash). The port
   block shows only with a forwarded port or a port error.
@@ -1667,7 +1669,8 @@ green with the VPN stopped.
   never news to `vpnAlerts()`, so a Gluetun restart raises no toast.
 - **Hidden IPs.** `_ip.html.twig`'s `secret()` macro masks the VPN IP on the four VPN views
   and the home IP on the VPN tile, the network tile and `/unifi`. One attribute on `<html>`
-  (`data-show-ip`, kept in `localStorage['prismarr.showIp']`) shows them all.
+  (`data-show-ip`, kept in `localStorage['prismarr.showIp']`) shows them all, in every open
+  tab. The UniFi device list no longer falls back to a gateway's public address.
   `HiddenIpGuardTest` fails on an IP printed any other way. Leak texts no longer contain
   an address. This is for screenshots and people looking on, not access control: the value
   is still in the page.

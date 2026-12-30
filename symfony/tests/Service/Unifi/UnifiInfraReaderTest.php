@@ -72,6 +72,21 @@ class UnifiInfraReaderTest extends TestCase
         $this->assertSame('192.0.2.20', $d[1]['ip']); // no lan_ip → unchanged
     }
 
+    /** Without `lan_ip`, a gateway's public address is the home IP: not shown in the inventory. */
+    public function testGatewayWithoutALanAddressHidesItsWanAddress(): void
+    {
+        [$reader] = $this->reader(['stat/device' => [
+            ['name' => 'GW', 'type' => 'ucg', 'state' => 1, 'ip' => '203.0.113.9'],
+            ['name' => 'GW CGNAT', 'type' => 'ucg', 'state' => 1, 'ip' => '100.72.1.9'],
+            ['name' => 'GW LAN', 'type' => 'ucg', 'state' => 1, 'ip' => '192.168.1.1'],
+        ]]);
+        $ips = array_column($reader->read()['devices'], 'ip', 'name');
+
+        $this->assertNull($ips['GW']);
+        $this->assertNull($ips['GW CGNAT']);
+        $this->assertSame('192.168.1.1', $ips['GW LAN']);
+    }
+
     public function testDevicesMappedAndSortedOfflineFirst(): void
     {
         [$reader] = $this->reader($this->all());
