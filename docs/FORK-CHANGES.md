@@ -1675,6 +1675,33 @@ green with the VPN stopped.
   an address. This is for screenshots and people looking on, not access control: the value
   is still in the page.
 
+### Leak check for any VPN (2026-12-29) — branch `feat/vpn-leak-check`
+
+Second half of the answer to upstream #166 / #167 (#167 needs a companion container for one
+provider). The leak check no longer needs Gluetun: the question "is this client on the home
+IP?" is the same for every VPN.
+
+- **Settings** `vpn_client_qbittorrent` / `_deluge` / `_sabnzbd`: `auto` (default: checked
+  only with Gluetun), `yes`, `no`. In `AdminSettingsController::VPN_OPTIONS`, shown with the
+  display preferences but kept by "Reset display preferences". Only clients that are set up
+  are shown, and a choice that isn't on the page is left alone when saving.
+- **Upgrade note:** qBittorrent is now checked too. Someone with Gluetun whose qBittorrent is
+  outside it on purpose gets a leak warning until they choose No.
+- **qBittorrent's address** is `last_external_address_v4` / `_v6` in `/api/v2/transfer/info`
+  (qBittorrent 5.1+). It is the last one a peer reported, kept while offline: then it can
+  prove a leak, never its absence.
+- **`HomeIpLookup`** (`vpn_home_ip_lookup`, off by default): api.ipify.org, only when UniFi
+  gives no public address, kept 15 minutes (a failure 5). When it finds Gluetun's address,
+  Prismarr itself is behind the VPN: the address is not used, and is remembered as the VPN's
+  for 30 minutes so a Gluetun reconnect isn't taken for a leak. While Gluetun gives no
+  address, a looked-up one counts only if it was told apart before. Behind a VPN without
+  Gluetun this can't be detected, hence the help text.
+- **`VpnHealth`**: verdict keys `gluetun`, `ips`, `why`, `why_home`; without Gluetun the state
+  is `clear`, `unverified` or `leak` and the chip id is `vpn`. `clear` means "not the home IP",
+  not "on a VPN".
+- **Cards and tile** without Gluetun show the client's own address, and for qBittorrent the
+  interface it is bound to. A client set to No has no VPN card.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)
