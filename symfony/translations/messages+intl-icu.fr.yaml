@@ -6245,7 +6245,6 @@ vpn_card:
   leak_detail_deluge: "Les pairs de Deluge voient votre IP personnelle : Deluge ne passe pas par Gluetun. Vérifiez que son conteneur utilise le réseau de Gluetun."
   leak_detail_sabnzbd: "SABnzbd voit votre IP personnelle : SABnzbd ne passe pas par Gluetun. Vérifiez que son conteneur utilise le réseau de Gluetun."
   leak_ok: "Aucune fuite : {who} utilisent une autre IP que votre connexion."
-  leak_no_unifi: "La vérification de fuite a besoin de votre IP personnelle : configurez UniFi dans les paramètres pour la comparer au VPN."
   leak_no_ip: 'Vérification de fuite : aucune IP du VPN ou des clients à comparer pour le moment.'
   leak_unchecked: 'Non vérifié : {who}.'
   leak_wan_private: "Vérification de fuite impossible : UniFi indique une adresse personnelle qui n'est pas publique (votre routeur est derrière un autre routeur, ou votre fournisseur partage ses adresses)."
@@ -6261,6 +6260,7 @@ vpn_card:
   why_offline: "qBittorrent est hors ligne : sa dernière adresse connue n'est peut-être plus à jour."
   why_other_family: "Les deux adresses ne peuvent pas être comparées (IPv4 et IPv6)."
   why_no_answer: "Le client n'a pas donné son adresse."
+  bound_to: "Lié à {name}"
   home_ip: "IP du domicile"
   show_ip: "Afficher les adresses IP"
   hide_ip: "Masquer les adresses IP"

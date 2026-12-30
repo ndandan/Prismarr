@@ -3531,15 +3531,15 @@
       }
 
       // ── VPN alerts (fork) ──────────────────────────────────────────────
-      // Toasts when the Gluetun chip changes between two polls: the VPN going
+      // Toasts when the VPN chip (Gluetun, or `vpn` without it) changes between two polls: the VPN going
       // down or stopping, a leak, the VPN coming back, a new forwarded port.
       // The last state lives in sessionStorage so a Turbo visit or a reload
       // doesn't re-announce it, and the first sighting is a silent baseline.
-      // Admin-only by construction: only admins get the Gluetun chip.
+      // Admin-only by construction: only admins get that chip.
       function vpnAlerts(chips) {
         var c = null;
         for (var i = 0; i < chips.length; i++) {
-          if (chips[i] && chips[i].id === 'gluetun') { c = chips[i]; break; }
+          if (chips[i] && (chips[i].id === 'gluetun' || chips[i].id === 'vpn')) { c = chips[i]; break; }
         }
         if (!c) return;
         // 'unknown' = nobody can tell (Gluetun restarting): never news, the last

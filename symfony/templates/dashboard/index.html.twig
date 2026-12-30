@@ -509,6 +509,12 @@
   .vpn-tile-state.is-bad { color: var(--tblr-danger); }
   .vpn-tile-ports { font-size: .75rem; color: var(--tblr-secondary); line-height: 1.5; }
   .vpn-tile-ports strong { color: var(--tblr-body-color); font-family: 'SF Mono', Menlo, monospace; }
+  .vpn-tile-client { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; font-size: .8rem; }
+  .vpn-tile-client + .vpn-tile-client { margin-top: .45rem; }
+  .vpn-tile-client .vpn-tile-ip { font-size: .85rem; }
+  .vpn-tile-client-name { font-weight: 600; min-width: 6rem; }
+  .vpn-tile-client-why { flex-basis: 100%; font-size: .75rem; color: var(--tblr-secondary); }
+  .vpn-tile-client-why.is-leak { color: var(--tblr-danger); font-weight: 600; }
   .vpn-tile-home { margin-top: .6rem; font-size: .75rem; color: var(--tblr-secondary); }
   .vpn-tile-leak { margin-top: .6rem; font-size: .78rem; padding: .35rem .6rem; border-radius: 6px; }
   .vpn-tile-leak.is-ok { background: rgba(20,184,166,.1); color: var(--tblr-body-color); }

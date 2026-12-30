@@ -41,7 +41,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * @phpstan-type Why 'no_home_ip'|'home_private'|'home_is_vpn'|'too_old'|'no_peer'|'offline'|'other_family'|'no_answer'
  * @phpstan-type Verdict array{gluetun: bool, state: string, reason: ?string, http: ?int, latencyMs: ?int, vpn: array<mixed>,
- *                              wan_ip: ?string, leak: ?bool, ips: array<string, ?string>, why: array<string, Why>,
+ *                              wan_ip: ?string, leak: ?bool, ips: array<string, ?string>, why: array<string, Why>, why_home: Why|null,
  *                              deluge_port: ?int, port_sync: ?bool, wan_public: bool,
  *                              leaks: list<string>, checked: list<string>, unchecked: list<string>}
  */
@@ -436,6 +436,7 @@ class VpnHealth
             'checked'     => $checked,
             'unchecked'   => $unchecked,
             'why'         => $why,
+            'why_home'    => $whyHome,
             'ips'         => array_map(static fn (array $s): ?string => $s['ip'], array_diff_key($seen, ['gluetun' => true])),
             'deluge_port' => $delugePort,
             'port_sync'   => $forwarded !== null && $delugePort !== null ? $forwarded === $delugePort : null,

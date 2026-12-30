@@ -352,7 +352,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
 </div>
 
 {# ══════════════════════════════════════════════════════════════════════════
-   Stats cards — row 2: totals + VPN (only with Gluetun configured) + Session
+   Stats cards — row 2: totals + VPN (when there is one to show, see VpnCard) + Session
    ══════════════════════════════════════════════════════════════════════════ #}
 {# Four cards only from xl: at lg the VPN card (IP + ports side by side) clipped its IP. #}
 {% set stat_col = (vpn ?? null) is not null ? 'col-lg-6 col-xl-3' : 'col-lg-4' %}

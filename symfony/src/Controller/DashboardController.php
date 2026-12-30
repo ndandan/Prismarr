@@ -481,9 +481,9 @@ class DashboardController extends AbstractController implements ResetInterface
     }
 
     /**
-     * Async fragment — Gluetun VPN tile: status, VPN IP and location, the
-     * forwarded port and Deluge's port check, and the leak check (home WAN IP
-     * from UniFi vs what Gluetun, Deluge and SABnzbd see). Admin-only like the
+     * Async fragment — VPN tile: with Gluetun its status, VPN IP and location,
+     * the forwarded port and Deluge's port check; without it one line per
+     * client expected behind a VPN; and the leak check (see VpnHealth). Admin-only like the
      * network widget (it shows the home IP); empty body → hidden client-side.
      */
     #[Route('/tableau-de-bord/widget/vpn', name: 'app_dashboard_widget_vpn')]
@@ -501,7 +501,13 @@ class DashboardController extends AbstractController implements ResetInterface
             $this->logger->warning('Dashboard VPN tile failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
 
-        return $this->render('dashboard/_vpn.html.twig', ['v' => $v]);
+        return $this->render('dashboard/_vpn.html.twig', [
+            'v'   => $v,
+            // client => why it could not be checked, in words
+            'why' => array_map($this->vpnHealth->whyText(...), $v['why'] ?? []),
+            'why_home' => ($v['why_home'] ?? null) === null ? null : $this->vpnHealth->whyText($v['why_home']),
+            'has_gluetun' => $this->vpnHealth->hasGluetun(),
+        ]);
     }
 
     /**

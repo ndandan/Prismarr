@@ -16,6 +16,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *   checking  connected, but the leak check hasn't answered yet (page renders
  *             don't wait for it)
  *
+ * Without Gluetun, a client expected behind a VPN (Settings → Display) gets a
+ * card about itself only: `leak`, `clear` (not on the home IP), `unverified`
+ * or `checking`, with its own outside address.
+ *
  * @phpstan-import-type Verdict from VpnHealth
  * @phpstan-type Client 'qbittorrent'|'deluge'|'sabnzbd'|'nzbget'
  */
@@ -34,14 +38,20 @@ class VpnCard
      * admin sees why instead of a card that silently vanished.
      *
      * @param Client $client
-     * @param (callable(): array{port?: ?int})|null $clientInfo asked once; a throw means "unknown"
+     * @param (callable(bool): array{port?: ?int, interface?: ?string})|null $clientInfo asked once, with "is there a Gluetun?";
+     *                                                                                    a throw means "unknown"
      * @param bool $cachedOnly page renders pass true: the leak verdict is used only when already cached
      * @return array<string, mixed>|null null = no card on this page
      */
     public function build(string $client, ?callable $clientInfo = null, bool $cachedOnly = false): ?array
     {
         if (($this->config->get('gluetun_url') ?? '') === '') {
-            return null;
+            return $this->vpnHealth?->isExpected($client) === true
+                ? $this->withoutGluetun($this->vpnHealth, $client, $clientInfo, $cachedOnly)
+                : null;
+        }
+        if ($this->config->get('vpn_client_' . $client) === 'no') {
+            return null; // outside the VPN on purpose
         }
         $vpn   = $this->gluetun->getSummary();
         $state = GluetunClient::stateOf($vpn);
@@ -67,7 +77,62 @@ class VpnCard
             'leak'         => $leak['reason'] ?? null,
             'leak_text'    => $leak['text'] ?? null,
             'leak_hint'    => $leak['hint'] ?? null,
-        ] + $this->label($state, $vpn, $leak['hint'] ?? '') + $this->ports($client, $vpn, $clientInfo);
+            'show_provider'  => true,
+            'interface'      => null,
+            'interface_text' => null,
+        ] + $this->label($state, $vpn, $leak['hint'] ?? '') + $this->ports($client, $vpn, $this->info($client, $clientInfo, true));
+    }
+
+    /**
+     * @param Client $client
+     * @param (callable(bool): array{port?: ?int, interface?: ?string})|null $clientInfo
+     * @return array<string, mixed>
+     */
+    private function withoutGluetun(VpnHealth $health, string $client, ?callable $clientInfo, bool $cachedOnly): array
+    {
+        $verdict = $this->verdict($cachedOnly);
+        $leak    = $health->leakFor($client, $verdict);
+        [$state, $hint] = match (true) {
+            $leak !== null                                => ['leak', $leak['hint']],
+            $verdict === null && $cachedOnly              => ['checking', ''],
+            $verdict === null                             => ['unverified', $this->translator->trans('vpn_card.refresh_failed')],
+            in_array($client, $verdict['checked'], true)  => ['clear', ''],
+            default                                       => ['unverified', $health->whyText($verdict['why'][$client] ?? 'no_answer')],
+        };
+        $interface = $this->info($client, $clientInfo, false)['interface'] ?? null;
+
+        return [
+            'configured'     => true,
+            'public_ip'      => $verdict['ips'][$client] ?? null,
+            'country'        => null,
+            'city'           => null,
+            'organization'   => null,
+            'leak'           => $leak['reason'] ?? null,
+            'leak_text'      => $leak['text'] ?? null,
+            'leak_hint'      => $leak['hint'] ?? null,
+            'show_provider'  => false,
+            'interface'      => $interface,
+            'interface_text' => $interface === null ? null : $this->translator->trans('vpn_card.bound_to', ['{name}' => $interface]),
+            'hint'           => $hint,
+        ] + $this->label($state, [], $hint) + $this->ports($client, [], []);
+    }
+
+    /**
+     * @param Client $client
+     * @param (callable(bool): array{port?: ?int, interface?: ?string})|null $clientInfo
+     * @return array{port?: ?int, interface?: ?string}
+     */
+    private function info(string $client, ?callable $clientInfo, bool $gluetun): array
+    {
+        if ($clientInfo === null) {
+            return [];
+        }
+        try {
+            return $clientInfo($gluetun);
+        } catch (\Throwable $e) {
+            $this->logger->warning('VPN card: client details unavailable', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
+            return [];
+        }
     }
 
     /** @return Verdict|null */
@@ -82,7 +147,7 @@ class VpnCard
     }
 
     /**
-     * @param 'error'|'stopped'|'unverified'|'connected'|'checking'|'leak' $state
+     * @param 'error'|'stopped'|'unverified'|'connected'|'checking'|'leak'|'clear' $state
      * @param array<mixed> $vpn
      * @return array{state: string, dot: string, text: string, hint: string}
      */
@@ -100,6 +165,7 @@ class VpnCard
             'unverified' => ['unknown', $t->trans('vpn_card.state_unverified'), $t->trans('vpn_card.hint_unverified')],
             'checking'   => ['unknown', $t->trans('vpn_card.checking'), ''],
             'leak'       => ['disconnected', $t->trans('vpn_card.leak_title'), $leakHint],
+            'clear'      => ['connected', $t->trans('vpn_card.state_clear'), ''],
             'connected'  => ['connected', $t->trans('vpn_card.state_connected'), $t->trans('vpn_card.connected')],
         };
         return ['state' => $state, 'dot' => $dot, 'text' => $text, 'hint' => $hint];
@@ -111,22 +177,15 @@ class VpnCard
      *
      * @param Client $client
      * @param array<mixed> $vpn
-     * @param (callable(): array{port?: ?int})|null $clientInfo
+     * @param array{port?: ?int, interface?: ?string} $info
      * @return array<string, mixed>
      */
-    private function ports(string $client, array $vpn, ?callable $clientInfo): array
+    private function ports(string $client, array $vpn, array $info): array
     {
         $torrent   = $client === 'qbittorrent' || $client === 'deluge';
         $forwarded = $vpn['forwarded_port'] ?? null;
         $error     = $vpn['port_error'] ?? null;
-        $port      = null;
-        if ($clientInfo !== null) {
-            try {
-                $port = $clientInfo()['port'] ?? null;
-            } catch (\Throwable $e) {
-                $this->logger->warning('Listen port unavailable', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
-            }
-        }
+        $port      = $info['port'] ?? null;
         $show = $torrent && ($forwarded !== null || $error !== null);
         $sync = $forwarded !== null && $port !== null ? $forwarded === $port : null;
 

@@ -28,6 +28,7 @@
       unraid:      '#f15a2c',
       unifi:       '#006fff',
       gluetun:     '#14b8a6',
+      vpn:         '#14b8a6',
     } %}
     {# Services whose logo is shown in the chip (public/img/services/<id>.svg). #}
     {% set service_logos = ['radarr', 'sonarr', 'prowlarr', 'jellyseerr', 'qbittorrent', 'deluge', 'transmission', 'sabnzbd', 'nzbget', 'tmdb', 'tautulli', 'tracearr', 'emby', 'bazarr', 'houndarr', 'unraid', 'unifi', 'gluetun'] %}
@@ -51,7 +52,7 @@
           </div>
           {# Fork: why the chip is red (Gluetun: login refused, VPN stopped, leak). #}
           {% if chip.note ?? null %}
-            <div class="service-chip-state service-chip-note" style="color: var({{ chip.status == 'unknown' ? '--tblr-secondary' : '--tblr-danger' }});">{{ chip.note }}</div>
+            <div class="service-chip-state service-chip-note" style="color: var({{ chip.status in ['unknown', 'up'] ? '--tblr-secondary' : '--tblr-danger' }});">{{ chip.note }}</div>
           {% endif %}
         </div>
       </div>
