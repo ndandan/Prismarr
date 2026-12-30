@@ -1037,6 +1037,17 @@ admin:
   display:
     title: Display
     description: 'Personal display preferences (timezone, date format, theme, density) and sidebar section visibility.'
+    vpn_client:
+      qbittorrent: qBittorrent behind a VPN
+      deluge: Deluge behind a VPN
+      sabnzbd: SABnzbd behind a VPN
+      auto: Automatic (when Gluetun is set up)
+      yes: 'Yes'
+      no: 'No'
+      help: Prismarr warns you when this client uses your home IP address.
+    vpn_home_ip_lookup:
+      label: Look up my home IP online
+      help: "Asks api.ipify.org for your address when UniFi can't give it. Leave off if Prismarr itself runs behind the VPN."
     preferences:
       title: Preferences
       subtitle: Default UI behaviour

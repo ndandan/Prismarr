@@ -427,6 +427,49 @@ class AdminSettingsController extends AbstractController
         ],
     ];
 
+    private const VPN_CHOICES = [
+        'auto' => 'admin.display.vpn_client.auto',
+        'yes'  => 'admin.display.vpn_client.yes',
+        'no'   => 'admin.display.vpn_client.no',
+    ];
+
+    /**
+     * VPN leak check (App\Service\VpnHealth). Shown with the display
+     * preferences, in the same shape, but not part of them: "Reset display
+     * preferences" must not change what is checked.
+     *
+     * @var array<string, array{label: string, type: string, default: string, options?: array<string|int, string>, help?: string, hidden?: bool}>
+     */
+    public const VPN_OPTIONS = [
+        'vpn_client_qbittorrent' => [
+            'label'   => 'admin.display.vpn_client.qbittorrent',
+            'type'    => 'select',
+            'default' => 'auto',
+            'options' => self::VPN_CHOICES,
+            'help'    => 'admin.display.vpn_client.help',
+        ],
+        'vpn_client_deluge' => [
+            'label'   => 'admin.display.vpn_client.deluge',
+            'type'    => 'select',
+            'default' => 'auto',
+            'options' => self::VPN_CHOICES,
+            'help'    => 'admin.display.vpn_client.help',
+        ],
+        'vpn_client_sabnzbd' => [
+            'label'   => 'admin.display.vpn_client.sabnzbd',
+            'type'    => 'select',
+            'default' => 'auto',
+            'options' => self::VPN_CHOICES,
+            'help'    => 'admin.display.vpn_client.help',
+        ],
+        'vpn_home_ip_lookup' => [
+            'label'   => 'admin.display.vpn_home_ip_lookup.label',
+            'type'    => 'switch',
+            'default' => '0',
+            'help'    => 'admin.display.vpn_home_ip_lookup.help',
+        ],
+    ];
+
     public function __construct(
         private readonly SettingRepository $settings,
         private readonly ConfigService $config,
@@ -477,7 +520,8 @@ class AdminSettingsController extends AbstractController
             'toggleable_services' => HealthService::TOGGLEABLE_SERVICES,
             'sidebar_visibility' => $this->loadSidebarVisibility(),
             'internal_features'  => self::INTERNAL_FEATURES,
-            'display_options'    => self::DISPLAY_OPTIONS,
+            'display_options'    => self::DISPLAY_OPTIONS + $this->visibleVpnOptions(),
+            'vpn_options'        => array_keys(self::VPN_OPTIONS),
             'display_values'     => $this->loadDisplayValues(),
             'timezones'          => \DateTimeZone::listIdentifiers(),
             // Surface the host system timezone (resolved from $TZ via the
@@ -1143,12 +1187,32 @@ class AdminSettingsController extends AbstractController
     }
 
     /**
-     * @return array<string, string>  display_* key => current or default value
+     * The VPN choices for the download clients that are set up, and the home IP
+     * lookup when there is at least one.
+     *
+     * @return array<string, array{label: string, type: string, default: string, options?: array<string|int, string>, help?: string, hidden?: bool}>
+     */
+    private function visibleVpnOptions(): array
+    {
+        $out = [];
+        foreach (['qbittorrent', 'deluge', 'sabnzbd'] as $client) {
+            if (($this->config->get($client . '_url') ?? '') !== '') {
+                $out['vpn_client_' . $client] = self::VPN_OPTIONS['vpn_client_' . $client];
+            }
+        }
+        if ($out !== []) {
+            $out['vpn_home_ip_lookup'] = self::VPN_OPTIONS['vpn_home_ip_lookup'];
+        }
+        return $out;
+    }
+
+    /**
+     * @return array<string, string>  display_* and vpn_* key => current or default value
      */
     private function loadDisplayValues(): array
     {
         $out = [];
-        foreach (self::DISPLAY_OPTIONS as $key => $spec) {
+        foreach (self::DISPLAY_OPTIONS + self::VPN_OPTIONS as $key => $spec) {
             $stored = $this->config->get($key);
             $out[$key] = $stored !== null && $stored !== '' ? $stored : $spec['default'];
         }
@@ -1342,6 +1406,15 @@ class AdminSettingsController extends AbstractController
             if ($spec['hidden'] ?? false) continue;
             $raw = trim((string) $request->request->get($key, ''));
             $payload[$key] = $this->normalizeDisplayValue($spec, $raw);
+        }
+
+        // VPN options: only those the page showed, so a client whose URL is
+        // empty for a while keeps its choice. An unticked switch isn't in the
+        // POST at all, hence the marker.
+        foreach (self::VPN_OPTIONS as $key => $spec) {
+            if ($request->request->has($key) || $request->request->has('_present_' . $key)) {
+                $payload[$key] = $this->normalizeDisplayValue($spec, trim((string) $request->request->get($key, '')));
+            }
         }
 
         // Captured BEFORE setMany() below overwrites them, so this compares
@@ -1856,11 +1929,12 @@ class AdminSettingsController extends AbstractController
                     }
                 }
             }
-            if ($str !== null && isset(self::DISPLAY_OPTIONS[$name])) {
+            $spec = self::DISPLAY_OPTIONS[$name] ?? self::VPN_OPTIONS[$name] ?? null;
+            if ($str !== null && $spec !== null) {
                 // AS-10: same allow-list as the form (a raw
                 // display_metadata_language with cache-key reserved
                 // characters made every TmdbClient::cachedGet() throw).
-                $str = $this->normalizeDisplayValue(self::DISPLAY_OPTIONS[$name], $str);
+                $str = $this->normalizeDisplayValue($spec, $str);
             }
             $toApply[$name] = $str;
             $applied++;
@@ -1999,7 +2073,7 @@ class AdminSettingsController extends AbstractController
 
     /**
      * Keys an import may write (review 2026-11-06, S2): every settings-form
-     * field, the per-service kill switches, the display preferences, the
+     * field, the per-service kill switches, the display and VPN options, the
      * sidebar / dashboard visibility families, the dashboard order and the
      * Wokeometer switches. Anything else is skipped and counted.
      */
@@ -2016,7 +2090,7 @@ class AdminSettingsController extends AbstractController
             foreach (HealthService::TOGGLEABLE_SERVICES as $id) {
                 $exact[$id . '_enabled'] = true;
             }
-            foreach (array_keys(self::DISPLAY_OPTIONS) as $key) {
+            foreach (array_keys(self::DISPLAY_OPTIONS + self::VPN_OPTIONS) as $key) {
                 $exact[$key] = true;
             }
             $exact['dashboard_section_order']          = true;

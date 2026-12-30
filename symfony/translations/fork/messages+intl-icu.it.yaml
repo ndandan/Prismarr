@@ -285,6 +285,17 @@ admin:
     flash:
       invalid_key: "Impostazioni salvate, ma non la chiave API di Wokeometer: non sembra una chiave Wokeometer (atteso wok_…)."
   display:
+    vpn_client:
+      qbittorrent: "qBittorrent dietro una VPN"
+      deluge: "Deluge dietro una VPN"
+      sabnzbd: "SABnzbd dietro una VPN"
+      auto: "Automatico (se Gluetun è configurato)"
+      yes: "Sì"
+      no: "No"
+      help: "Prismarr ti avvisa quando questo client usa il tuo indirizzo IP di casa."
+    vpn_home_ip_lookup:
+      label: "Cerca online l'IP di casa"
+      help: "Chiede il tuo indirizzo ad api.ipify.org quando UniFi non può fornirlo. Lascia disattivato se Prismarr stesso è dietro la VPN."
     theme_color:
       help: "Colore d'accento per pulsanti, link ed evidenziazioni. “Auto” mantiene l'accento del tuo tema."
     theme:
