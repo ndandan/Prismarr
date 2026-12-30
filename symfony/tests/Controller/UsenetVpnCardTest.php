@@ -156,7 +156,7 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $crawler = $this->client->getCrawler();
         $this->assertNull($crawler->filter('#usenet-vpn-leak')->attr('hidden'));
         $this->assertSelectorTextContains('#usenet-vpn-leak', 'SABnzbd');
-        $this->assertStringContainsString('198.51.100.9', (string) $crawler->filter('#usenet-vpn-leak')->attr('title'));
+        $this->assertStringNotContainsString('198.51.100.9', $html, 'the home IP is not printed on this page');
         $this->assertSelectorExists('#usenet-vpn-dot.disconnected');
     }
 

@@ -6230,6 +6230,7 @@ vpn_card:
   vpn_stopped: 'VPN not running ({status})'
   state_connected: 'Connected'
   state_unverified: 'Unverified'
+  checking: "Checking…"
   hint_unverified: 'Gluetun answers but gives no public IP address yet.'
   leak_title: 'Possible leak'
   leak_note_gluetun: 'Leak: Gluetun reports your home IP'

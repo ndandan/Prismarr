@@ -81,6 +81,25 @@ class VpnHealth
     }
 
     /**
+     * The verdict if one is already cached, never computing it: for page
+     * renders, which don't wait for the clients or an outside lookup.
+     *
+     * @return Verdict|null
+     */
+    public function cached(): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+        /** @var Verdict|null $verdict stored by check() */
+        $verdict = $this->cache->get('vpn_health.verdict.' . $this->identity(), static function (ItemInterface $item, bool &$save): ?array {
+            $save = false;
+            return null;
+        });
+        return $verdict;
+    }
+
+    /**
      * The Gluetun row for HealthService::chips(), or null when not configured.
      *
      * @return array{id: string, name: string, status: string, latencyMs: ?int, color: string, note: ?string,
@@ -117,12 +136,13 @@ class VpnHealth
      * or Gluetun itself reporting the home IP (which affects every client
      * behind it). Null when there's none (or no verdict).
      *
-     * @param 'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak applies
+     * @param 'qbittorrent'|'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak
+     *                                                          applies (qBittorrent: not checked yet)
+     * @param Verdict|null $v from check() or cached()
      * @return array{reason: string, text: string, hint: string}|null
      */
-    public function leakFor(string $client): ?array
+    public function leakFor(string $client, ?array $v): ?array
     {
-        $v = $this->check();
         if ($v === null) {
             return null;
         }

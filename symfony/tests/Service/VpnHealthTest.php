@@ -280,9 +280,9 @@ class VpnHealthTest extends TestCase
         $vpn = $this->make(self::UP, self::HOME_IP, self::HOME_IP, null, self::HOME_IP);
 
         $this->assertSame(['deluge', 'sabnzbd'], $vpn->check()['leaks']);
-        $this->assertSame('leak_deluge', $vpn->leakFor('deluge')['reason']);
-        $this->assertSame('leak_sabnzbd', $vpn->leakFor('sabnzbd')['reason']);
-        $this->assertNull($vpn->leakFor('nzbget'));
+        $this->assertSame('leak_deluge', $vpn->leakFor('deluge', $vpn->check())['reason']);
+        $this->assertSame('leak_sabnzbd', $vpn->leakFor('sabnzbd', $vpn->check())['reason']);
+        $this->assertNull($vpn->leakFor('nzbget', $vpn->check()));
         $this->assertStringContainsString('leak_note_deluge', (string) $vpn->chip()['note']);
         $this->assertStringContainsString('leak_note_sabnzbd', (string) $vpn->chip()['note']);
     }
@@ -394,6 +394,17 @@ class VpnHealthTest extends TestCase
         $this->assertSame(1, $this->summaryCalls);
     }
 
+    public function testCachedNeverComputesAVerdict(): void
+    {
+        $vpn = $this->make(self::UP);
+
+        $this->assertNull($vpn->cached());
+        $this->assertNull($vpn->cached(), 'the miss is not stored');
+        $this->assertSame(0, $this->summaryCalls);
+        $this->assertSame($vpn->check(), $vpn->cached());
+        $this->assertNull($this->make(null)->cached());
+    }
+
     public function testChipShape(): void
     {
         $chip = $this->make(self::UP, false, null, 6881)->chip();
@@ -420,7 +431,8 @@ class VpnHealthTest extends TestCase
 
     public function testLeakForTheClientThatLeaks(): void
     {
-        $leak = $this->make(self::UP, self::HOME_IP, self::HOME_IP)->leakFor('deluge');
+        $vpn = $this->make(self::UP, self::HOME_IP, self::HOME_IP);
+        $leak = $vpn->leakFor('deluge', $vpn->check());
 
         $this->assertSame('leak_deluge', $leak['reason']);
         $this->assertSame('vpn_card.leak_note_deluge', $leak['text']);
@@ -432,8 +444,8 @@ class VpnHealthTest extends TestCase
     {
         $vpn = $this->make(self::UP, self::HOME_IP, false, null, self::HOME_IP);
 
-        $this->assertNull($vpn->leakFor('deluge'));
-        $this->assertSame('leak_sabnzbd', $vpn->leakFor('sabnzbd')['reason']);
+        $this->assertNull($vpn->leakFor('deluge', $vpn->check()));
+        $this->assertSame('leak_sabnzbd', $vpn->leakFor('sabnzbd', $vpn->check())['reason']);
     }
 
     /** Gluetun reporting the home IP affects every client behind it. */
@@ -441,14 +453,16 @@ class VpnHealthTest extends TestCase
     {
         $vpn = $this->make(['public_ip' => self::HOME_IP] + self::UP, self::HOME_IP);
 
-        $this->assertSame('leak_gluetun', $vpn->leakFor('deluge')['reason']);
-        $this->assertSame('leak_gluetun', $vpn->leakFor('sabnzbd')['reason']);
+        $this->assertSame('leak_gluetun', $vpn->leakFor('deluge', $vpn->check())['reason']);
+        $this->assertSame('leak_gluetun', $vpn->leakFor('sabnzbd', $vpn->check())['reason']);
     }
 
     public function testNoLeakNoLine(): void
     {
-        $this->assertNull($this->make(self::UP, self::HOME_IP, '192.208.14.180')->leakFor('deluge'));
-        $this->assertNull($this->make(null)->leakFor('deluge'), 'not configured');
+        $vpn = $this->make(self::UP, self::HOME_IP, '192.208.14.180');
+        $this->assertNull($vpn->leakFor('deluge', $vpn->check()));
+        $this->assertNull($vpn->leakFor('deluge', null));
+        $this->assertNull($this->make(null)->leakFor('deluge', null), 'not configured');
     }
 
     // ── diagnose(): the Settings "Test connection" button ───────────────────

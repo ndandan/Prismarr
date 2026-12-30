@@ -96,7 +96,7 @@ class UsenetController extends AbstractController
         }
         $leak = null;
         try {
-            $leak = $this->vpnHealth?->leakFor($client === 'nzbget' ? 'nzbget' : 'sabnzbd');
+            $leak = $this->vpnHealth?->leakFor($client === 'nzbget' ? 'nzbget' : 'sabnzbd', $this->vpnHealth->check());
         } catch (\Throwable $e) {
             $this->logger->warning('Usenet VPN leak check failed', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
         }

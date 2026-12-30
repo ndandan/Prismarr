@@ -6223,6 +6223,7 @@ vpn_card:
   vpn_stopped: 'VPN arrêté ({status})'
   state_connected: 'Connecté'
   state_unverified: 'Non vérifié'
+  checking: "Vérification…"
   hint_unverified: "Gluetun répond mais ne donne pas encore d'adresse IP publique."
   leak_title: 'Fuite possible'
   leak_note_gluetun: 'Fuite : Gluetun signale votre IP personnelle'

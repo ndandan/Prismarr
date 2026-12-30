@@ -63,7 +63,7 @@ class DelugeController extends AbstractController
         // Leak line: Deluge's peers (or Gluetun itself) seeing the home IP.
         $leak = null;
         try {
-            $leak = $this->vpnHealth?->leakFor('deluge');
+            $leak = $this->vpnHealth?->leakFor('deluge', $this->vpnHealth->check());
         } catch (\Throwable $e) {
             $this->logger->warning('Deluge VPN leak check failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
