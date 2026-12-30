@@ -18,6 +18,7 @@
   {% set m = ((s - d * 86400 - h * 3600) / 60)|round(0, 'floor') %}
   {% if d > 0 %}{{ d }}d {{ h }}h{% elseif h > 0 %}{{ h }}h {{ m }}m{% else %}{{ m }}m{% endif %}
 {% endapply %}{% endmacro %}
+{% import '_ip.html.twig' as ip %}
 {% if net is null %}
   <div class="text-center text-secondary py-3">{{ 'dashboard.network.unreachable'|trans }}</div>
 {% else %}
@@ -60,7 +61,7 @@
         {% set wstatus = net.wan.status|default('')|lower %}
         <span class="server-state-badge {{ wstatus == 'ok' ? 'is-ok' : (wstatus == 'warning' ? 'is-idle' : 'is-ko') }}">{{ net.wan.status|default('—') }}</span>
       </div>
-      {% if net.wan.ip %}<div class="server-tile-sub">{{ net.wan.ip }}</div>{% endif %}
+      {% if net.wan.ip %}<div class="server-tile-sub">{{ ip.secret(net.wan.ip) }}</div>{% endif %}
       <div class="server-tile-sub">
         {%- if net.wan.uptimeSeconds is not null %}{{ 'dashboard.network.uptime'|trans }} {{ _self.dur(net.wan.uptimeSeconds) }}{% endif -%}
         {%- if net.wan.latencyMs is not null %}{% if net.wan.uptimeSeconds is not null %} · {% endif %}{{ net.wan.latencyMs }} ms{% endif -%}

@@ -1,0 +1,16 @@
+{# Fork: a VPN or home IP, hidden until the user asks for it (screenshots,
+   people looking on). It is not access control: the value is in the page.
+
+     {% import '_ip.html.twig' as ip %}
+     {{ ip.secret(vpn.public_ip ?? null, 'deluge-vpn-ip') }}
+
+   One attribute on <html> (data-show-ip, set by the head script in
+   base.html.twig) shows or hides them all, so this markup can be redrawn by a
+   refresh without any script. A script that fills #id itself toggles
+   `is-empty` on the .ip-secret around it. HiddenIpGuardTest keeps every
+   template on this macro. #}
+{% macro secret(address, id = null) -%}
+{%- import '_icons.html.twig' as ico -%}
+{%- set known = (address ?? '') is not same as('') -%}
+<span class="ip-secret{{ known ? '' : ' is-empty' }}"><span class="ip-mask" aria-hidden="true">•••.•••.•••.•••</span><span class="ip-real"{% if id %} id="{{ id }}"{% endif %}>{{ known ? address : '—' }}</span><button type="button" class="ip-toggle" data-ip-toggle><span class="ip-when-hidden">{{ ico.icon('eye', '', 14) }}<span class="visually-hidden">{{ 'vpn_card.show_ip'|trans }}</span></span><span class="ip-when-shown">{{ ico.icon('eye-off', '', 14) }}<span class="visually-hidden">{{ 'vpn_card.hide_ip'|trans }}</span></span></button></span>
+{%- endmacro %}

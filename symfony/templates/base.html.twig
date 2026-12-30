@@ -27,6 +27,27 @@
       } catch (e) {}
     })();
   </script>
+  <script nonce="{{ csp_nonce() }}">
+    (function () {
+    // ── Hidden IPs (fork, _ip.html.twig) ──────────────────────────────────
+    // Set before the body draws, so a shown IP doesn't blink. Without storage
+    // (blocked by the browser) the button still works until the next load.
+    function initHiddenIps() {
+      if (window._prismarrIpToggleBound) return;
+      window._prismarrIpToggleBound = true;
+      var root = document.documentElement;
+      var KEY = 'prismarr.showIp';
+      try { if (localStorage.getItem(KEY) === '1') root.setAttribute('data-show-ip', '1'); } catch (e) {}
+      document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest || !e.target.closest('[data-ip-toggle]')) return;
+        var show = !root.hasAttribute('data-show-ip');
+        if (show) root.setAttribute('data-show-ip', '1'); else root.removeAttribute('data-show-ip');
+        try { if (show) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (err) {}
+      });
+    }
+    initHiddenIps();
+    })();
+  </script>
 
   {# v1.1.0 — instance slugs exposed BEFORE any block body / block
      javascripts script runs. Discovery, dashboard etc. reference these
@@ -746,6 +767,21 @@
     .prismarr-health-row-dot.is-ko  { background: #ef4444; }
     .prismarr-health-row-dot.is-warn { background: #f59e0b; }
     .prismarr-health-row-dot.is-unk { background: #6b7280; }
+
+    /* Fork: masked VPN / home IPs (_ip.html.twig). display:none, so a hidden IP isn't read out either. */
+    .ip-secret { display: inline-flex; align-items: center; gap: .25rem; min-width: 0; max-width: 100%; }
+    .ip-real { overflow-wrap: anywhere; min-width: 0; }
+    .ip-mask { user-select: none; opacity: .65; white-space: nowrap; }
+    .ip-toggle { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--tblr-secondary); cursor: pointer; }
+    .ip-toggle:hover { color: var(--tblr-body-color); }
+    .ip-toggle:focus-visible { outline: 2px solid var(--tblr-primary); }
+    .ip-when-hidden, .ip-when-shown { display: inline-flex; }
+    html:not([data-show-ip]) .ip-secret:not(.is-empty) .ip-real,
+    html:not([data-show-ip]) .ip-when-shown,
+    html[data-show-ip] .ip-when-hidden,
+    html[data-show-ip] .ip-mask,
+    .ip-secret.is-empty .ip-mask,
+    .ip-secret.is-empty .ip-toggle { display: none; }
     .prismarr-health-row-name { flex: 1; font-weight: 500; }
     .prismarr-health-row-state { font-size: .7rem; color: var(--tblr-secondary); }
 

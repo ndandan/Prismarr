@@ -134,14 +134,13 @@ class VpnHealth
         if ($reason === null) {
             return null;
         }
-        $ip = ['{ip}' => (string) $v['wan_ip']];
         return match ($reason) {
             'leak_deluge'  => ['reason' => 'leak_deluge', 'text' => $this->translator->trans('vpn_card.leak_note_deluge'),
-                               'hint' => $this->translator->trans('vpn_card.leak_detail_deluge', $ip)],
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_deluge')],
             'leak_sabnzbd' => ['reason' => 'leak_sabnzbd', 'text' => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
-                               'hint' => $this->translator->trans('vpn_card.leak_detail_sabnzbd', $ip)],
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_sabnzbd')],
             default        => ['reason' => 'leak_gluetun', 'text' => $this->translator->trans('vpn_card.leak_note_gluetun'),
-                               'hint' => $this->translator->trans('vpn_card.leak_detail_gluetun', $ip)],
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_gluetun')],
         };
     }
 

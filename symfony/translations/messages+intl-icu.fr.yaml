@@ -6228,14 +6228,17 @@ vpn_card:
   leak_note_gluetun: 'Fuite : Gluetun signale votre IP personnelle'
   leak_note_deluge: "Fuite : Deluge n'utilise pas le VPN"
   leak_note_sabnzbd: "Fuite : SABnzbd n'utilise pas le VPN"
-  leak_detail_gluetun: "Gluetun signale votre IP personnelle ({ip}) : le trafic sort sans le VPN. Vérifiez le conteneur Gluetun et son pare-feu."
-  leak_detail_deluge: "Les pairs de Deluge voient votre IP personnelle ({ip}) : Deluge ne passe pas par Gluetun. Vérifiez que son conteneur utilise le réseau de Gluetun."
-  leak_detail_sabnzbd: "SABnzbd voit votre IP personnelle ({ip}) : SABnzbd ne passe pas par Gluetun. Vérifiez que son conteneur utilise le réseau de Gluetun."
-  leak_ok: "Aucune fuite : {who} utilisent une autre IP que votre connexion ({ip})."
+  leak_detail_gluetun: "Gluetun signale votre IP personnelle : le trafic sort sans le VPN. Vérifiez le conteneur Gluetun et son pare-feu."
+  leak_detail_deluge: "Les pairs de Deluge voient votre IP personnelle : Deluge ne passe pas par Gluetun. Vérifiez que son conteneur utilise le réseau de Gluetun."
+  leak_detail_sabnzbd: "SABnzbd voit votre IP personnelle : SABnzbd ne passe pas par Gluetun. Vérifiez que son conteneur utilise le réseau de Gluetun."
+  leak_ok: "Aucune fuite : {who} utilisent une autre IP que votre connexion."
   leak_no_unifi: "La vérification de fuite a besoin de votre IP personnelle : configurez UniFi dans les paramètres pour la comparer au VPN."
   leak_no_ip: 'Vérification de fuite : aucune IP du VPN ou des clients à comparer pour le moment.'
   leak_unchecked: 'Non vérifié : {who}.'
-  leak_wan_private: "Vérification de fuite impossible : UniFi indique {ip} pour votre connexion, ce qui n'est pas une adresse publique (votre routeur est derrière un autre routeur, ou votre fournisseur partage ses adresses)."
+  leak_wan_private: "Vérification de fuite impossible : UniFi indique une adresse personnelle qui n'est pas publique (votre routeur est derrière un autre routeur, ou votre fournisseur partage ses adresses)."
+  home_ip: "IP du domicile"
+  show_ip: "Afficher les adresses IP"
+  hide_ip: "Masquer les adresses IP"
   alert_down: 'VPN en panne : {note}'
   alert_down_plain: 'VPN en panne'
   alert_leak: 'Alerte VPN : {note}'

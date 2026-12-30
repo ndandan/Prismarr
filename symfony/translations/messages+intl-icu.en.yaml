@@ -6235,14 +6235,17 @@ vpn_card:
   leak_note_gluetun: 'Leak: Gluetun reports your home IP'
   leak_note_deluge: 'Leak: Deluge is not using the VPN'
   leak_note_sabnzbd: 'Leak: SABnzbd is not using the VPN'
-  leak_detail_gluetun: 'Gluetun reports your home IP ({ip}): traffic is leaving without the VPN. Check the Gluetun container and its firewall.'
-  leak_detail_deluge: 'Deluge peers see your home IP ({ip}): Deluge is not going through Gluetun. Check that its container uses the Gluetun network.'
-  leak_detail_sabnzbd: 'SABnzbd sees your home IP ({ip}): SABnzbd is not going through Gluetun. Check that its container uses the Gluetun network.'
-  leak_ok: 'No leak: {who} use a different IP than your home connection ({ip}).'
+  leak_detail_gluetun: 'Gluetun reports your home IP: traffic is leaving without the VPN. Check the Gluetun container and its firewall.'
+  leak_detail_deluge: 'Deluge peers see your home IP: Deluge is not going through Gluetun. Check that its container uses the Gluetun network.'
+  leak_detail_sabnzbd: 'SABnzbd sees your home IP: SABnzbd is not going through Gluetun. Check that its container uses the Gluetun network.'
+  leak_ok: 'No leak: {who} use a different IP than your home connection.'
   leak_no_unifi: 'Leak check needs your home IP: set up UniFi in Settings to compare it with the VPN.'
   leak_no_ip: 'Leak check: no VPN or client IP to compare yet.'
   leak_unchecked: 'Could not check: {who}.'
-  leak_wan_private: 'Leak check not possible: UniFi reports {ip} for your connection, which is not a public address (your router is behind another router, or your provider shares addresses).'
+  leak_wan_private: 'Leak check not possible: UniFi reports a home address that is not public (your router is behind another router, or your provider shares addresses).'
+  home_ip: "Home IP"
+  show_ip: "Show IP addresses"
+  hide_ip: "Hide IP addresses"
   alert_down: 'VPN down: {note}'
   alert_down_plain: 'VPN down'
   alert_leak: 'VPN alert: {note}'

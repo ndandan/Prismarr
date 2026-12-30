@@ -43,7 +43,8 @@
         <div class="h1 mb-0 d-flex align-items-center">
           {% if live.wan is null %}—{% else %}
             <span class="status-dot {{ live.wan.status == 'ok' ? 'status-dot-animated bg-green' : 'bg-red' }} me-2"></span>
-            <span class="font-monospace fs-3">{{ live.wan.ip ?? '—' }}</span>
+            {% import '_ip.html.twig' as ip %}
+            <span class="font-monospace fs-3">{{ ip.secret(live.wan.ip ?? null) }}</span>
           {% endif %}
         </div>
         {% if live.wan is not null %}

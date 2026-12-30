@@ -424,8 +424,7 @@ class VpnHealthTest extends TestCase
 
         $this->assertSame('leak_deluge', $leak['reason']);
         $this->assertSame('vpn_card.leak_note_deluge', $leak['text']);
-        $this->assertStringStartsWith('vpn_card.leak_detail_deluge', $leak['hint']);
-        $this->assertStringContainsString(self::HOME_IP, $leak['hint']);
+        $this->assertSame('vpn_card.leak_detail_deluge', $leak['hint'], 'no address in a tooltip: IPs are hidden');
     }
 
     /** SABnzbd leaking is the Usenet page's business, not Deluge's. */
