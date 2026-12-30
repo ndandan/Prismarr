@@ -546,7 +546,7 @@ class HealthService implements ResetInterface
             $chips[] = ['id' => $service, 'name' => $label, 'status' => $s['status'], 'latencyMs' => $s['latencyMs'], 'color' => self::SERVICE_COLORS[$service]];
         }
 
-        // Fork: the Gluetun VPN chip, admin-only like Unraid / UniFi. Not in
+        // Fork: the VPN chip (Gluetun, or only a leak check without it), admin-only like Unraid / UniFi. Not in
         // HealthCatalog: Gluetun has no kill switch, and its verdict (VPN up,
         // stopped, login refused, leak) comes from VpnHealth, not a ping. The
         // chip may carry a `note` with the reason.
@@ -554,9 +554,11 @@ class HealthService implements ResetInterface
             try {
                 $vpnChip = $this->vpnHealth->chip();
             } catch (\Throwable) {
-                $vpnChip = $this->vpnHealth->isConfigured()
-                    ? ['id' => 'gluetun', 'name' => 'Gluetun', 'status' => 'down', 'latencyMs' => null, 'color' => '#14b8a6', 'note' => null]
-                    : null;
+                $vpnChip = match (true) {
+                    $this->vpnHealth->hasGluetun()   => ['id' => 'gluetun', 'name' => 'Gluetun', 'status' => 'down', 'latencyMs' => null, 'color' => '#14b8a6', 'note' => null],
+                    $this->vpnHealth->isConfigured() => ['id' => 'vpn', 'name' => 'VPN', 'status' => 'unknown', 'latencyMs' => null, 'color' => '#14b8a6', 'note' => null],
+                    default                          => null,
+                };
             }
             if ($vpnChip !== null) {
                 $chips[] = $vpnChip;

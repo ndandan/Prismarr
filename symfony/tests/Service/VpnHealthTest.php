@@ -3,12 +3,15 @@
 namespace App\Tests\Service;
 
 use App\Service\ConfigService;
+use App\Service\HomeIpLookup;
 use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\QBittorrentClient;
 use App\Service\Media\UnifiClient;
 use App\Service\Media\Usenet\SabnzbdClient;
 use App\Service\VpnHealth;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -30,6 +33,7 @@ class VpnHealthTest extends TestCase
     private const HOME_IP = '203.0.113.50';
 
     private int $summaryCalls = 0;
+    private int $lookups = 0;
 
     /** @var array<string, ?string>|null what diagnose() handed GluetunClient::withOverrides() */
     private ?array $overridesSeen = null;
@@ -39,9 +43,18 @@ class VpnHealthTest extends TestCase
      * @param string|null|false         $wanIp    false = UniFi not configured
      * @param string|null|false         $delugeIp false = Deluge not configured
      * @param string|null|false         $sabIp    false = SABnzbd not configured
+     * @param array{ip: ?string, supported: bool, connected: bool}|null|false $qbt getExternalAddress(); false = not configured
+     * @param string|null|false         $lookup   the online home IP lookup; false = switched off
+     * @param array<string, string>     $expect   client => auto | yes | no
      */
-    private function make(?array $summary, string|null|false $wanIp = false, string|null|false $delugeIp = false, ?int $delugePort = null, string|null|false $sabIp = false, ?ArrayAdapter $cache = null): VpnHealth
+    private function make(?array $summary, string|null|false $wanIp = false, string|null|false $delugeIp = false, ?int $delugePort = null, string|null|false $sabIp = false, ?ArrayAdapter $cache = null, array|null|false $qbt = false, string|null|false $lookup = false, array $expect = []): VpnHealth
     {
+        // A client nobody expects behind the VPN must not even be asked.
+        $checked = static fn (string $client): bool => match ($expect[$client] ?? 'auto') {
+            'yes'   => true,
+            'no'    => false,
+            default => $summary !== null,
+        };
         $config = $this->createMock(ConfigService::class);
         $config->method('get')->willReturnCallback(fn (string $k): ?string => match ($k) {
             'gluetun_url' => $summary === null ? null : 'http://gluetun:8000',
@@ -49,6 +62,11 @@ class VpnHealthTest extends TestCase
             'sabnzbd_url' => $sabIp === false ? null : 'http://sab:8080',
             'unifi_url'   => $wanIp === false ? null : 'https://unifi',
             'unifi_api_key' => $wanIp === false ? null : 'k',
+            'qbittorrent_url' => $qbt === false ? null : 'http://qbt:8080',
+            'vpn_home_ip_lookup' => $lookup === false ? null : '1',
+            'vpn_client_qbittorrent' => $expect['qbittorrent'] ?? null,
+            'vpn_client_deluge' => $expect['deluge'] ?? null,
+            'vpn_client_sabnzbd' => $expect['sabnzbd'] ?? null,
             default       => null,
         });
 
@@ -70,7 +88,7 @@ class VpnHealthTest extends TestCase
         $unifi->method('overview')->willReturn($wanIp === false ? null : ['wan' => ['ip' => $wanIp]]);
 
         $deluge = $this->createMock(DelugeClient::class);
-        if ($delugeIp === false) {
+        if ($delugeIp === false || !$checked('deluge')) {
             $deluge->expects($this->never())->method('getExternalIp');
         } else {
             $deluge->method('getExternalIp')->willReturn($delugeIp);
@@ -78,16 +96,30 @@ class VpnHealthTest extends TestCase
         $deluge->method('getListenPort')->willReturn($delugePort);
 
         $sab = $this->createMock(SabnzbdClient::class);
-        if ($sabIp === false) {
+        if ($sabIp === false || !$checked('sabnzbd')) {
             $sab->expects($this->never())->method('getPublicIp');
         } else {
             $sab->method('getPublicIp')->willReturn($sabIp);
         }
 
+        $qbittorrent = $this->createMock(QBittorrentClient::class);
+        if ($qbt === false || !$checked('qbittorrent')) {
+            $qbittorrent->expects($this->never())->method('getExternalAddress');
+        } else {
+            $qbittorrent->method('getExternalAddress')->willReturn($qbt);
+        }
+
+        $homeIp = $this->createMock(HomeIpLookup::class);
+        $homeIp->method('isEnabled')->willReturn($lookup !== false);
+        $homeIp->method('get')->willReturnCallback(function () use ($lookup): ?string {
+            $this->lookups++;
+            return $lookup === false ? null : $lookup;
+        });
+
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(fn (string $id, array $p = []): string => $id . ($p !== [] ? json_encode($p) : ''));
 
-        return new VpnHealth($gluetun, $config, $translator, $cache ?? new ArrayAdapter(), $unifi, $deluge, $sab);
+        return new VpnHealth($gluetun, $config, $translator, $cache ?? new ArrayAdapter(), $unifi, $deluge, $sab, $qbittorrent, $homeIp);
     }
 
     public function testNotConfiguredMeansNoVerdictAndNoChip(): void
@@ -186,7 +218,7 @@ class VpnHealthTest extends TestCase
 
         $this->assertSame('leak', $v['state']);
         $this->assertSame('leak_deluge', $v['reason']);
-        $this->assertSame(self::HOME_IP, $v['deluge_ip']);
+        $this->assertSame(self::HOME_IP, $v['ips']['deluge']);
     }
 
     public function testDelugeOnTheVpnIpIsClean(): void
@@ -204,7 +236,7 @@ class VpnHealthTest extends TestCase
 
         $this->assertSame('leak', $v['state']);
         $this->assertSame('leak_sabnzbd', $v['reason']);
-        $this->assertSame(self::HOME_IP, $v['sabnzbd_ip']);
+        $this->assertSame(self::HOME_IP, $v['ips']['sabnzbd']);
     }
 
     public function testEveryClientOnTheVpnIpIsClean(): void
@@ -213,8 +245,8 @@ class VpnHealthTest extends TestCase
 
         $this->assertSame('up', $v['state']);
         $this->assertFalse($v['leak']);
-        $this->assertSame('192.208.14.180', $v['deluge_ip']);
-        $this->assertSame('192.208.14.180', $v['sabnzbd_ip']);
+        $this->assertSame('192.208.14.180', $v['ips']['deluge']);
+        $this->assertSame('192.208.14.180', $v['ips']['sabnzbd']);
     }
 
     /** A client that can't say (null) is not checked, and not a leak. */
@@ -350,7 +382,7 @@ class VpnHealthTest extends TestCase
         $this->make(self::UP, self::HOME_IP, null, cache: $cache)->check();
 
         $expiries = (new \ReflectionProperty(ArrayAdapter::class, 'expiries'))->getValue($cache);
-        $keys = array_values(array_filter(array_keys($expiries), static fn ($k): bool => str_starts_with((string) $k, 'vpn_health.client_ip.deluge')));
+        $keys = array_values(array_filter(array_keys($expiries), static fn ($k): bool => str_starts_with((string) $k, 'vpn_health.client_ip.v2.deluge')));
         $this->assertCount(1, $keys);
         $this->assertLessThanOrEqual(30, $expiries[$keys[0]] - microtime(true));
     }
@@ -392,6 +424,299 @@ class VpnHealthTest extends TestCase
         $vpn->check();
         $vpn->check();
         $this->assertSame(1, $this->summaryCalls);
+    }
+
+    // ── Which clients are checked ───────────────────────────────────────────
+
+    private const VPN_IP = '192.208.14.180';
+
+    /** @return iterable<string, array{?string, bool, bool}> setting, with Gluetun, checked */
+    public static function expectations(): iterable
+    {
+        yield 'auto, Gluetun'       => [null, true, true];
+        yield 'auto, no Gluetun'    => [null, false, false];
+        yield 'invalid = auto'      => ['maybe', false, false];
+        yield 'yes, Gluetun'        => ['yes', true, true];
+        yield 'yes, no Gluetun'     => ['yes', false, true];
+        yield 'no, Gluetun'         => ['no', true, false];
+        yield 'no, no Gluetun'      => ['no', false, false];
+    }
+
+    #[DataProvider('expectations')]
+    public function testWhichClientsAreChecked(?string $setting, bool $gluetun, bool $expected): void
+    {
+        $expect = $setting === null ? [] : ['deluge' => $setting];
+        $vpn = $this->make($gluetun ? self::UP : null, self::HOME_IP, self::HOME_IP, expect: $expect);
+
+        $this->assertSame($expected, $vpn->isExpected('deluge'));
+        $this->assertSame($gluetun, $vpn->hasGluetun());
+        $this->assertSame($expected ? ['deluge'] : [], $vpn->check()['leaks'] ?? []);
+    }
+
+    public function testAClientThatIsNotSetUpIsNeverExpected(): void
+    {
+        $vpn = $this->make(null, self::HOME_IP, expect: ['deluge' => 'yes', 'qbittorrent' => 'yes', 'sabnzbd' => 'yes']);
+
+        $this->assertFalse($vpn->isConfigured());
+        $this->assertNull($vpn->check());
+    }
+
+    /** Deluge and UniFi, but no VPN anywhere: nobody asked for a leak check. */
+    public function testNoVpnMeansNoVerdictAndNoWarning(): void
+    {
+        $vpn = $this->make(null, self::HOME_IP, self::HOME_IP);
+
+        $this->assertFalse($vpn->isConfigured());
+        $this->assertNull($vpn->check());
+        $this->assertNull($vpn->chip());
+    }
+
+    // ── Without Gluetun ─────────────────────────────────────────────────────
+
+    public function testWithoutGluetunAClientOnTheHomeIpIsALeak(): void
+    {
+        $vpn = $this->make(null, self::HOME_IP, self::HOME_IP, expect: ['deluge' => 'yes']);
+        $v   = $vpn->check();
+
+        $this->assertFalse($v['gluetun']);
+        $this->assertSame([], $v['vpn']);
+        $this->assertSame('leak', $v['state']);
+        $this->assertSame('leak_deluge', $v['reason']);
+        $this->assertSame(['deluge' => self::HOME_IP], $v['ips']);
+
+        $leak = $vpn->leakFor('deluge', $v);
+        $this->assertSame('vpn_card.leak_note_deluge', $leak['text']);
+        $this->assertSame('vpn_card.leak_detail_client{"{who}":"Deluge"}', $leak['hint'], 'no advice about Gluetun');
+    }
+
+    public function testWithoutGluetunAnotherAddressIsClear(): void
+    {
+        $v = $this->make(null, self::HOME_IP, '198.51.100.4', expect: ['deluge' => 'yes'])->check();
+
+        $this->assertSame('clear', $v['state']);
+        $this->assertNull($v['reason']);
+        $this->assertFalse($v['leak']);
+    }
+
+    public function testWithoutGluetunNothingKnownIsUnverified(): void
+    {
+        $v = $this->make(null, self::HOME_IP, null, expect: ['deluge' => 'yes'])->check();
+
+        $this->assertSame('unverified', $v['state']);
+        $this->assertSame(['deluge' => 'no_answer'], $v['why']);
+    }
+
+    public function testOneClearAndOneUnknownIsClearAndSaysSo(): void
+    {
+        $vpn = $this->make(null, self::HOME_IP, '198.51.100.4', null, null, expect: ['deluge' => 'yes', 'sabnzbd' => 'yes']);
+        $v   = $vpn->check();
+
+        $this->assertSame('clear', $v['state']);
+        $this->assertSame(['sabnzbd'], $v['unchecked']);
+        $this->assertSame('vpn_card.leak_unchecked{"{who}":"SABnzbd"}', $vpn->chip()['note']);
+    }
+
+    /** @return iterable<string, array{string|null, string, string}> Deluge IP, chip status, note */
+    public static function chipsWithoutGluetun(): iterable
+    {
+        yield 'leak'       => [self::HOME_IP, 'down', 'vpn_card.leak_note_deluge'];
+        yield 'clear'      => ['198.51.100.4', 'up', ''];
+        yield 'unverified' => [null, 'unknown', 'vpn_card.why_no_answer'];
+    }
+
+    #[DataProvider('chipsWithoutGluetun')]
+    public function testChipWithoutGluetun(?string $delugeIp, string $status, string $note): void
+    {
+        $chip = $this->make(null, self::HOME_IP, $delugeIp, expect: ['deluge' => 'yes'])->chip();
+
+        $this->assertSame('vpn', $chip['id']);
+        $this->assertSame('VPN', $chip['name']);
+        $this->assertSame($status, $chip['status']);
+        $this->assertNull($chip['latencyMs'], 'nothing was pinged');
+        $this->assertSame($note, (string) $chip['note']);
+        $this->assertSame($status === 'down', $chip['leak']);
+        $this->assertNull($chip['forwardedPort']);
+    }
+
+    /** "Test connection" is about Gluetun itself. */
+    public function testDiagnoseWithoutGluetunIsUnconfigured(): void
+    {
+        $vpn = $this->make(null, self::HOME_IP, null, expect: ['deluge' => 'yes']);
+
+        $this->assertSame('unconfigured', $vpn->diagnose(null)['category']);
+    }
+
+    // ── qBittorrent ─────────────────────────────────────────────────────────
+
+    /** @return iterable<string, array{array{ip: ?string, supported: bool, connected: bool}|null, ?bool, ?string}> */
+    public static function qbittorrentAnswers(): iterable
+    {
+        $a = static fn (?string $ip, bool $supported = true, bool $connected = true): array => ['ip' => $ip, 'supported' => $supported, 'connected' => $connected];
+        yield 'on the VPN'              => [$a('198.51.100.4'), false, null];
+        yield 'on the home IP'          => [$a(self::HOME_IP), true, null];
+        yield 'before 5.1'              => [$a(null, false), null, 'too_old'];
+        yield 'no peer yet'             => [$a(null), null, 'no_peer'];
+        yield 'offline, old address'    => [$a('198.51.100.4', true, false), null, 'offline'];
+        yield 'offline, on the home IP' => [$a(self::HOME_IP, true, false), true, null];
+        yield 'no answer'               => [null, null, 'no_answer'];
+    }
+
+    /** @param array{ip: ?string, supported: bool, connected: bool}|null $answer */
+    #[DataProvider('qbittorrentAnswers')]
+    public function testQbittorrent(?array $answer, ?bool $leak, ?string $why): void
+    {
+        $v = $this->make(null, self::HOME_IP, qbt: $answer, expect: ['qbittorrent' => 'yes'])->check();
+
+        $this->assertSame($leak, $v['leak']);
+        $this->assertSame($why, $v['why']['qbittorrent'] ?? null);
+    }
+
+    public function testQbittorrentIsCheckedBehindGluetunToo(): void
+    {
+        $vpn = $this->make(self::UP, self::HOME_IP, qbt: ['ip' => self::HOME_IP, 'supported' => true, 'connected' => true]);
+        $v   = $vpn->check();
+
+        $this->assertSame('leak_qbittorrent', $v['reason']);
+        $this->assertSame('vpn_card.leak_note_qbittorrent', $vpn->chip()['note']);
+        $this->assertSame('vpn_card.leak_detail_qbittorrent', $vpn->leakFor('qbittorrent', $v)['hint']);
+        $this->assertNull($vpn->leakFor('deluge', $v));
+    }
+
+    public function testAClientOutsideTheVpnOnPurposeIsNoLeak(): void
+    {
+        $v = $this->make(self::UP, self::HOME_IP, false, null, self::HOME_IP, expect: ['sabnzbd' => 'no'])->check();
+
+        $this->assertSame('up', $v['state']);
+        $this->assertArrayNotHasKey('sabnzbd', $v['ips']);
+    }
+
+    // ── The home IP ─────────────────────────────────────────────────────────
+
+    public function testAPublicUnifiAddressIsEnough(): void
+    {
+        $v = $this->make(null, self::HOME_IP, self::HOME_IP, lookup: '198.51.100.99', expect: ['deluge' => 'yes'])->check();
+
+        $this->assertSame(self::HOME_IP, $v['wan_ip']);
+        $this->assertSame(0, $this->lookups);
+    }
+
+    /** @return iterable<string, array{string|null|false}> */
+    public static function unusableUnifi(): iterable
+    {
+        yield 'no UniFi' => [false];
+        yield 'silent'   => [null];
+        yield 'private'  => ['192.168.1.20'];
+        yield 'CGNAT'    => ['100.72.1.9'];
+    }
+
+    #[DataProvider('unusableUnifi')]
+    public function testOtherwiseTheLookupIsUsed(string|null|false $unifi): void
+    {
+        $v = $this->make(null, $unifi, self::HOME_IP, lookup: self::HOME_IP, expect: ['deluge' => 'yes'])->check();
+
+        $this->assertSame(self::HOME_IP, $v['wan_ip']);
+        $this->assertTrue($v['wan_public']);
+        $this->assertTrue($v['leak']);
+    }
+
+    /** @return iterable<string, array{string|null|false, string|null|false, string}> UniFi, lookup, why */
+    public static function noHomeIp(): iterable
+    {
+        yield 'neither'                    => [false, false, 'no_home_ip'];
+        yield 'both silent'                => [null, null, 'no_home_ip'];
+        yield 'private, lookup off'        => ['192.168.1.20', false, 'home_private'];
+        yield 'private, lookup failing'    => ['192.168.1.20', null, 'home_private'];
+    }
+
+    #[DataProvider('noHomeIp')]
+    public function testWithoutAHomeIpItSaysWhy(string|null|false $unifi, string|null|false $lookup, string $why): void
+    {
+        $v = $this->make(null, $unifi, '198.51.100.4', lookup: $lookup, expect: ['deluge' => 'yes'])->check();
+
+        $this->assertSame('unverified', $v['state']);
+        $this->assertSame(['deluge' => $why], $v['why']);
+        $this->assertSame(['deluge' => '198.51.100.4'], $v['ips'], 'its own address is still known');
+    }
+
+    /** Prismarr behind the VPN: the lookup finds the VPN's address, and every client would look like a leak. */
+    public function testALookupThatFindsTheVpnIsNotALeak(): void
+    {
+        $cache = new ArrayAdapter();
+        $v = $this->make(self::UP, false, self::VPN_IP, lookup: self::VPN_IP, cache: $cache)->check();
+
+        $this->assertNull($v['leak']);
+        $this->assertSame('up', $v['state']);
+        $this->assertNull($v['wan_ip']);
+        $this->assertSame('home_is_vpn', $v['why']['deluge']);
+
+        // Gluetun reconnects with another address while the lookup is still cached.
+        $this->expire($cache, 'vpn_health.verdict.');
+        $new = ['public_ip' => '192.208.14.200'] + self::UP;
+        $this->assertNull($this->make($new, false, self::VPN_IP, lookup: self::VPN_IP, cache: $cache)->check()['leak']);
+    }
+
+    /**
+     * Gluetun gives no address (login refused, say): the looked-up address may
+     * be the VPN's, unless it was told apart from Gluetun's before.
+     */
+    public function testALookupThatCannotBeToldFromTheVpnProvesNothing(): void
+    {
+        $refused = ['ok' => false, 'error' => 'auth', 'http' => 401];
+        $v = $this->make($refused, false, self::VPN_IP, lookup: self::VPN_IP)->check();
+        $this->assertNull($v['leak']);
+        $this->assertSame('down', $v['state']);
+
+        $cache = new ArrayAdapter();
+        $this->make(self::UP, false, self::HOME_IP, lookup: self::HOME_IP, cache: $cache)->check();
+        $this->expire($cache, 'vpn_health.verdict.');
+        $this->assertTrue($this->make($refused, false, self::HOME_IP, lookup: self::HOME_IP, cache: $cache)->check()['leak']);
+    }
+
+    /** An address taken for the home one, then recognised as the VPN's, is forgotten. */
+    public function testAnAddressRecognisedAsTheVpnIsForgotten(): void
+    {
+        $cache = new ArrayAdapter();
+        // Gluetun's own answer still lags behind its reconnect.
+        $this->make(['public_ip' => '192.208.14.200'] + self::UP, false, null, lookup: self::VPN_IP, cache: $cache)->check();
+
+        foreach ([self::VPN_IP, null] as $lookup) {
+            $this->expire($cache, 'vpn_health.verdict.');
+            $v = $this->make(self::UP, false, self::VPN_IP, lookup: $lookup, cache: $cache)->check();
+            $this->assertNull($v['leak']);
+        }
+    }
+
+    /** Its listen port has nothing to do with Gluetun's forwarded one. */
+    public function testNoPortCheckForADelugeOutsideTheVpn(): void
+    {
+        $this->assertFalse($this->make(self::UP, self::HOME_IP, null, 6881)->check()['port_sync']);
+        $this->assertNull($this->make(self::UP, self::HOME_IP, null, 6881, expect: ['deluge' => 'no'])->check()['port_sync']);
+    }
+
+    /** From UniFi, the same address can only be the home one. */
+    public function testTheSameAddressFromUnifiIsAGluetunLeak(): void
+    {
+        $this->assertSame('leak_gluetun', $this->make(['public_ip' => self::HOME_IP] + self::UP, self::HOME_IP, self::HOME_IP)->check()['reason']);
+    }
+
+    public function testARememberedLookupProvesALeakButNotItsAbsence(): void
+    {
+        $yes = ['deluge' => 'yes'];
+        foreach ([[self::HOME_IP, true], ['198.51.100.4', null]] as [$delugeIp, $leak]) {
+            $cache = new ArrayAdapter();
+            $this->make(null, false, $delugeIp, lookup: self::HOME_IP, cache: $cache, expect: $yes)->check();
+            $this->expire($cache, 'vpn_health.verdict.');
+
+            $v = $this->make(null, false, $delugeIp, lookup: null, cache: $cache, expect: $yes)->check();
+            $this->assertSame($leak, $v['leak']);
+        }
+    }
+
+    public function testAChangedSettingChangesTheVerdict(): void
+    {
+        $cache = new ArrayAdapter();
+        $this->assertSame('leak', $this->make(self::UP, self::HOME_IP, self::HOME_IP, cache: $cache)->check()['state']);
+        $this->assertSame('up', $this->make(self::UP, self::HOME_IP, self::HOME_IP, cache: $cache, expect: ['deluge' => 'no'])->check()['state']);
     }
 
     public function testCachedNeverComputesAVerdict(): void
