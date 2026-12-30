@@ -1,19 +1,20 @@
 {# Fork: Gluetun VPN tile body, rendered by DashboardController::widgetVpn
    into the card's [data-dash-body]. `v` is VpnHealth::check():
-     state  up | degraded (VPN not running) | down (no IP: see vpn.error) | leak
+     state  up | degraded (VPN not running) | down (see vpn.error) | unverified (no IP yet) | leak
      leak   true / false / null (can't tell: no UniFi, or no IP to compare)
    Styles: .vpn-tile-* in dashboard/index.html.twig. #}
 {% import '_gluetun_reason.html.twig' as gr %}
+{% import '_ip.html.twig' as ip %}
 {% if v is null %}
   <div class="text-center text-secondary py-3">{{ 'vpn_card.error_unreachable'|trans }}</div>
 {% else %}
   {% set vpn = v.vpn %}
-  {% set dot = v.state == 'up' ? 'connected' : (v.state == 'degraded' ? 'degraded' : 'disconnected') %}
+  {% set dot = v.state == 'up' ? 'connected' : ({degraded: 'degraded', unverified: 'unknown'}[v.state] ?? 'disconnected') %}
   <div class="vpn-tile">
     <div class="vpn-tile-main">
       <span class="vpn-tile-dot {{ dot }}" aria-hidden="true"></span>
       <div class="vpn-tile-id">
-        <div class="vpn-tile-ip">{{ (vpn.public_ip ?? null) ?: '—' }}</div>
+        <div class="vpn-tile-ip">{{ ip.secret(vpn.public_ip ?? null) }}</div>
         <div class="vpn-tile-sub">
           {%- if vpn.country ?? null %}{{ vpn.country }}{% if vpn.city ?? null %} · {{ vpn.city }}{% endif %}{% endif -%}
           {%- if (vpn.country ?? null) and (vpn.organization ?? null) %} · {% endif -%}
@@ -25,6 +26,8 @@
         <span class="vpn-tile-state is-ok">{{ 'vpn_card.connected'|trans }}</span>
       {% elseif v.state == 'degraded' %}
         <span class="vpn-tile-state is-warn">{{ 'vpn_card.vpn_stopped'|trans({'{status}': vpn.status ?? '?'}) }}</span>
+      {% elseif v.state == 'unverified' %}
+        <span class="vpn-tile-state" title="{{ 'vpn_card.hint_unverified'|trans }}">{{ 'vpn_card.state_unverified'|trans }}</span>
       {% elseif v.state == 'down' %}
         <span class="vpn-tile-state is-bad" title="{{ gr.hint(vpn) }}">{{ gr.short(vpn) }}</span>
       {% else %}
@@ -45,24 +48,27 @@
       </div>
     </div>
 
+    {% if v.wan_ip is not null %}
+      <div class="vpn-tile-home">{{ 'vpn_card.home_ip'|trans }} {{ ip.secret(v.wan_ip) }}</div>
+    {% endif %}
     {# Leak check: the home IP (UniFi) vs every outside view we can get. #}
     {% if v.leak is same as(true) %}
       {% for who in v.leaks %}
         <div class="vpn-tile-leak is-leak" role="alert">
-          {% if who == 'deluge' %}{{ 'vpn_card.leak_detail_deluge'|trans({'{ip}': v.wan_ip}) }}
-          {% elseif who == 'sabnzbd' %}{{ 'vpn_card.leak_detail_sabnzbd'|trans({'{ip}': v.wan_ip}) }}
-          {% else %}{{ 'vpn_card.leak_detail_gluetun'|trans({'{ip}': v.wan_ip}) }}{% endif %}
+          {% if who == 'deluge' %}{{ 'vpn_card.leak_detail_deluge'|trans }}
+          {% elseif who == 'sabnzbd' %}{{ 'vpn_card.leak_detail_sabnzbd'|trans }}
+          {% else %}{{ 'vpn_card.leak_detail_gluetun'|trans }}{% endif %}
         </div>
       {% endfor %}
     {% elseif v.leak is same as(false) %}
       {% set names = {gluetun: 'Gluetun', deluge: 'Deluge', sabnzbd: 'SABnzbd'} %}
       {# Green only when everyone was compared. #}
       <div class="vpn-tile-leak {{ v.unchecked is empty ? 'is-ok' : 'is-unknown' }}">
-        {{ 'vpn_card.leak_ok'|trans({'{who}': v.checked|map(w => names[w])|join(', '), '{ip}': v.wan_ip}) }}
+        {{ 'vpn_card.leak_ok'|trans({'{who}': v.checked|map(w => names[w])|join(', ')}) }}
         {% if v.unchecked is not empty %}{{ 'vpn_card.leak_unchecked'|trans({'{who}': v.unchecked|map(w => names[w])|join(', ')}) }}{% endif %}
       </div>
     {% elseif v.wan_ip is not null and not v.wan_public %}
-      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_wan_private'|trans({'{ip}': v.wan_ip}) }}</div>
+      <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_wan_private'|trans }}</div>
     {% elseif v.wan_ip is null %}
       <div class="vpn-tile-leak is-unknown">{{ 'vpn_card.leak_no_unifi'|trans }}</div>
     {% else %}

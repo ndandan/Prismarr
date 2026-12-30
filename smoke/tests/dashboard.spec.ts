@@ -1,4 +1,5 @@
 import { test, expect } from '../lib/guard';
+import { viaTurbo } from '../lib/turbo';
 
 // Fixture library: smoke/fixtures/radarr + smoke/fixtures/sonarr (invented
 // titles). Each journey asserts fixture text is on screen: dashboard sections
@@ -63,4 +64,31 @@ test('films page lists the library', async ({ page }) => {
     // The page renders both a grid and a (hidden) table view of the library.
     await expect(page.getByText(title).filter({ visible: true }).first()).toBeVisible();
   }
+});
+
+// UniFi fixture: the home address is 203.0.113.10.
+test('IP addresses stay hidden until asked for', async ({ page }) => {
+  const HOME = '203.0.113.10';
+  await page.goto('/tableau-de-bord');
+  const tile = page.locator('[data-dash-widget="network"]');
+  const eye = tile.locator('[data-ip-toggle]');
+  await expect(eye).toBeVisible();
+  await expect(tile.getByText(HOME)).toBeHidden();
+  await expect(eye).toHaveAccessibleName('Show IP addresses');
+
+  await eye.click();
+  await expect(tile.getByText(HOME)).toBeVisible();
+  await expect(eye).toHaveAccessibleName('Hide IP addresses');
+
+  // One choice for the whole app: kept across a Turbo visit and a reload.
+  await viaTurbo(page, () => page.locator('a.nav-link[href="/unifi"]').first().click());
+  await expect(page.getByText(HOME)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(HOME)).toBeVisible();
+
+  await page.locator('[data-ip-toggle]').first().click();
+  await expect(page.getByText(HOME)).toBeHidden();
+  await page.reload();
+  await expect(page.locator('[data-ip-toggle]').first()).toBeVisible();
+  await expect(page.getByText(HOME)).toBeHidden();
 });

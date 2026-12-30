@@ -28,6 +28,7 @@ function load(storage = memoryStorage()) {
 }
 
 const chip = (over = {}) => ({ id: 'gluetun', name: 'Gluetun', status: 'up', latencyMs: 3, note: null, leak: false, forwardedPort: 40517, portSync: true, ...over });
+const unknown = (over = {}) => chip({ status: 'unknown', note: 'no address yet', latencyMs: null, ...over });
 const other = { id: 'deluge', name: 'Deluge', status: 'up', latencyMs: 4 };
 
 describe('vpnAlerts', () => {
@@ -67,6 +68,39 @@ describe('vpnAlerts', () => {
     leak('Deluge leaks · SABnzbd leaks');
     leak('SABnzbd leaks');
     assert.deepEqual(toasts.map((t) => t.msg), ['VPN leak: Deluge leaks', 'VPN leak: Deluge leaks · SABnzbd leaks']);
+  });
+
+  it('says nothing when the VPN goes unverified and comes back', () => {
+    const { ctx, toasts } = load();
+    [chip(), unknown(), chip()].forEach((c) => ctx.vpnAlerts([c]));
+    assert.deepEqual(toasts, []);
+  });
+
+  it('announces a leak found after an unverified first poll', () => {
+    const { ctx, toasts } = load();
+    ctx.vpnAlerts([unknown()]);
+    ctx.vpnAlerts([chip({ status: 'down', leak: true, note: 'Deluge leaks' })]);
+    assert.deepEqual(toasts, [{ msg: 'VPN leak: Deluge leaks', type: 'danger' }]);
+  });
+
+  it('does not say "back up" after an unverified first poll', () => {
+    const { ctx, toasts } = load();
+    ctx.vpnAlerts([unknown()]);
+    ctx.vpnAlerts([chip()]);
+    assert.deepEqual(toasts, []);
+  });
+
+  it('still says "back up" when an outage passed through unverified', () => {
+    const { ctx, toasts } = load();
+    [chip({ status: 'down', note: 'x' }), unknown(), chip()].forEach((c) => ctx.vpnAlerts([c]));
+    assert.deepEqual(toasts, [{ msg: 'VPN back up', type: 'success' }]);
+  });
+
+  it('does not repeat a leak seen before an unverified poll', () => {
+    const { ctx, toasts } = load();
+    const leak = chip({ status: 'down', leak: true, note: 'Deluge leaks' });
+    [chip(), leak, unknown(), leak].forEach((c) => ctx.vpnAlerts([c]));
+    assert.equal(toasts.length, 1);
   });
 
   it('does not repeat a leak stored by an earlier version', () => {

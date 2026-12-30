@@ -185,8 +185,8 @@ final class UnifiInfraReader implements ResetInterface
                 // answer in a LAN inventory (and needless exposure in a
                 // screenshot), so prefer a LAN address when the payload carries
                 // one. Switches and APs have no `lan_ip` and fall through to
-                // `ip` unchanged.
-                'ip'            => self::str($d['lan_ip'] ?? null) ?? self::str($d['ip'] ?? null),
+                // `ip` unchanged; a gateway without one keeps only a private `ip`.
+                'ip'            => self::str($d['lan_ip'] ?? null) ?? self::lanIp($d),
                 'online'        => is_numeric($d['state'] ?? null) && (int) $d['state'] === 1,
                 'uptimeSeconds' => $uptime === null ? null : (int) $uptime,
                 'cpuPercent'    => $stats === null ? null : self::num($stats['cpu'] ?? null),
@@ -303,5 +303,22 @@ final class UnifiInfraReader implements ResetInterface
         usort($out, static fn(array $a, array $b): int =>
             ($a['vlan'] ?? PHP_INT_MAX) <=> ($b['vlan'] ?? PHP_INT_MAX));
         return $out;
+    }
+
+    /**
+     * `ip` as a LAN address: null for a gateway reporting anything but a
+     * private one, since that is its WAN side (the home IP).
+     *
+     * @param array<mixed> $d
+     */
+    private static function lanIp(array $d): ?string
+    {
+        $ip = self::str($d['ip'] ?? null);
+        if ($ip === null || self::kindOf(strtolower((string) ($d['type'] ?? ''))) !== 'gateway') {
+            return $ip;
+        }
+        $private = filter_var($ip, FILTER_VALIDATE_IP) !== false
+            && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) === false;
+        return $private ? $ip : null;
     }
 }

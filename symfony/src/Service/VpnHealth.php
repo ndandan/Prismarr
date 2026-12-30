@@ -6,6 +6,7 @@ use App\Service\Media\DelugeClient;
 use App\Service\Media\GluetunClient;
 use App\Service\Media\UnifiClient;
 use App\Service\Media\Usenet\SabnzbdClient;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -14,8 +15,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Gluetun verdict for the health chip (topbar + dashboard health card) and
  * the dashboard VPN tile.
  *
- *  - state:  up | degraded (Gluetun answers, VPN not running) | down (no
- *            public IP: unreachable / login refused / HTTP error) | leak
+ *  - state:  up | degraded (Gluetun answers, VPN not running) | down
+ *            (unreachable / login refused / HTTP error) | unverified (Gluetun
+ *            answers but has no public IP yet) | leak
  *  - leak:   the home WAN IP (from UniFi) compared with every IP we can see
  *            from the outside: Gluetun's own, the one Deluge's peers see, and
  *            the one SABnzbd looks up from its own network. Gluetun's kill
@@ -80,6 +82,25 @@ class VpnHealth
     }
 
     /**
+     * The verdict if one is already cached, never computing it: for page
+     * renders, which don't wait for the clients or an outside lookup.
+     * Read as a plain item: CacheInterface::get() would wait for another
+     * request that is computing it (LockRegistry, up to 30 s).
+     *
+     * @return Verdict|null
+     */
+    public function cached(): ?array
+    {
+        if (!$this->isConfigured() || !$this->cache instanceof CacheItemPoolInterface) {
+            return null;
+        }
+        $item = $this->cache->getItem('vpn_health.verdict.' . $this->identity());
+        /** @var Verdict|null $verdict stored by check() */
+        $verdict = $item->isHit() ? $item->get() : null;
+        return $verdict;
+    }
+
+    /**
      * The Gluetun row for HealthService::chips(), or null when not configured.
      *
      * @return array{id: string, name: string, status: string, latencyMs: ?int, color: string, note: ?string,
@@ -98,6 +119,7 @@ class VpnHealth
             'status'    => match ($v['state']) {
                 'up'       => HealthService::classifyLatency($v['latencyMs'] ?? 0),
                 'degraded' => 'degraded',
+                'unverified' => 'unknown', // neutral: not counted, raises no alert
                 default    => 'down', // down, leak
             },
             'latencyMs' => $up ? $v['latencyMs'] : null,
@@ -115,12 +137,13 @@ class VpnHealth
      * or Gluetun itself reporting the home IP (which affects every client
      * behind it). Null when there's none (or no verdict).
      *
-     * @param 'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak applies
+     * @param 'qbittorrent'|'deluge'|'sabnzbd'|'nzbget' $client NZBGet can't report its IP: only Gluetun's own leak
+     *                                                          applies (qBittorrent: not checked yet)
+     * @param Verdict|null $v from check() or cached()
      * @return array{reason: string, text: string, hint: string}|null
      */
-    public function leakFor(string $client): ?array
+    public function leakFor(string $client, ?array $v): ?array
     {
-        $v = $this->check();
         if ($v === null) {
             return null;
         }
@@ -132,14 +155,13 @@ class VpnHealth
         if ($reason === null) {
             return null;
         }
-        $ip = ['{ip}' => (string) $v['wan_ip']];
         return match ($reason) {
             'leak_deluge'  => ['reason' => 'leak_deluge', 'text' => $this->translator->trans('vpn_card.leak_note_deluge'),
-                               'hint' => $this->translator->trans('vpn_card.leak_detail_deluge', $ip)],
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_deluge')],
             'leak_sabnzbd' => ['reason' => 'leak_sabnzbd', 'text' => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
-                               'hint' => $this->translator->trans('vpn_card.leak_detail_sabnzbd', $ip)],
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_sabnzbd')],
             default        => ['reason' => 'leak_gluetun', 'text' => $this->translator->trans('vpn_card.leak_note_gluetun'),
-                               'hint' => $this->translator->trans('vpn_card.leak_detail_gluetun', $ip)],
+                               'hint' => $this->translator->trans('vpn_card.leak_detail_gluetun')],
         };
     }
 
@@ -206,6 +228,7 @@ class VpnHealth
             'auth'              => $this->translator->trans('vpn_card.error_auth'),
             'unreachable'       => $this->translator->trans('vpn_card.error_unreachable'),
             'vpn_stopped'       => $this->translator->trans('vpn_card.vpn_stopped', ['{status}' => (string) ($v['vpn']['status'] ?? '?')]),
+            'unverified'        => $this->translator->trans('vpn_card.hint_unverified'),
             'leak_gluetun'      => $this->translator->trans('vpn_card.leak_note_gluetun'),
             'leak_deluge'       => $this->translator->trans('vpn_card.leak_note_deluge'),
             'leak_sabnzbd'      => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
@@ -257,12 +280,11 @@ class VpnHealth
         }
         $leak = $leaks !== [] ? true : ($checked !== [] ? false : null);
 
-        $status = $vpn['status'] ?? null;
-        [$state, $reason] = match (true) {
-            $leak === true                              => ['leak', 'leak_' . $leaks[0]],
-            !($vpn['ok'] ?? false)                       => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
-            is_string($status) && $status !== 'running'  => ['degraded', 'vpn_stopped'],
-            default                                      => ['up', null],
+        [$state, $reason] = $leak === true ? ['leak', 'leak_' . $leaks[0]] : match (GluetunClient::stateOf($vpn)) {
+            'error'      => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
+            'stopped'    => ['degraded', 'vpn_stopped'],
+            'unverified' => ['unverified', 'unverified'],
+            'connected'  => ['up', null],
         };
 
         $delugePort = null;

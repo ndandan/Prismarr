@@ -279,6 +279,33 @@ class GluetunClient implements ResetInterface
     }
 
     /**
+     * The VPN state behind a getSummary(), the one rule every view shares.
+     * `ok` alone only says that Gluetun answered: with the tunnel down it
+     * still answers the IP route, with an empty address.
+     *
+     *   error       the IP route failed (see `error` / `http`)
+     *   stopped     Gluetun says the VPN isn't running (stopped, starting, crashed…)
+     *   unverified  no public address (yet)
+     *   connected   a public address, and the VPN runs or its status route is
+     *               refused: Gluetun drops the address when the tunnel goes down
+     *
+     * @param array<mixed> $summary
+     * @return 'error'|'stopped'|'unverified'|'connected'
+     */
+    public static function stateOf(array $summary): string
+    {
+        if (!($summary['ok'] ?? false)) {
+            return 'error';
+        }
+        $status = $summary['status'] ?? null;
+        if (is_string($status) && $status !== 'running') {
+            return 'stopped';
+        }
+        $ip = $summary['public_ip'] ?? null;
+        return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false ? 'connected' : 'unverified';
+    }
+
+    /**
      * @return array{error: string, http: ?int}
      */
     private static function classifyFailure(bool $transportFailed, int $code): array

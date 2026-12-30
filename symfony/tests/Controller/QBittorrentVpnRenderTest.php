@@ -36,8 +36,8 @@ class QBittorrentVpnRenderTest extends WebTestCase
         'organization' => null, 'timezone' => null, 'forwarded_port' => null,
     ];
 
-    /** @param array<string, mixed> $summary */
-    private function boot(array $summary): void
+    /** @param array<string, mixed>|null $summary null = Gluetun not configured */
+    private function boot(?array $summary): void
     {
         $this->client = static::createClient();
         static::getContainer()->get('cache.app')->clear();
@@ -59,7 +59,7 @@ class QBittorrentVpnRenderTest extends WebTestCase
         static::getContainer()->set(QBittorrentClient::class, $qbt);
 
         $gluetun = $this->createMock(GluetunClient::class);
-        $gluetun->method('getSummary')->willReturn($summary);
+        $gluetun->method('getSummary')->willReturn($summary ?? []);
         static::getContainer()->set(GluetunClient::class, $gluetun);
 
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
@@ -72,7 +72,9 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $em->persist(new Setting(SetupController::SETUP_DONE_KEY, '1'));
         $em->persist(new Setting('qbittorrent_url', 'http://qbt.test:8080'));
         $em->persist(new Setting('qbittorrent_user', 'admin'));
-        $em->persist(new Setting('gluetun_url', 'http://gluetun.test:8000'));
+        if ($summary !== null) {
+            $em->persist(new Setting('gluetun_url', 'http://gluetun.test:8000'));
+        }
         $em->flush();
 
         $this->client->loginUser($admin);
@@ -107,10 +109,9 @@ class QBittorrentVpnRenderTest extends WebTestCase
             $this->fail(sprintf('Locale "%s": unresolved translation key "%s".', $locale, $m[0]));
         }
         $crawler = $this->client->getCrawler();
-        $this->assertNull($crawler->filter('#qbt-vpn-error')->attr('hidden'));
         $this->assertNotNull($crawler->filter('#qbt-vpn-loc')->attr('hidden'));
-        $this->assertSelectorTextSame('#qbt-vpn-error', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
-        $hint = (string) $crawler->filter('#qbt-vpn-error')->attr('title');
+        $this->assertSelectorTextSame('#qbt-vpn-state', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
+        $hint = (string) $crawler->filter('#qbt-vpn-state')->attr('title');
         $this->assertStringContainsString('401', $hint);
         $this->assertStringContainsString('/v1/publicip/ip', $hint);
         $this->assertSame($hint, $crawler->filter('#qbt-vpn-dot')->attr('title'));
@@ -123,8 +124,8 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $this->client->request('GET', '/qbittorrent');
 
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextSame('#qbt-vpn-error', 'Gluetun unreachable');
-        $this->assertStringContainsString('URL', (string) $this->client->getCrawler()->filter('#qbt-vpn-error')->attr('title'));
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Gluetun unreachable');
+        $this->assertStringContainsString('URL', (string) $this->client->getCrawler()->filter('#qbt-vpn-state')->attr('title'));
     }
 
     public function testOtherHttpErrorShowsTheCode(): void
@@ -134,20 +135,78 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $this->client->request('GET', '/qbittorrent');
 
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextSame('#qbt-vpn-error', 'Gluetun error (HTTP 502)');
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Gluetun error (HTTP 502)');
     }
 
-    public function testHealthyCardHidesTheReason(): void
+    public function testHealthyCardSaysConnected(): void
+    {
+        $this->boot(self::UP);
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+
+        $this->client->request('GET', '/qbittorrent');
+
+        $this->assertResponseIsSuccessful();
+        $crawler = $this->client->getCrawler();
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Connected');
+        $this->assertSelectorExists('#qbt-vpn-dot.connected');
+        $this->assertNull($crawler->filter('#qbt-vpn-loc')->attr('hidden'));
+        $this->assertSelectorTextSame('#qbt-vpn-ip', '203.0.113.7');
+    }
+
+    /** Gluetun still answers with the VPN stopped: that used to stay green. */
+    public function testAStoppedVpnIsNotGreen(): void
+    {
+        $this->boot(['status' => 'stopped', 'public_ip' => ''] + self::UP);
+
+        $this->client->request('GET', '/qbittorrent');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('#qbt-vpn-dot.connected');
+        $this->assertSelectorExists('#qbt-vpn-dot.warn');
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'VPN not running (stopped)');
+
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame('stopped', $data['state']);
+        $this->assertSame('warn', $data['dot']);
+    }
+
+    /** Page renders don't wait for the leak check: grey first, never green on a guess. */
+    public function testFirstRenderIsStillChecking(): void
     {
         $this->boot(self::UP);
 
         $this->client->request('GET', '/qbittorrent');
 
         $this->assertResponseIsSuccessful();
-        $crawler = $this->client->getCrawler();
-        $this->assertNotNull($crawler->filter('#qbt-vpn-error')->attr('hidden'));
-        $this->assertNull($crawler->filter('#qbt-vpn-loc')->attr('hidden'));
-        $this->assertNull($crawler->filter('#qbt-vpn-dot')->attr('title'));
-        $this->assertSelectorTextSame('#qbt-vpn-ip', '203.0.113.7');
+        $this->assertSelectorExists('#qbt-vpn-card[data-vpn-state="checking"]');
+        $this->assertSelectorExists('#qbt-vpn-dot.unknown');
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Checking…');
+    }
+
+    /** It used to be there with a red dot and a dash. */
+    public function testNoCardWithoutGluetun(): void
+    {
+        $this->boot(null);
+
+        $this->client->request('GET', '/qbittorrent');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('#qbt-vpn-card');
+        $this->assertSelectorCount(3, '.col-lg-4 > .qbt-total-card, .col-lg-4 > .qbt-session-card');
+
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+        $this->assertSame(['configured' => false], json_decode((string) $this->client->getResponse()->getContent(), true));
+    }
+
+    public function testPollReportsThePorts(): void
+    {
+        $this->boot(self::UP);
+
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+
+        $this->assertSame(6881, $data['client_port']);
+        $this->assertFalse($data['port_sync']);
+        $this->assertStringContainsString('51413', $data['sync_title']);
     }
 }

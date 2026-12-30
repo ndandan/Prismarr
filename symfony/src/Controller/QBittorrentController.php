@@ -5,9 +5,9 @@ namespace App\Controller;
 use App\Controller\Concerns\ApiClientErrorTrait;
 use App\Controller\Concerns\OutageTrait;
 use App\Service\ConfigService;
-use App\Service\Media\GluetunClient;
 use App\Service\Media\QBittorrentClient;
 use App\Service\Media\TorrentResolverService;
+use App\Service\VpnCard;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -27,7 +27,8 @@ class QBittorrentController extends AbstractController
 
     public function __construct(
         private readonly QBittorrentClient $qbt,
-        private readonly GluetunClient $gluetun,
+        // Fork: the VPN card (Gluetun state, ports, leak check), shared with Deluge and Usenet.
+        private readonly VpnCard $vpnCard,
         private readonly TorrentResolverService $resolver,
         private readonly ConfigService $config,
         private readonly LoggerInterface $logger,
@@ -71,22 +72,18 @@ class QBittorrentController extends AbstractController
     #[Route('/api/vpn', name: 'api_vpn', methods: ['GET'])]
     public function apiVpn(): JsonResponse
     {
-        $summary    = $this->gluetun->getSummary();
-        $listenPort = null;
-        try { $listenPort = $this->qbt->getListenPort(); } catch (\Throwable $e) {
-            $this->logger->warning('QBittorrent getListenPort failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+        try {
+            return $this->json($this->vpnCard->build('qbittorrent', $this->vpnInfo()) ?? ['configured' => false]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('qBittorrent VPN card failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+            return $this->json(['configured' => true, 'state' => null]);
         }
+    }
 
-        $fwdPort  = $summary['forwarded_port'] ?? null;
-        $portSync = null; // null = unknown, true = match, false = out-of-sync
-        if ($fwdPort !== null && $listenPort !== null) {
-            $portSync = $fwdPort === $listenPort;
-        }
-
-        return $this->json(array_merge($summary, [
-            'qbt_port'  => $listenPort,
-            'port_sync' => $portSync,
-        ]));
+    /** @return callable(): array{port: ?int} */
+    private function vpnInfo(): callable
+    {
+        return fn (): array => ['port' => $this->qbt->getListenPort()];
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -120,22 +117,12 @@ class QBittorrentController extends AbstractController
             $this->logger->warning('QBittorrent index failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
 
-        // VPN (Gluetun) + qBit port — non-blocking, graceful failure
+        // VPN card — null without Gluetun. Doesn't wait for the leak check (the page asks for it).
         $vpn = null;
         try {
-            $summary = $this->gluetun->getSummary();
-            $listenPort = null;
-            try { $listenPort = $this->qbt->getListenPort(); } catch (\Throwable $e) {
-                $this->logger->warning('QBittorrent getListenPort failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
-            }
-            $vpn = array_merge($summary, [
-                'qbt_port'  => $listenPort,
-                'port_sync' => ($summary['forwarded_port'] ?? null) !== null && $listenPort !== null
-                    ? ($summary['forwarded_port'] === $listenPort)
-                    : null,
-            ]);
+            $vpn = $this->vpnCard->build('qbittorrent', $this->vpnInfo(), true);
         } catch (\Throwable $e) {
-            $this->logger->warning('Gluetun summary failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+            $this->logger->warning('qBittorrent VPN card failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
 
         return $this->render('qbittorrent/index.html.twig', [

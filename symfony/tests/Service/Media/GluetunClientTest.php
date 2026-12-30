@@ -6,6 +6,7 @@ use App\Service\ConfigService;
 use App\Service\Media\GluetunClient;
 use App\Service\Media\ServiceHealthCache;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -375,6 +376,33 @@ class GluetunClientTest extends TestCase
 
         $this->assertSame(['/v1/portforward', '/v1/openvpn/portforwarded'], $paths);
         $this->assertNoWireguardPath($paths);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string}> */
+    public static function states(): iterable
+    {
+        yield 'no answer'             => [['ok' => false, 'status' => null, 'public_ip' => null], 'error'];
+        yield 'error beats stopped'   => [['ok' => false, 'status' => 'stopped', 'public_ip' => null], 'error'];
+        yield 'stopped, blank IP'     => [['ok' => true, 'status' => 'stopped', 'public_ip' => ''], 'stopped'];
+        yield 'stopped, IP left over' => [['ok' => true, 'status' => 'stopped', 'public_ip' => '203.0.113.7'], 'stopped'];
+        yield 'starting'              => [['ok' => true, 'status' => 'starting', 'public_ip' => ''], 'stopped'];
+        yield 'running, no IP yet'    => [['ok' => true, 'status' => 'running', 'public_ip' => ''], 'unverified'];
+        yield 'no status, no IP'      => [['ok' => true, 'status' => null, 'public_ip' => null], 'unverified'];
+        yield 'not an IP'             => [['ok' => true, 'status' => 'running', 'public_ip' => 'n/a'], 'unverified'];
+        yield 'running with an IP'    => [['ok' => true, 'status' => 'running', 'public_ip' => '203.0.113.7'], 'connected'];
+        yield 'IP, status refused'    => [['ok' => true, 'status' => null, 'public_ip' => '203.0.113.7'], 'connected'];
+    }
+
+    /**
+     * Gluetun answers the IP route with an empty address once the tunnel is
+     * down, so "it answered" (ok) must never read as "connected".
+     *
+     * @param array<string, mixed> $summary
+     */
+    #[DataProvider('states')]
+    public function testStateOf(array $summary, string $expected): void
+    {
+        $this->assertSame($expected, GluetunClient::stateOf($summary));
     }
 
     private function assertNoWireguardPath(array $paths): void

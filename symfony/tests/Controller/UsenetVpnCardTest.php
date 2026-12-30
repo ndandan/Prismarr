@@ -52,6 +52,7 @@ class UsenetVpnCardTest extends AbstractWebTestCase
      */
     private function arrange(?array $summary, bool $sabHealthy = true, ?string $wanIp = null, ?string $sabIp = null): void
     {
+        $this->client->disableReboot(); // the mocks below must outlive the first request
         $em = $this->em();
         $em->persist(new Setting('sabnzbd_url', 'http://sab.test:8080'));
         $em->persist(new Setting('sabnzbd_api_key', 'k'));
@@ -107,6 +108,7 @@ class UsenetVpnCardTest extends AbstractWebTestCase
     public function testStripShowsTheVpn(string $locale): void
     {
         $this->arrange(self::SUMMARY);
+        $this->client->request('GET', '/usenet/sabnzbd/api/vpn');
 
         $this->client->request('GET', '/usenet/sabnzbd?_locale=' . $locale);
         $html = (string) $this->client->getResponse()->getContent();
@@ -117,7 +119,7 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $this->assertSelectorExists('#usenet-vpn-dot.connected');
         $this->assertSelectorTextSame('#usenet-vpn-ip', '203.0.113.7');
         $this->assertSelectorTextContains('#usenet-vpn-loc', 'Amsterdam');
-        $this->assertNotNull($this->client->getCrawler()->filter('#usenet-vpn-error')->attr('hidden'));
+        $this->assertSelectorTextSame('#usenet-vpn-state', $locale === 'fr' ? 'Connecté' : 'Connected');
         $this->assertStringNotContainsString('Example <b>VPN</b>', $html, 'provider name is escaped');
         $this->assertStringContainsString('Example &lt;b&gt;VPN&lt;/b&gt;', $html);
     }
@@ -134,10 +136,9 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $this->assertNoLeakedKeys($html, $locale);
         $crawler = $this->client->getCrawler();
         $this->assertSelectorExists('#usenet-vpn-dot.disconnected');
-        $this->assertNull($crawler->filter('#usenet-vpn-error')->attr('hidden'));
         $this->assertNotNull($crawler->filter('#usenet-vpn-loc')->attr('hidden'));
-        $this->assertSelectorTextSame('#usenet-vpn-error', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
-        $hint = (string) $crawler->filter('#usenet-vpn-error')->attr('title');
+        $this->assertSelectorTextSame('#usenet-vpn-state', $locale === 'fr' ? 'Connexion refusée' : 'Login refused');
+        $hint = (string) $crawler->filter('#usenet-vpn-state')->attr('title');
         $this->assertStringContainsString('401', $hint);
         $this->assertStringContainsString('/v1/publicip/ip', $hint);
     }
@@ -147,6 +148,7 @@ class UsenetVpnCardTest extends AbstractWebTestCase
     public function testSabnzbdLeakIsShownOnTheStrip(string $locale): void
     {
         $this->arrange(self::SUMMARY, true, '198.51.100.9', '198.51.100.9');
+        $this->client->request('GET', '/usenet/sabnzbd/api/vpn');
 
         $this->client->request('GET', '/usenet/sabnzbd?_locale=' . $locale);
         $html = (string) $this->client->getResponse()->getContent();
@@ -156,13 +158,14 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $crawler = $this->client->getCrawler();
         $this->assertNull($crawler->filter('#usenet-vpn-leak')->attr('hidden'));
         $this->assertSelectorTextContains('#usenet-vpn-leak', 'SABnzbd');
-        $this->assertStringContainsString('198.51.100.9', (string) $crawler->filter('#usenet-vpn-leak')->attr('title'));
+        $this->assertStringNotContainsString('198.51.100.9', $html, 'the home IP is not printed on this page');
         $this->assertSelectorExists('#usenet-vpn-dot.disconnected');
     }
 
     public function testNoLeakLineWhenSabnzbdUsesTheVpn(): void
     {
         $this->arrange(self::SUMMARY, true, '198.51.100.9', '203.0.113.7');
+        $this->client->request('GET', '/usenet/sabnzbd/api/vpn');
 
         $this->client->request('GET', '/usenet/sabnzbd');
 
@@ -191,7 +194,7 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('data-reason="unreachable"', $html, 'the client banner is still there');
         $this->assertSelectorExists('#usenet-vpn-card');
-        $this->assertSelectorTextSame('#usenet-vpn-error', 'Login refused');
+        $this->assertSelectorTextSame('#usenet-vpn-state', 'Login refused');
     }
 
     public function testApiVpnAnswersTheSummary(): void
@@ -204,6 +207,37 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertTrue($data['configured']);
         $this->assertSame('203.0.113.7', $data['public_ip']);
+    }
+
+    /** Gluetun still answers with the VPN stopped: that used to stay green. */
+    public function testAStoppedVpnIsNotGreen(): void
+    {
+        $this->arrange(['status' => 'stopped', 'public_ip' => ''] + self::SUMMARY);
+
+        $this->client->request('GET', '/usenet/sabnzbd');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('#usenet-vpn-dot.connected');
+        $this->assertSelectorExists('#usenet-vpn-dot.warn');
+        $this->assertSelectorTextSame('#usenet-vpn-state', 'VPN not running (stopped)');
+
+        $this->client->request('GET', '/usenet/sabnzbd/api/vpn');
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame('stopped', $data['state']);
+        $this->assertSame('warn', $data['dot']);
+    }
+
+    /** Page renders don't wait for the leak check: grey first, never green on a guess. */
+    public function testFirstRenderIsStillChecking(): void
+    {
+        $this->arrange(self::SUMMARY);
+
+        $this->client->request('GET', '/usenet/sabnzbd');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('#usenet-vpn-card[data-vpn-state="checking"]');
+        $this->assertSelectorExists('#usenet-vpn-dot.unknown');
+        $this->assertSelectorTextSame('#usenet-vpn-state', 'Checking…');
     }
 
     public function testApiVpnWithoutGluetun(): void

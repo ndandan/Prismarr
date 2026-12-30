@@ -9,6 +9,7 @@ use App\Service\Media\GluetunClient;
 use App\Service\Media\TorrentResolverService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use App\Service\VpnCard;
 use App\Service\VpnHealth;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -71,19 +72,12 @@ class DelugeVpnCardTest extends TestCase
             $config,
             new NullLogger(),
             $translator,
-            $gluetun,
-            $vpnHealth,
+            new VpnCard($gluetun, $config, $translator, new NullLogger(), $vpnHealth),
         );
         $container = $this->createMock(ContainerInterface::class);
         $container->method('has')->willReturn(false);
         $c->setContainer($container);
         return $c;
-    }
-
-    /** @return array<string, mixed>|null */
-    private function vpnCard(DelugeController $c): ?array
-    {
-        return (new \ReflectionMethod($c, 'vpnCard'))->invoke($c);
     }
 
     /** @return array<string, mixed> */
@@ -98,19 +92,18 @@ class DelugeVpnCardTest extends TestCase
     {
         foreach ([null, ''] as $blank) {
             $c = $this->controller($blank, null, 51413);
-            $this->assertNull($this->vpnCard($c));
             $this->assertSame(['configured' => false], $this->apiVpn($c));
         }
     }
 
     public function testPortsInSync(): void
     {
-        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413));
+        $card = $this->apiVpn($this->controller('http://gluetun:8000', self::SUMMARY, 51413));
 
         $this->assertSame('203.0.113.7', $card['public_ip']);
         $this->assertSame('Example VPN', $card['organization']);
         $this->assertSame(51413, $card['forwarded_port']);
-        $this->assertSame(51413, $card['deluge_port']);
+        $this->assertSame(51413, $card['client_port']);
         $this->assertTrue($card['port_sync']);
         $this->assertTrue($card['configured']);
     }
@@ -119,7 +112,7 @@ class DelugeVpnCardTest extends TestCase
     {
         $data = $this->apiVpn($this->controller('http://gluetun:8000', self::SUMMARY, 6881));
 
-        $this->assertSame(6881, $data['deluge_port']);
+        $this->assertSame(6881, $data['client_port']);
         $this->assertFalse($data['port_sync']);
     }
 
@@ -135,7 +128,7 @@ class DelugeVpnCardTest extends TestCase
     {
         $data = $this->apiVpn($this->controller('http://gluetun:8000', self::SUMMARY, null, portThrows: true));
 
-        $this->assertNull($data['deluge_port']);
+        $this->assertNull($data['client_port']);
         $this->assertNull($data['port_sync']);
         $this->assertSame('203.0.113.7', $data['public_ip']);
     }
@@ -146,11 +139,25 @@ class DelugeVpnCardTest extends TestCase
         // when the login is refused: the card shows a red dot, not nothing.
         $down = ['ok' => false, 'status' => null, 'public_ip' => null, 'country' => null, 'city' => null,
             'region' => null, 'organization' => null, 'timezone' => null, 'forwarded_port' => null];
-        $card = $this->vpnCard($this->controller('http://gluetun:8000', $down, 51413));
+        $card = $this->apiVpn($this->controller('http://gluetun:8000', $down, 51413));
 
-        $this->assertNotNull($card);
-        $this->assertFalse($card['ok']);
+        $this->assertTrue($card['configured']);
+        $this->assertSame('error', $card['state']);
         $this->assertNull($card['port_sync']);
+    }
+
+    /** The page then says Unverified: a 500 would only be a silent failure. */
+    public function testAnUnexpectedFailureStillAnswersJson(): void
+    {
+        $vpnCard = $this->createMock(VpnCard::class);
+        $vpnCard->method('build')->willThrowException(new \RuntimeException('boom'));
+        $c = new DelugeController($this->createMock(DelugeClient::class), $this->createMock(TorrentResolverService::class),
+            $this->createMock(ConfigService::class), new NullLogger(), $this->createMock(TranslatorInterface::class), $vpnCard);
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('has')->willReturn(false);
+        $c->setContainer($container);
+
+        $this->assertSame(['configured' => true, 'state' => null], $this->apiVpn($c));
     }
 
     // ── Leak check on the Deluge page ────────────────────────────────────────
@@ -158,17 +165,17 @@ class DelugeVpnCardTest extends TestCase
     /** Deluge's own page says when Deluge (or Gluetun itself) is leaking. */
     public function testDelugeLeakIsShownOnTheCard(): void
     {
-        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413, false,
-            ['reason' => 'leak_deluge', 'text' => 'Leak: Deluge', 'hint' => 'Deluge peers see 198.51.100.9']));
+        $card = $this->apiVpn($this->controller('http://gluetun:8000', self::SUMMARY, 51413, false,
+            ['reason' => 'leak_deluge', 'text' => 'Leak: Deluge', 'hint' => 'Check the container']));
 
         $this->assertSame('leak_deluge', $card['leak']);
         $this->assertSame('Leak: Deluge', $card['leak_text']);
-        $this->assertSame('Deluge peers see 198.51.100.9', $card['leak_hint']);
+        $this->assertSame('Check the container', $card['leak_hint']);
     }
 
     public function testNoLeakConcerningDeluge(): void
     {
-        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413, false, []));
+        $card = $this->apiVpn($this->controller('http://gluetun:8000', self::SUMMARY, 51413, false, []));
 
         $this->assertNull($card['leak']);
         $this->assertNull($card['leak_text']);
@@ -176,7 +183,7 @@ class DelugeVpnCardTest extends TestCase
 
     public function testNoLeakFieldsWithoutTheLeakCheck(): void
     {
-        $card = $this->vpnCard($this->controller('http://gluetun:8000', self::SUMMARY, 51413));
+        $card = $this->apiVpn($this->controller('http://gluetun:8000', self::SUMMARY, 51413));
 
         $this->assertNull($card['leak']);
         $this->assertNull($card['leak_text']);

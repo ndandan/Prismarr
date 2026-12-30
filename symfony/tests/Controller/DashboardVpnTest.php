@@ -114,7 +114,8 @@ class DashboardVpnTest extends AbstractWebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorNotExists('.vpn-tile-leak.is-ok');
-        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', '192.168.1.20');
+        $this->assertSelectorTextContains('.vpn-tile-leak.is-unknown', 'not public');
+        $this->assertSelectorTextSame('.vpn-tile-home .ip-real', '192.168.1.20');
         $this->assertNoLeakedKeys((string) $this->client->getResponse()->getContent());
     }
 
@@ -139,7 +140,10 @@ class DashboardVpnTest extends AbstractWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertNoLeakedKeys($html);
         $this->assertSelectorExists('.vpn-tile-dot.connected');
-        $this->assertSelectorTextContains('.vpn-tile-ip', '192.208.14.180');
+        $this->assertSelectorTextSame('.vpn-tile-ip .ip-real', '192.208.14.180');
+        $this->assertSelectorTextSame('.vpn-tile-home .ip-real', self::HOME_IP);
+        $this->assertSame(1, substr_count($html, '192.208.14.180'), 'the VPN IP only in its mask');
+        $this->assertSame(1, substr_count($html, self::HOME_IP), 'the home IP only in its mask');
         $this->assertStringContainsString('Toronto', $html);
         $this->assertStringContainsString('40517', $html);
         $this->assertSelectorExists('.vpn-tile-leak.is-ok');
@@ -157,8 +161,20 @@ class DashboardVpnTest extends AbstractWebTestCase
         $this->assertNoLeakedKeys($html);
         $this->assertSelectorExists('.vpn-tile-leak.is-leak');
         $this->assertSelectorTextContains('.vpn-tile-leak', 'Deluge');
-        $this->assertSelectorTextContains('.vpn-tile-leak', '203.0.113.50');
+        $this->assertSelectorTextSame('.vpn-tile-home .ip-real', self::HOME_IP);
+        $this->assertSame(1, substr_count($html, self::HOME_IP), 'the home IP only in its mask');
         $this->assertSelectorExists('.vpn-tile-dot.disconnected');
+    }
+
+    public function testTileSaysUnverifiedWithoutAnAddress(): void
+    {
+        $this->arrange(['public_ip' => ''] + self::SUMMARY, false, false);
+
+        $this->client->request('GET', '/tableau-de-bord/widget/vpn');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextSame('.vpn-tile-state', 'Unverified');
+        $this->assertSelectorExists('.vpn-tile-dot.unknown');
     }
 
     public function testTileSaysWhenTheLeakCheckCannotRun(): void

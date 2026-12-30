@@ -6,8 +6,8 @@ use App\Controller\DelugeController;
 use App\Controller\QBittorrentController;
 use App\Controller\TransmissionController;
 use App\Service\ConfigService;
+use App\Service\VpnCard;
 use App\Service\Media\DelugeClient;
-use App\Service\Media\GluetunClient;
 use App\Service\Media\QBittorrentClient;
 use App\Service\Media\TorrentResolverService;
 use App\Service\Media\TransmissionClient;
@@ -48,7 +48,7 @@ class TorrentJsonOutageTest extends TestCase
         $qbt = $this->createMock(QBittorrentClient::class);
         $qbt->method('getTorrents')->willReturn([]);
         $qbt->method('getLastError')->willReturn(self::DOWN);
-        $c = new QBittorrentController($qbt, $this->createMock(GluetunClient::class), $this->createMock(TorrentResolverService::class), $this->createMock(ConfigService::class), new NullLogger(), $this->translator());
+        $c = new QBittorrentController($qbt, $this->createMock(VpnCard::class), $this->createMock(TorrentResolverService::class), $this->createMock(ConfigService::class), new NullLogger(), $this->translator());
         $this->wire($c);
 
         $this->assertSame(502, $c->apiTorrents(Request::create('/x'))->getStatusCode());
@@ -61,7 +61,7 @@ class TorrentJsonOutageTest extends TestCase
         $qbt->method('getTorrents')->willReturn([]);
         $qbt->method('getStats')->willReturn([]);
         $qbt->method('getLastError')->willReturn(null);
-        $c = new QBittorrentController($qbt, $this->createMock(GluetunClient::class), $this->createMock(TorrentResolverService::class), $this->createMock(ConfigService::class), new NullLogger(), $this->translator());
+        $c = new QBittorrentController($qbt, $this->createMock(VpnCard::class), $this->createMock(TorrentResolverService::class), $this->createMock(ConfigService::class), new NullLogger(), $this->translator());
         $this->wire($c);
 
         $this->assertSame(200, $c->apiPollSummary()->getStatusCode());

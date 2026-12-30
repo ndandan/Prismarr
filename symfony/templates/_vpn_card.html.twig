@@ -1,0 +1,38 @@
+{# Fork: the VPN stat card of the qBittorrent and Deluge pages.
+     p                  id prefix: qbt | deluge
+     vpn                VpnCard::build() (state, dot, text, hint, …)
+     stat_col           the row's column classes
+     label, label_port_vpn, label_port_client   translated labels
+   The same ids are refilled by _vpn_card_script.html.twig. #}
+{% import '_ip.html.twig' as ip %}
+<div class="col-12 col-md-6 {{ stat_col }}">
+    <div class="card card-sm qbt-stat-card qbt-vpn-card" id="{{ p }}-vpn-card" data-vpn-state="{{ vpn.state }}"><div class="card-body">
+        <div class="d-flex align-items-start justify-content-between">
+            <div style="min-width:0;flex:1;">
+                <div class="stat-lbl d-flex align-items-center gap-1">
+                    <span class="qbt-vpn-dot {{ vpn.dot }}" id="{{ p }}-vpn-dot" title="{{ vpn.hint }}"></span>
+                    <span>{{ label }}</span>
+                    {# Truncated: provider names like "AS212238 Datacamp Limited" wrapped the label row. #}
+                    <span id="{{ p }}-vpn-provider" class="text-truncate" title="{{ vpn.organization ?? '' }}" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;min-width:0;max-width:10rem;">{{ vpn.organization ?? '—' }}</span>
+                </div>
+                <div class="d-flex align-items-center flex-wrap" style="column-gap:.75rem;">
+                    <span class="stat-val" style="font-size:1.05rem;" id="{{ p }}-vpn-state" title="{{ vpn.hint }}">{{ vpn.text }}</span>
+                    <span style="color:#14b8a6;font-size:.8rem;font-family:'SF Mono',Menlo,monospace;min-width:0;max-width:100%;">{{ ip.secret(vpn.public_ip, p ~ '-vpn-ip') }}</span>
+                </div>
+                <div id="{{ p }}-vpn-loc" style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);"{% if not vpn.country %} hidden{% endif %}>
+                    <span id="{{ p }}-vpn-country">{{ vpn.country }}</span><strong id="{{ p }}-vpn-city" style="color:var(--tblr-body-color);">{{ vpn.city ? ' · ' ~ vpn.city : '' }}</strong>
+                </div>
+                {# Leak check: this client's peers (or Gluetun itself) see the home IP. #}
+                <div id="{{ p }}-vpn-leak" role="alert" style="font-size:.66rem;margin-top:4px;color:var(--tblr-danger);font-weight:700;cursor:help;" title="{{ vpn.leak_hint ?? '' }}"{% if not vpn.leak %} hidden{% endif %}>{{ vpn.leak_text ?? '' }}</div>
+            </div>
+            <div id="{{ p }}-vpn-ports" class="text-end" style="font-size:.66rem;color:var(--tblr-text-secondary);line-height:1.4;white-space:nowrap;"{% if not vpn.show_ports %} hidden{% endif %}>
+                <div>{{ label_port_vpn }} <strong id="{{ p }}-vpn-port" style="color:#14b8a6;font-family:'SF Mono',Menlo,monospace;">{{ vpn.forwarded_port ?? '—' }}</strong></div>
+                <div>{{ label_port_client }} <strong id="{{ p }}-client-port" style="color:var(--tblr-body-color);font-family:'SF Mono',Menlo,monospace;">{{ vpn.client_port ?? '—' }}</strong></div>
+                <div style="margin-top:2px;">
+                    <span id="{{ p }}-port-sync" class="qbt-port-badge {{ vpn.sync_class }}" title="{{ vpn.sync_title }}">{{ vpn.sync_text }}</span>
+                </div>
+            </div>
+        </div>
+        <svg class="stat-icon" xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="1.5" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+    </div></div>
+</div>

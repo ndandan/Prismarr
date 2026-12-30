@@ -4,7 +4,7 @@ namespace App\Tests\Service\Media;
 
 use App\Controller\QBittorrentController;
 use App\Service\ConfigService;
-use App\Service\Media\GluetunClient;
+use App\Service\VpnCard;
 use App\Service\Media\QBittorrentClient;
 use App\Service\Media\ServiceHealthCache;
 use App\Service\Media\TorrentResolverService;
@@ -60,7 +60,7 @@ class QBittorrentGetTorrentsSeamTest extends TestCase
     {
         $t = $this->createMock(TranslatorInterface::class);
         $t->method('trans')->willReturnArgument(0);
-        $c = new QBittorrentController($client, $this->createMock(GluetunClient::class), $this->createMock(TorrentResolverService::class), $this->createMock(ConfigService::class), new NullLogger(), $t);
+        $c = new QBittorrentController($client, $this->createMock(VpnCard::class), $this->createMock(TorrentResolverService::class), $this->createMock(ConfigService::class), new NullLogger(), $t);
         $container = $this->createMock(ContainerInterface::class);
         $container->method('has')->willReturn(false);
         $c->setContainer($container);

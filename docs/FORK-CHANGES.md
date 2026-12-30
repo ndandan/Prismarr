@@ -1644,6 +1644,37 @@ All open LOW findings, quick-add's instance switch and command polls without a c
 - **Smoke:** the stub records writes; `smoke/lib/writes.ts` reads them, so a test can
   check what the service received.
 
+### Honest VPN status and hidden IPs (2026-12-29) — branch `feat/vpn-status-hidden-ip`
+
+Prompted by upstream PRs #166 and #167. Gluetun drops its public IP when the tunnel goes
+down but still answers the IP route, so the qBittorrent, Deluge and Usenet cards stayed
+green with the VPN stopped.
+
+- **`GluetunClient::stateOf()`** is the only place that decides the state: `error`,
+  `stopped`, `unverified` (no address yet) or `connected`. An address with the status route
+  refused still counts as connected. `VpnHealth` and the cards both use it.
+- **`VpnCard`** (new service) builds the card of all three pages, for the first render and
+  for `/api/vpn`: state, wording, ports, leak line. Shared markup in `_vpn_card.html.twig`
+  (the Usenet strip has its own), shared refresh in `_vpn_card_script.html.twig`. The page
+  scripts no longer decide anything. `/api/vpn` now has `client_port` instead of
+  `qbt_port` / `deluge_port`.
+- **Page renders no longer run the leak check.** They use a cached verdict, or say
+  "Checking…" with a grey dot and ask `/api/vpn` at once. `VpnHealth::cached()` reads a plain
+  cache item: `CacheInterface::get()` waits for whoever is computing the key (not under the
+  CLI, so PHPUnit can't show it). A failed refresh says
+  "Unverified"; a known leak stays on screen.
+- **The qBittorrent card is gone without Gluetun** (it was a red dot and a dash). The port
+  block shows only with a forwarded port or a port error.
+- **Chip status `unknown`** (grey, "Unverified"): not counted in "x / y services up", and
+  never news to `vpnAlerts()`, so a Gluetun restart raises no toast.
+- **Hidden IPs.** `_ip.html.twig`'s `secret()` macro masks the VPN IP on the four VPN views
+  and the home IP on the VPN tile, the network tile and `/unifi`. One attribute on `<html>`
+  (`data-show-ip`, kept in `localStorage['prismarr.showIp']`) shows them all, in every open
+  tab. The UniFi device list no longer falls back to a gateway's public address.
+  `HiddenIpGuardTest` fails on an IP printed any other way. Leak texts no longer contain
+  an address. This is for screenshots and people looking on, not access control: the value
+  is still in the page.
+
 ## 4. Fork-only — declined upstream
 
 ### Unraid server widget (v1 2026-07-01, v2 2026-07-02)
