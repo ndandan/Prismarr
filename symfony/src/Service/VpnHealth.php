@@ -14,8 +14,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Gluetun verdict for the health chip (topbar + dashboard health card) and
  * the dashboard VPN tile.
  *
- *  - state:  up | degraded (Gluetun answers, VPN not running) | down (no
- *            public IP: unreachable / login refused / HTTP error) | leak
+ *  - state:  up | degraded (Gluetun answers, VPN not running) | down
+ *            (unreachable / login refused / HTTP error) | unverified (Gluetun
+ *            answers but has no public IP yet) | leak
  *  - leak:   the home WAN IP (from UniFi) compared with every IP we can see
  *            from the outside: Gluetun's own, the one Deluge's peers see, and
  *            the one SABnzbd looks up from its own network. Gluetun's kill
@@ -206,6 +207,7 @@ class VpnHealth
             'auth'              => $this->translator->trans('vpn_card.error_auth'),
             'unreachable'       => $this->translator->trans('vpn_card.error_unreachable'),
             'vpn_stopped'       => $this->translator->trans('vpn_card.vpn_stopped', ['{status}' => (string) ($v['vpn']['status'] ?? '?')]),
+            'unverified'        => $this->translator->trans('vpn_card.hint_unverified'),
             'leak_gluetun'      => $this->translator->trans('vpn_card.leak_note_gluetun'),
             'leak_deluge'       => $this->translator->trans('vpn_card.leak_note_deluge'),
             'leak_sabnzbd'      => $this->translator->trans('vpn_card.leak_note_sabnzbd'),
@@ -257,12 +259,11 @@ class VpnHealth
         }
         $leak = $leaks !== [] ? true : ($checked !== [] ? false : null);
 
-        $status = $vpn['status'] ?? null;
-        [$state, $reason] = match (true) {
-            $leak === true                              => ['leak', 'leak_' . $leaks[0]],
-            !($vpn['ok'] ?? false)                       => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
-            is_string($status) && $status !== 'running'  => ['degraded', 'vpn_stopped'],
-            default                                      => ['up', null],
+        [$state, $reason] = $leak === true ? ['leak', 'leak_' . $leaks[0]] : match (GluetunClient::stateOf($vpn)) {
+            'error'      => ['down', is_string($vpn['error'] ?? null) ? $vpn['error'] : 'unreachable'],
+            'stopped'    => ['degraded', 'vpn_stopped'],
+            'unverified' => ['unverified', 'unverified'],
+            'connected'  => ['up', null],
         };
 
         $delugePort = null;

@@ -6220,6 +6220,9 @@ vpn_card:
   hint_unreachable: "Prismarr n'a pas pu joindre Gluetun. Vérifiez l'URL de Gluetun dans les paramètres (souvent http://gluetun:8000) et que le port du serveur de contrôle est accessible depuis Prismarr."
   hint_http: "Gluetun a répondu HTTP __CODE__ à la demande d'IP publique."
   vpn_stopped: 'VPN arrêté ({status})'
+  state_connected: 'Connecté'
+  state_unverified: 'Non vérifié'
+  hint_unverified: "Gluetun répond mais ne donne pas encore d'adresse IP publique."
   leak_title: 'Fuite possible'
   leak_note_gluetun: 'Fuite : Gluetun signale votre IP personnelle'
   leak_note_deluge: "Fuite : Deluge n'utilise pas le VPN"

@@ -451,6 +451,9 @@ wokeometer:
   attribution: "Punteggio e riepilogo di Wokeometer — valutazione automatica, non un'affermazione di fatto."
 vpn_card:
   vpn_stopped: "VPN non attiva ({status})"
+  state_connected: "Connessa"
+  state_unverified: "Non verificata"
+  hint_unverified: "Gluetun risponde ma non fornisce ancora un indirizzo IP pubblico."
   leak_title: "Possibile fuga"
   leak_note_gluetun: "Fuga: Gluetun segnala il tuo IP di casa"
   leak_note_deluge: "Fuga: Deluge non usa la VPN"

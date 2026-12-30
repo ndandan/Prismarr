@@ -161,6 +161,17 @@ class DashboardVpnTest extends AbstractWebTestCase
         $this->assertSelectorExists('.vpn-tile-dot.disconnected');
     }
 
+    public function testTileSaysUnverifiedWithoutAnAddress(): void
+    {
+        $this->arrange(['public_ip' => ''] + self::SUMMARY, false, false);
+
+        $this->client->request('GET', '/tableau-de-bord/widget/vpn');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextSame('.vpn-tile-state', 'Unverified');
+        $this->assertSelectorExists('.vpn-tile-dot.unknown');
+    }
+
     public function testTileSaysWhenTheLeakCheckCannotRun(): void
     {
         $this->arrange(self::SUMMARY, false);

@@ -1,6 +1,6 @@
 {# Fork: Gluetun VPN tile body, rendered by DashboardController::widgetVpn
    into the card's [data-dash-body]. `v` is VpnHealth::check():
-     state  up | degraded (VPN not running) | down (no IP: see vpn.error) | leak
+     state  up | degraded (VPN not running) | down (see vpn.error) | unverified (no IP yet) | leak
      leak   true / false / null (can't tell: no UniFi, or no IP to compare)
    Styles: .vpn-tile-* in dashboard/index.html.twig. #}
 {% import '_gluetun_reason.html.twig' as gr %}
@@ -8,7 +8,7 @@
   <div class="text-center text-secondary py-3">{{ 'vpn_card.error_unreachable'|trans }}</div>
 {% else %}
   {% set vpn = v.vpn %}
-  {% set dot = v.state == 'up' ? 'connected' : (v.state == 'degraded' ? 'degraded' : 'disconnected') %}
+  {% set dot = v.state == 'up' ? 'connected' : ({degraded: 'degraded', unverified: 'unknown'}[v.state] ?? 'disconnected') %}
   <div class="vpn-tile">
     <div class="vpn-tile-main">
       <span class="vpn-tile-dot {{ dot }}" aria-hidden="true"></span>
@@ -25,6 +25,8 @@
         <span class="vpn-tile-state is-ok">{{ 'vpn_card.connected'|trans }}</span>
       {% elseif v.state == 'degraded' %}
         <span class="vpn-tile-state is-warn">{{ 'vpn_card.vpn_stopped'|trans({'{status}': vpn.status ?? '?'}) }}</span>
+      {% elseif v.state == 'unverified' %}
+        <span class="vpn-tile-state" title="{{ 'vpn_card.hint_unverified'|trans }}">{{ 'vpn_card.state_unverified'|trans }}</span>
       {% elseif v.state == 'down' %}
         <span class="vpn-tile-state is-bad" title="{{ gr.hint(vpn) }}">{{ gr.short(vpn) }}</span>
       {% else %}

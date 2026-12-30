@@ -149,6 +149,14 @@ class VpnHealthTest extends TestCase
         $this->assertSame('up', $this->make(['status' => null] + self::UP)->check()['state']);
     }
 
+    public function testRunningWithoutAnIpIsUnverified(): void
+    {
+        $v = $this->make(['public_ip' => ''] + self::UP)->check();
+
+        $this->assertSame('unverified', $v['state']);
+        $this->assertSame('unverified', $v['reason']);
+    }
+
     public function testGluetunReportingTheHomeIpIsALeak(): void
     {
         $vpn = $this->make(['public_ip' => self::HOME_IP] + self::UP, self::HOME_IP);
