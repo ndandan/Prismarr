@@ -59,6 +59,9 @@ class HealthController extends AbstractController
         $chips = $health->chips($this->isGranted('ROLE_ADMIN'));
         $okChips = count(array_filter($chips, static fn(array $c): bool => in_array($c['status'], ['up', 'slow', 'very_slow'], true)));
 
+        // Fork: an unverified VPN is neither up nor down, so it isn't counted.
+        $counted = count(array_filter($chips, static fn(array $c): bool => $c['status'] !== 'unknown'));
+
         $services = [];
         $instancesMap = ['radarr' => [], 'sonarr' => []];
 
@@ -107,7 +110,7 @@ class HealthController extends AbstractController
             // v1.2 — the topbar renders from `chips`; ok/total mirror the chip list.
             'chips'     => $chips,
             'ok'        => $okChips,
-            'total'     => count($chips),
+            'total'     => $counted,
             'timestamp' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
         ]);
     }

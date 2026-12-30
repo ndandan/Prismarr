@@ -157,6 +157,17 @@ class VpnHealthTest extends TestCase
         $this->assertSame('unverified', $v['reason']);
     }
 
+    /** Neither green (not proven) nor red or amber (Gluetun restarting would raise an alert). */
+    public function testUnverifiedChipIsNeutral(): void
+    {
+        $chip = $this->make(['public_ip' => ''] + self::UP)->chip();
+
+        $this->assertSame('unknown', $chip['status']);
+        $this->assertNull($chip['latencyMs']);
+        $this->assertFalse($chip['leak']);
+        $this->assertSame('vpn_card.hint_unverified', $chip['note']);
+    }
+
     public function testGluetunReportingTheHomeIpIsALeak(): void
     {
         $vpn = $this->make(['public_ip' => self::HOME_IP] + self::UP, self::HOME_IP);

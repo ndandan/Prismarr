@@ -1771,6 +1771,7 @@
       'health.status_very_slow': 'dashboard.health.status_very_slow'|trans,
       'health.status_degraded':  'dashboard.health.status_degraded'|trans,
       'health.status_down':      'dashboard.health.status_down'|trans,
+      'health.status_unknown':   'dashboard.health.status_unknown'|trans,
       'vpn.alert.down':          'vpn_card.alert_down'|trans({'{note}': '__NOTE__'}),
       'vpn.alert.down_plain':    'vpn_card.alert_down_plain'|trans,
       'vpn.alert.leak':          'vpn_card.alert_leak'|trans({'{note}': '__NOTE__'}),
@@ -3445,7 +3446,7 @@
       // v1.2 — renders the server-built `chips` list (same rows as the
       // dashboard health section): brand-colored names, latency, 5-state
       // dots, and NO rows for unconfigured services.
-      var STATUS_I18N = { up: 'health.status_up', slow: 'health.status_slow', very_slow: 'health.status_very_slow', degraded: 'health.status_degraded', down: 'health.status_down' };
+      var STATUS_I18N = { up: 'health.status_up', slow: 'health.status_slow', very_slow: 'health.status_very_slow', degraded: 'health.status_degraded', down: 'health.status_down', unknown: 'health.status_unknown' };
       var DOT_CLS = { up: 'is-ok', slow: 'is-warn', very_slow: 'is-warn', degraded: 'is-warn', down: 'is-ko' };
 
       function renderHealth(data) {
@@ -3495,10 +3496,17 @@
           if (chips[i] && chips[i].id === 'gluetun') { c = chips[i]; break; }
         }
         if (!c) return;
+        // 'unknown' = nobody can tell (Gluetun restarting): never news, the last
+        // known state stays, so what follows is still compared with it.
+        var unsure = c.status === 'unknown';
         var KEY = 'prismarr.vpn.last';
         var store = window.sessionStorage;
         var prev = null;
         try { prev = JSON.parse(store.getItem(KEY) || 'null'); } catch (e) { return; }
+        if (unsure) {
+          if (!prev) { try { store.setItem(KEY, JSON.stringify({ up: null, leak: '', port: null })); } catch (e) {} }
+          return;
+        }
         var port = (c.forwardedPort === null || c.forwardedPort === undefined) ? null : c.forwardedPort;
         var now = {
           up:   c.status === 'up' || c.status === 'slow' || c.status === 'very_slow',
@@ -3525,7 +3533,7 @@
           toast(t('vpn.alert.leak', { NOTE: c.note || '' }), 'danger');
         } else if (!now.up && prev.up && !now.leak) {
           toast(c.note ? t('vpn.alert.down', { NOTE: c.note }) : t('vpn.alert.down_plain', {}), c.status === 'degraded' ? 'warning' : 'danger');
-        } else if (now.up && !prev.up && !now.leak) {
+        } else if (now.up && prev.up === false && !now.leak) {
           toast(t('vpn.alert.up', {}), 'success');
         }
         if (port !== null && prev.port !== null && prev.port !== undefined && port !== prev.port) {

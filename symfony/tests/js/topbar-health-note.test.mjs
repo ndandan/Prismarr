@@ -19,7 +19,7 @@ function load() {
   const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const ctx = runSlice('base.html.twig', 'var STATUS_I18N', 'renderHealth', {
     dot, summ, list,
-    window: { _i18n: { 'health.status_up': 'Up', 'health.status_down': 'Down' }, escHtml },
+    window: { _i18n: { 'health.status_up': 'Up', 'health.status_down': 'Down', 'health.status_unknown': 'Unverified' }, escHtml },
   });
   return { ctx, dot, list };
 }
@@ -33,6 +33,16 @@ describe('topbar renderHealth chip notes', () => {
 
     assert.match(list.innerHTML, /Down · Leak: &lt;b&gt;x&lt;\/b&gt;/);
     assert.doesNotMatch(list.innerHTML, /<b>x<\/b>/);
+  });
+
+  it('shows an unverified chip in grey', () => {
+    const { ctx, list } = load();
+    ctx.renderHealth({ ok: 0, total: 0, chips: [
+      { id: 'gluetun', name: 'Gluetun', status: 'unknown', latencyMs: null, color: '#14b8a6', note: null },
+    ] });
+
+    assert.match(list.innerHTML, /prismarr-health-row-dot is-unk"/);
+    assert.match(list.innerHTML, />Unverified</);
   });
 
   it('renders chips without a note as before', () => {

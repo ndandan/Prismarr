@@ -334,6 +334,7 @@ dashboard:
     status_very_slow: Très lent
     status_degraded: Dégradé
     status_down: Injoignable
+    status_unknown: Non vérifié
     none_configured: 'Aucun service configuré pour l''instant — choisissez ceux que vous utilisez dans Paramètres.'
   watchlist:
     title: Ma liste à voir

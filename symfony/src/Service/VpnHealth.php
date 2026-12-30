@@ -99,6 +99,7 @@ class VpnHealth
             'status'    => match ($v['state']) {
                 'up'       => HealthService::classifyLatency($v['latencyMs'] ?? 0),
                 'degraded' => 'degraded',
+                'unverified' => 'unknown', // neutral: not counted, raises no alert
                 default    => 'down', // down, leak
             },
             'latencyMs' => $up ? $v['latencyMs'] : null,

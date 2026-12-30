@@ -335,6 +335,7 @@ dashboard:
     status_very_slow: Very slow
     status_degraded: Degraded
     status_down: Down
+    status_unknown: Unverified
     none_configured: No service configured yet — pick the ones you use in Settings.
   watchlist:
     title: My watchlist

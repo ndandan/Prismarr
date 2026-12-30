@@ -10,6 +10,8 @@ common:
   labels:
     new_badge: "Nuovo"
 dashboard:
+  health:
+    status_unknown: "Non verificato"
   upcoming:
     partial: "Un servizio non ha risposto: l'elenco potrebbe essere incompleto."
   widget_error:
