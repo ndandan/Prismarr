@@ -544,6 +544,51 @@ class QBittorrentClient implements ResetInterface
     }
 
     /**
+     * The outside address qBittorrent's peers last reported (5.1.0 and later;
+     * `supported` false before that), for the VPN leak check. qBittorrent
+     * keeps it after it loses the network, hence `connected`.
+     *
+     * @return array{ip: ?string, supported: bool, connected: bool}|null null = no answer
+     */
+    public function getExternalAddress(): ?array
+    {
+        $sid  = $this->login();
+        $data = $this->get('/api/v2/transfer/info', [], $sid);
+        if ($data === null) {
+            return null;
+        }
+        $ip = null;
+        foreach (['last_external_address_v4', 'last_external_address_v6'] as $key) {
+            $value = $data[$key] ?? null;
+            if (is_string($value) && filter_var($value, FILTER_VALIDATE_IP) !== false) {
+                $ip = $value;
+                break;
+            }
+        }
+        return [
+            'ip'        => $ip,
+            'supported' => isset($data['last_external_address_v4']) || isset($data['last_external_address_v6']),
+            'connected' => ($data['connection_status'] ?? null) !== 'disconnected',
+        ];
+    }
+
+    /**
+     * The network interface qBittorrent is bound to, null when it uses any.
+     *
+     * @param array<string, mixed>|null $prefs getPreferences()
+     */
+    public function getBoundInterface(?array $prefs): ?string
+    {
+        foreach (['current_interface_name', 'current_network_interface'] as $key) {
+            $value = $prefs[$key] ?? null;
+            if (is_string($value) && $value !== '') {
+                return $value;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Fetch server_state via /sync/maindata — exposes alltime_dl/ul, global_ratio, free_space.
      * 10s cache (expensive endpoint, values change slowly).
      */
