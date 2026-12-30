@@ -368,8 +368,8 @@ class VpnHealth
         }
         $vpnIp = self::validIp($vpn['public_ip'] ?? null);
 
-        // `known` without `ip`: the last home address can still show a leak, but
-        // no longer that there is none (it may have changed since).
+        // With a `why`, `known` is an earlier home address: it can still show a
+        // leak, but no longer that there is none (it may have changed since).
         ['ip' => $wan, 'known' => $known, 'why' => $whyHome] = $this->home($vpnIp);
         $wanPublic = $known !== null && self::isPublicIp($known);
         $seen      = ($gluetun ? ['gluetun' => ['ip' => $vpnIp, 'why' => null]] : []) + $this->clientIps($known);
@@ -381,7 +381,7 @@ class VpnHealth
         foreach ($seen as $who => ['ip' => $ip, 'why' => $whyClient]) {
             $same = $ip === null || !$wanPublic ? null : self::sameConnection($ip, $known);
             // An address that may be out of date proves a leak, not its absence.
-            if ($same === true || ($same === false && $wan !== null && $whyClient === null)) {
+            if ($same === true || ($same === false && $whyHome === null && $whyClient === null)) {
                 $checked[] = $who;
                 if ($same) {
                     $leaks[] = $who;
@@ -431,7 +431,7 @@ class VpnHealth
             'vpn'         => $vpn,
             'wan_ip'      => $leak === true ? $known : $wan,
             'leak'        => $leak,
-            'wan_public'  => $wanPublic && ($wan !== null || $leak === true),
+            'wan_public'  => $wanPublic && ($whyHome === null || $leak === true),
             'leaks'       => $leaks,
             'checked'     => $checked,
             'unchecked'   => $unchecked,

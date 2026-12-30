@@ -712,6 +712,20 @@ class VpnHealthTest extends TestCase
         }
     }
 
+    /** UniFi moved behind another router: what it said before can show a leak, not rule one out. */
+    public function testAnEarlierHomeIpNeverSaysNoLeakBehindAPrivateOne(): void
+    {
+        foreach ([[self::HOME_IP, true], ['198.51.100.4', null]] as [$delugeIp, $leak]) {
+            $cache = new ArrayAdapter();
+            $this->make(null, self::HOME_IP, $delugeIp, cache: $cache, expect: ['deluge' => 'yes'])->check();
+            $this->expire($cache, 'vpn_health.verdict.');
+
+            $v = $this->make(null, '192.168.1.20', $delugeIp, cache: $cache, expect: ['deluge' => 'yes'])->check();
+            $this->assertSame($leak, $v['leak']);
+            $this->assertSame($leak === true, $v['wan_public']);
+        }
+    }
+
     public function testAChangedSettingChangesTheVerdict(): void
     {
         $cache = new ArrayAdapter();
